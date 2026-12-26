@@ -6,8 +6,9 @@ export interface SpriteMeta {
   caption: string;
 }
 
-/** 首批 4 位标志角色的透明 RGBA 四帧雪碧图配置 */
+/** 全 20 位典藏级（S）角色的透明 RGBA 四帧雪碧图配置 */
 export const SPRITE_MAP: Record<string, SpriteMeta> = {
+  // 双峰 Twin Peaks (10)
   cooper: {
     file: 'cooper.webp',
     frames: 4,
@@ -35,6 +36,126 @@ export const SPRITE_MAP: Record<string, SpriteMeta> = {
     fps: 3.5,
     motion: 'pose',
     caption: '与此同时……',
+  },
+  bob: {
+    file: 'bob.webp',
+    frames: 4,
+    fps: 3.8,
+    motion: 'walk',
+    caption: '火柴气味的潜行',
+  },
+  audrey: {
+    file: 'audrey.webp',
+    frames: 4,
+    fps: 3.2,
+    motion: 'pose',
+    caption: '双峰爵士独舞',
+  },
+  giant: {
+    file: 'giant.webp',
+    frames: 4,
+    fps: 2.5,
+    motion: 'pose',
+    caption: '金色光球的启示',
+  },
+  gordon: {
+    file: 'gordon.webp',
+    frames: 4,
+    fps: 3.8,
+    motion: 'pose',
+    caption: '最大音量指令',
+  },
+  mrc: {
+    file: 'mrc.webp',
+    frames: 4,
+    fps: 3.2,
+    motion: 'walk',
+    caption: '黑色倒影逼近',
+  },
+  dougie: {
+    file: 'dougie.webp',
+    frames: 4,
+    fps: 3.2,
+    motion: 'walk',
+    caption: '咖啡与头奖欢呼',
+  },
+  // 蓝丝绒 Blue Velvet (2)
+  frank: {
+    file: 'frank.webp',
+    frames: 4,
+    fps: 4.0,
+    motion: 'walk',
+    caption: '失控的暴烈步伐',
+  },
+  dorothy: {
+    file: 'dorothy.webp',
+    frames: 4,
+    fps: 2.8,
+    motion: 'pose',
+    caption: '红灯下的蓝丝绒',
+  },
+  // 妖夜慌踪 Lost Highway (1)
+  mystery: {
+    file: 'mystery.webp',
+    frames: 4,
+    fps: 2.8,
+    motion: 'pose',
+    caption: '我现在就在你家',
+  },
+  // 穆赫兰道 Mulholland Dr. (2)
+  betty: {
+    file: 'betty.webp',
+    frames: 4,
+    fps: 3.6,
+    motion: 'walk',
+    caption: '初抵好莱坞的梦',
+  },
+  rita: {
+    file: 'rita.webp',
+    frames: 4,
+    fps: 3.0,
+    motion: 'pose',
+    caption: '蓝钥匙与神秘魔方',
+  },
+  // 橡皮头 Eraserhead (1)
+  henry: {
+    file: 'henry.webp',
+    frames: 4,
+    fps: 3.0,
+    motion: 'walk',
+    caption: '工业孤影与包裹',
+  },
+  // 我心狂野 Wild at Heart (1)
+  sailor: {
+    file: 'sailor.webp',
+    frames: 4,
+    fps: 3.8,
+    motion: 'walk',
+    caption: '蛇皮夹克摇滚步',
+  },
+  // 象人 The Elephant Man (1)
+  merrick: {
+    file: 'merrick.webp',
+    frames: 4,
+    fps: 2.6,
+    motion: 'pose',
+    caption: '手捧纸质教堂',
+  },
+  // 沙丘 Dune (1)
+  paul: {
+    file: 'paul.webp',
+    frames: 4,
+    fps: 3.6,
+    motion: 'pose',
+    caption: '沙漠之刃与蓝眼',
+  },
+  // 内陆帝国 Inland Empire (1)
+  nikki: {
+    file: 'nikki.webp',
+    frames: 4,
+    fps: 3.2,
+    motion: 'walk',
+    caption: '叠印片场的迷失',
   },
 };
 
