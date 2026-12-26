@@ -18,6 +18,10 @@ export interface LevelRecord {
   bestScore: number; // 最高结算分
   bestCombo: number; // 单局最高连击（含失败局）
   bestTimeLeft: number; // 通关时最多剩余秒数
+  /** 契约通关最高倍率（>1 表示曾经携契约通关） */
+  bestPactMult?: number;
+  /** 单局最高因果连锁数 */
+  bestCausal?: number;
 }
 
 export interface DailyState {
@@ -170,6 +174,10 @@ export interface ResultInput {
   date: string;
   /** 是否为每日挑战 */
   daily?: boolean;
+  /** 本局启用的梦境契约总倍率 */
+  pactMult?: number;
+  /** 本局最高因果连锁数 */
+  maxCausal?: number;
 }
 
 export const emptyLevelRecord = (): LevelRecord => ({
@@ -216,6 +224,10 @@ export function applyResult(p: Progress, r: ResultInput): Progress {
   if (r.daily) return r.won ? { ...p, daily: markDaily(p.daily, r.date) } : p;
   const prev = p.levels[r.levelId] ?? emptyLevelRecord();
   const stars = Math.max(0, Math.min(3, Math.floor(r.stars)));
+  const prevPact = prev.bestPactMult ?? 0;
+  const nextPact = r.won && typeof r.pactMult === 'number' && r.pactMult > 1 ? Math.max(prevPact, r.pactMult) : prevPact;
+  const prevCausal = prev.bestCausal ?? 0;
+  const nextCausal = typeof r.maxCausal === 'number' && r.maxCausal > 0 ? Math.max(prevCausal, Math.floor(r.maxCausal)) : prevCausal;
   const rec: LevelRecord = {
     attempts: prev.attempts + 1,
     clears: prev.clears + (r.won ? 1 : 0),
@@ -223,6 +235,8 @@ export function applyResult(p: Progress, r: ResultInput): Progress {
     bestScore: r.won ? Math.max(prev.bestScore, r.score) : prev.bestScore,
     bestCombo: Math.max(prev.bestCombo, r.maxCombo),
     bestTimeLeft: r.won ? Math.max(prev.bestTimeLeft, r.timeLeft) : prev.bestTimeLeft,
+    ...(nextPact > 1 ? { bestPactMult: Math.round(nextPact * 100) / 100 } : {}),
+    ...(nextCausal > 0 ? { bestCausal: nextCausal } : {}),
   };
   return { ...p, levels: { ...p.levels, [r.levelId]: rec } };
 }
@@ -479,6 +493,8 @@ const num = (x: unknown, fallback = 0): number =>
 
 function normalizeRecord(x: unknown): LevelRecord {
   const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
+  const bestPactMult = num(o.bestPactMult);
+  const bestCausal = Math.floor(num(o.bestCausal));
   return {
     attempts: Math.floor(num(o.attempts)),
     clears: Math.floor(num(o.clears)),
@@ -486,6 +502,8 @@ function normalizeRecord(x: unknown): LevelRecord {
     bestScore: Math.floor(num(o.bestScore)),
     bestCombo: Math.floor(num(o.bestCombo)),
     bestTimeLeft: num(o.bestTimeLeft),
+    ...(bestPactMult > 1 ? { bestPactMult: Math.round(bestPactMult * 100) / 100 } : {}),
+    ...(bestCausal > 0 ? { bestCausal } : {}),
   };
 }
 

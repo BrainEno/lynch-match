@@ -2,6 +2,7 @@ import { CHAR_MAP } from './data/characters';
 import { calcLoginReward } from './data/economy';
 import { LEVELS } from './levels';
 import { countTiles, type Bank, type Cell, type Grid, type Run, type Tile } from './game';
+import { sanitizePacts } from './strategy';
 import { emptyProgress, normalizeProgress, type Progress } from './progress';
 import { TRACKS } from './audio';
 
@@ -321,7 +322,7 @@ export function sanitizeRun(raw: unknown): Run | null {
         continue;
       }
       if (typeof t.t !== 'string' || !CHAR_MAP[t.t]) return null;
-      out.push({ id: t.id, t: t.t, veil: t.veil === true });
+      out.push({ id: t.id, t: t.t, veil: t.veil === true, ...(t.sealed === true ? { sealed: true } : {}) });
     }
     grid.push(out);
   }
@@ -340,6 +341,11 @@ export function sanitizeRun(raw: unknown): Run | null {
   const totalTime = Math.max(timeLeft, typeof r.totalTime === 'number' && Number.isFinite(r.totalTime) ? r.totalTime : timeLeft);
   const found = Array.isArray(r.found) ? r.found.filter((x): x is string => typeof x === 'string' && !!CHAR_MAP[x]) : [];
   const carried = sanitizeBank({ hints: 0, shuffles: 0, coffee: 0 }, r.carried);
+  const pacts = sanitizePacts(r.pacts, level);
+  const causalUnlocked = Array.isArray(r.causalUnlocked)
+    ? r.causalUnlocked.filter((x): x is string => typeof x === 'string')
+    : [];
+  const lucidLeft = typeof r.lucidLeft === 'number' && Number.isFinite(r.lucidLeft) && r.lucidLeft > 0 ? r.lucidLeft : 0;
   return {
     levelId,
     grid,
@@ -356,6 +362,12 @@ export function sanitizeRun(raw: unknown): Run | null {
     mistakes: int(r.mistakes, 0),
     found,
     carried,
+    ...(pacts.length > 0 ? { pacts } : {}),
+    causalChain: int(r.causalChain, 0),
+    maxCausal: Math.max(int(r.causalChain, 0), int(r.maxCausal, 0)),
+    lucidCharge: int(r.lucidCharge, 0, 0, 3),
+    lucidLeft,
+    causalUnlocked,
   };
 }
 

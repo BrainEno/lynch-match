@@ -25,6 +25,7 @@ import { SettingsPanel } from './SettingsPanel';
 import { HowTo } from './HowTo';
 import { SaveTools } from './SaveTools';
 import { guestCount, type Run } from './game';
+import { getBossConfig } from './strategy';
 import type { Save } from './storage';
 import { dailyDoneSummary, dateKey, dailyPlan } from './daily';
 import { currentStreak, dailyDoneOn, dailyDossierDoneOn, dailyQuizDoneOn, dailyMemoryDoneOn, collectionSummary } from './progress';
@@ -309,10 +310,12 @@ export function LevelSelect({
                   const st = profile.stars[l.id] || 0;
                   const u = UNI[l.theme];
                   const mech = mechanics(l);
+                  const bossCfg = getBossConfig(l.id);
+                  const bestPact = profile.progress.levels[l.id]?.bestPactMult ?? 0;
                   return (
                     <button
                       key={l.id}
-                      className={'lv-card' + (locked ? ' locked' : '')}
+                      className={'lv-card' + (locked ? ' locked' : '') + (bossCfg ? ' boss' : '')}
                       style={{ ['--accent' as string]: u.color, ['--glow' as string]: u.glow }}
                       disabled={locked}
                       onClick={() => onPlay(l.id)}
@@ -321,6 +324,8 @@ export function LevelSelect({
                       <h3>{locked ? '？？？' : l.zh}</h3>
                       <div className="en">{locked ? 'Locked' : l.en}</div>
                       <div className="tags">
+                        {!locked && bossCfg && <span className="tag boss-tag">❖ BOSS · {bossCfg.titleZh}</span>}
+                        {!locked && bestPact > 1 && <span className="tag pact-tag">契约 ×{bestPact}</span>}
                         {!locked && <span className="tag">{l.cols}×{l.rows}</span>}
                         {!locked && mech.map((m) => <span className="tag" key={m}>{m}</span>)}
                         {!locked && guestCount(l) > 0 && <span className="tag guest">含跨宇宙客串 {guestCount(l)} 位</span>}
