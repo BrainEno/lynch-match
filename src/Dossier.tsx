@@ -75,8 +75,8 @@ interface Props {
 
 const KIND_LABEL: Record<ClueKind, string> = {
   line: '档案摘录',
-  work: '出处',
-  scene: '现场',
+  work: '出处排查',
+  exclude: '排除证词',
 };
 
 const buzz = (ms: number | number[]) => {
@@ -104,9 +104,11 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
   const [correct, setCorrect] = useState(0);
   const [clock, setClock] = useState(60);
   const [roundClock, setRoundClock] = useState(0);
-  const [reveal, setReveal] = useState<{ pick: string; ok: boolean } | null>(null);
+  const [reveal, setReveal] = useState<{ pick: string; ok: boolean; doubled?: boolean } | null>(null);
   const [hintOn, setHintOn] = useState(false);
   const [hintsLeft, setHintsLeft] = useState(3);
+  /** 笃定结案（高风险 ×2 押注）：答对得分翻倍并+3秒，答错扣双倍时间 */
+  const [confident, setConfident] = useState(false);
   /** 马拉松模式：三次失误收工；一桩命案由整局时钟负责 */
   const [lives, setLives] = useState(3);
   const [sharing, setSharing] = useState(false);
@@ -147,6 +149,7 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
     setRound(r);
     setReveal(null);
     setHintOn(false);
+    setConfident(false);
     setRoundClock(mode.roundClock);
     lockRef.current = false;
   }, [finish, mode.roundClock]);
@@ -248,23 +251,26 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
     if (phase !== 'play' || !round || reveal || lockRef.current) return;
     lockRef.current = true;
     const ok = id === round.answer;
-    setReveal({ pick: id, ok });
+    const doubled = confident;
+    setReveal({ pick: id, ok, doubled });
     if (ok) {
-      const gain = 100 + streak * 25;
+      const gain = (100 + streak * 25) * (doubled ? 2 : 1);
       setScore((v) => v + gain);
+      if (doubled && mode.clock) setClock((v) => v + 3);
       setCorrect((c) => c + 1);
       correctRef.current += 1;
       const n = streak + 1;
       setStreak(n);
       setBestStreak((b) => Math.max(b, n));
-      audio.match(Math.min(n + 1, 8));
-      buzz([8, 18, 10]);
+      if (doubled) audio.causal(Math.min(n, 6));
+      else audio.match(Math.min(n + 1, 8));
+      buzz(doubled ? [12, 22, 18] : [8, 18, 10]);
     } else {
       setStreak(0);
-      setScore((v) => Math.max(0, v - 25));
-      if (mode.clock) setClock((v) => Math.max(0.1, v - 5));
+      setScore((v) => Math.max(0, v - (doubled ? 50 : 25)));
+      if (mode.clock) setClock((v) => Math.max(0.1, v - (doubled ? 10 : 5)));
       audio.fail();
-      buzz(50);
+      buzz(doubled ? [40, 30, 60] : 50);
     }
     onProfile((p) => ({ ...p, seen: { ...p.seen, [round.answer]: (p.seen[round.answer] ?? 0) + 1 } }));
     const showCameo = ok && hasSprite(round.answer) && isSpriteUnlocked(round.answer, profile.unlockedSprites);
@@ -407,7 +413,11 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
               return (
                 <button
                   key={c.id}
-                  className={['dossier-card', reveal ? (picked ? (reveal.ok ? 'ok' : 'bad') : isAnswer ? 'answer' : 'dim') : '']
+                  className={[
+                    'dossier-card',
+                    !reveal && 'dossier-noir',
+                    reveal ? (picked ? (reveal.ok ? 'ok' : 'bad') : isAnswer ? 'answer' : 'dim') : '',
+                  ]
                     .filter(Boolean)
                     .join(' ')}
                   onClick={() => pick(c.id)}
@@ -457,7 +467,24 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
             <button className="btn sm" onClick={spendHint} disabled={hintOn || hintsLeft <= 0 || !!reveal}>
               直觉 <span className="n">{hintsLeft}</span>
             </button>
-            <span className="dossier-tip">{reveal ? "可稍作停顿回味角色，或点「下一轮」立即继续" : "点一张卡，就把它推给答案"}</span>
+            <button
+              type="button"
+              className={'btn sm wager-btn' + (confident ? ' on' : '')}
+              onClick={() => setConfident((v) => !v)}
+              disabled={!!reveal}
+              title="答对本轮得分翻倍并+3秒；答错扣双倍时间"
+            >
+              ✦ 笃定 ×2
+            </button>
+            <span className="dossier-tip">
+              {reveal
+                ? reveal.doubled
+                  ? reveal.ok
+                    ? '✦ 笃定命中！得分翻倍'
+                    : '笃定失手 · 扣除双倍惩罚'
+                  : '可稍作停顿回味角色，或点「下一轮」立即继续'
+                : '黑白档案底片已启用 · 凭线索锁定真凶'}
+            </span>
           </div>
         </div>
       )}

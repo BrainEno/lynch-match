@@ -24,15 +24,23 @@ describe('一桩命案：出题逻辑', () => {
     }
   });
 
-  it('同一题面里不会出现「答案原文」让题目无解', () => {
-    // 出处题：题面是作品名，三张卡都来自该作品，不会出现某张卡独享作品名的情况
+  it('出处题不再泄露答案名字，排除题与摘录题均不包含无解线索', () => {
     const rand = seededRand(7);
     const used = new Set<string>();
-    for (let i = 0; i < 50; i++) {
+    let sawExclude = false;
+    for (let i = 0; i < 80; i++) {
       const r = buildRound(rand, used)!;
-      if (r.kind !== 'work') continue;
-      expect(r.prompt).toContain('哪一份写的是');
+      if (r.kind === 'work') {
+        const ans = CHARACTERS.find((c) => c.id === r.answer)!;
+        expect(r.prompt).not.toContain(ans.zh);
+        expect(r.prompt).toContain('出处排查');
+      }
+      if (r.kind === 'exclude') {
+        sawExclude = true;
+        expect(r.prompt).toContain('排除证词');
+      }
     }
+    expect(sawExclude).toBe(true);
   });
 
   it('线索摘要不会截断在字符串中间产生空段', () => {

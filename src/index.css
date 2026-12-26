@@ -2534,3 +2534,120 @@ input[type=range] { accent-color: var(--vermilion); width: 120px; }
     padding: 4px 10px;
   }
 }
+
+/* ===== Mini-game Deepening: Dossier / Memory / Quiz ===== */
+
+/* Dossier monochrome noir evidence filter (restores color on reveal) */
+.dossier-card.dossier-noir .dossier-portrait,
+.dossier-card.dossier-noir img,
+.dossier-card.dossier-noir svg {
+  filter: grayscale(1) contrast(1.18) brightness(0.92);
+  transition: filter .35s ease;
+}
+.dossier-card:not(.dossier-noir) .dossier-portrait,
+.dossier-card:not(.dossier-noir) img,
+.dossier-card:not(.dossier-noir) svg {
+  filter: none;
+  transition: filter .35s ease;
+}
+
+/* Shared wager button (Dossier 笃定 ×2, Quiz 孤注一掷 ×2, Memory 瞬时微光) */
+.wager-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 210, 125, 0.36);
+  background: rgba(255, 210, 125, 0.08);
+  color: #f3dfb8;
+  font-size: .78rem;
+  font-weight: 600;
+  letter-spacing: .02em;
+  cursor: pointer;
+  transition: border-color .16s ease, background .16s ease, box-shadow .16s ease, transform .12s ease;
+}
+.wager-btn:hover:not(:disabled) {
+  border-color: rgba(255, 210, 125, 0.72);
+  background: rgba(255, 210, 125, 0.16);
+}
+.wager-btn.on {
+  border-color: #ffd27d;
+  background: linear-gradient(135deg, rgba(168, 26, 38, 0.72), rgba(132, 68, 18, 0.62));
+  color: #fff2d2;
+  box-shadow: 0 0 14px rgba(255, 210, 125, 0.32);
+}
+.wager-btn:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+/* Memory: Unreliable Memory variant selector & shift feedback */
+.memory-variant-seg {
+  margin-top: 10px;
+}
+.memory-variant-note {
+  margin: 8px 0 4px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 210, 125, 0.34);
+  background: rgba(132, 26, 36, 0.24);
+  color: #f5dfb4;
+  font-size: .78rem;
+  line-height: 1.4;
+}
+.memory-shift-notice {
+  margin: 0 auto 10px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 210, 125, 0.65);
+  background: rgba(145, 22, 34, 0.85);
+  color: #ffe8b8;
+  font-size: .8rem;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: 0 0 18px rgba(224, 60, 49, 0.42);
+  animation: lucid-pop .25s ease-out;
+}
+@keyframes mem-shift-pulse {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(255, 210, 125, 0.85), 0 0 16px rgba(224, 60, 49, 0.6); }
+  50% { box-shadow: 0 0 0 3px rgba(255, 232, 168, 1), 0 0 24px rgba(255, 210, 125, 0.8); }
+}
+.mcard.shifted {
+  animation: mem-shift-pulse .75s ease-in-out 2;
+  z-index: 2;
+}
+
+/* Quiz: Tactical tools (wager + eliminate) */
+.quiz-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.quiz-opt.eliminated {
+  opacity: .28;
+  text-decoration: line-through;
+  border-style: dashed;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+.quiz-wager-note {
+  display: inline-block;
+  margin-left: 6px;
+  color: #ffd27d;
+  font-weight: 700;
+}
+
+@media (max-width: 640px) {
+  .wager-btn {
+    padding: 5px 10px;
+    font-size: .72rem;
+  }
+  .quiz-tools {
+    gap: 6px;
+    margin-top: 8px;
+  }
+}

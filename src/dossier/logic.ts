@@ -1,4 +1,4 @@
-import { CHARACTERS, UNI, type Character } from '../data/characters';
+import { CHARACTERS, type Character } from '../data/characters';
 import type { Rand } from '../rng';
 
 /**
@@ -8,7 +8,7 @@ import type { Rand } from '../rng';
  * 但「三张证据是否同属一部作品」「答案是否在证据里」这类规则必须被反复验证。
  */
 
-export type ClueKind = 'line' | 'work' | 'scene';
+export type ClueKind = 'line' | 'work' | 'exclude';
 
 /**
  * 决定一轮结束后是收工还是继续下一轮。
@@ -102,7 +102,6 @@ export function makeClue(
   answer: Character,
   others: Character[],
 ): { prompt: string; hint: string } | null {
-  const uni = UNI[answer.u];
   if (kind === 'line') {
     const snip = snippet(answer.line);
     const core = snip.replace(/…$/, '');
@@ -115,23 +114,28 @@ export function makeClue(
   }
   if (kind === 'work') {
     const otherTitles = new Set(others.flatMap((c) => workTitles(c)));
-    const title = workTitles(answer).find((t) => !otherTitles.has(t));
+    const title = workTitles(answer).find((t) => !otherTitles.has(t) && !t.includes(answer.zh));
     if (!title) return null;
     return {
-      prompt: `《${title}》的案卷里，哪一份写的是 ${answer.zh}？`,
-      hint: `库珀的直觉：${answer.zh} 来自《${title}》。`,
+      prompt: `出处排查：三份档案里，唯有这一份登记在《${title}》名下——请锁定嫌疑人。`,
+      hint: `库珀的直觉：答案是来自《${title}》的 ${answer.zh}。`,
     };
   }
-  // 现场：同一个现场里出现了别的人，这条线索就无法锁定答案
-  if (others.some((c) => c.scene === answer.scene)) return null;
-  const place = SCENE_ZH[answer.scene] ?? uni.zh;
+  // 排除证词：给出另外两位嫌疑人的特征片段，玩家需先认出并排除他们，才能锁定真凶
+  if (others.length < 2) return null;
+  const s0 = snippet(others[0].line);
+  const s1 = snippet(others[1].line);
+  const c0 = s0.replace(/…$/, '');
+  const c1 = s1.replace(/…$/, '');
+  if (c0.length < 4 || c1.length < 4) return null;
+  if (answer.line.includes(c0) || answer.line.includes(c1)) return null;
   return {
-    prompt: `现场：${place}。找到属于这里的档案。`,
-    hint: `库珀的直觉：${answer.zh} 的现场是「${place}」。`,
+    prompt: `排除证词：目击者排除了「${s0}」与「${s1}」——剩下的真凶是谁？`,
+    hint: `库珀的直觉：被排除的是 ${others[0].zh} 与 ${others[1].zh}。`,
   };
 }
 
-const KINDS: ClueKind[] = ['line', 'work', 'scene'];
+const KINDS: ClueKind[] = ['line', 'exclude', 'work'];
 
 export function buildRound(rand: Rand, used: Set<string>): Round | null {
   if (!GROUPS.length) return null;
