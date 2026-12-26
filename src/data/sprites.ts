@@ -6,7 +6,7 @@ export interface SpriteMeta {
   caption: string;
 }
 
-/** 全 20 位典藏级（S）角色的透明 RGBA 四帧雪碧图配置 */
+/** 透明 RGBA 四帧雪碧图配置（全 20 位典藏 S + 12 位精选 A，共 32 位） */
 export const SPRITE_MAP: Record<string, SpriteMeta> = {
   // 双峰 Twin Peaks (10)
   cooper: {
@@ -156,6 +156,92 @@ export const SPRITE_MAP: Record<string, SpriteMeta> = {
     fps: 3.2,
     motion: 'walk',
     caption: '叠印片场的迷失',
+  },
+  // 精选级 A · 双峰 Twin Peaks (9)
+  mike: {
+    file: 'mike.webp',
+    frames: 4,
+    fps: 2.8,
+    motion: 'pose',
+    caption: '指环与赎罪誓言',
+  },
+  leland: {
+    file: 'leland.webp',
+    frames: 4,
+    fps: 4.0,
+    motion: 'walk',
+    caption: '失控的爵士狂舞',
+  },
+  sarah: {
+    file: 'sarah.webp',
+    frames: 4,
+    fps: 2.6,
+    motion: 'pose',
+    caption: '烟雾里的寒颤',
+  },
+  diane: {
+    file: 'diane.webp',
+    frames: 4,
+    fps: 3.0,
+    motion: 'pose',
+    caption: '烟嘴与冷眼旁观',
+  },
+  jeffries: {
+    file: 'jeffries.webp',
+    frames: 4,
+    fps: 3.6,
+    motion: 'walk',
+    caption: '蒸汽与静电警示',
+  },
+  woodsman: {
+    file: 'woodsman.webp',
+    frames: 4,
+    fps: 2.8,
+    motion: 'walk',
+    caption: '借个火吧？',
+  },
+  experiment: {
+    file: 'experiment.webp',
+    frames: 4,
+    fps: 2.8,
+    motion: 'pose',
+    caption: '玻璃盒中的黑烟',
+  },
+  truman: {
+    file: 'truman.webp',
+    frames: 4,
+    fps: 3.2,
+    motion: 'pose',
+    caption: '警长与热咖啡壶',
+  },
+  jacoby: {
+    file: 'jacoby.webp',
+    frames: 4,
+    fps: 3.8,
+    motion: 'pose',
+    caption: '镀金铲子福音',
+  },
+  // 精选级 A · 穆赫兰道 Mulholland Dr. (3)
+  dianeS: {
+    file: 'dianeS.webp',
+    frames: 4,
+    fps: 2.6,
+    motion: 'walk',
+    caption: '疲惫的现实晨光',
+  },
+  cowboy: {
+    file: 'cowboy.webp',
+    frames: 4,
+    fps: 2.6,
+    motion: 'pose',
+    caption: '只说两句话的警告',
+  },
+  rebekah: {
+    file: 'rebekah.webp',
+    frames: 4,
+    fps: 3.0,
+    motion: 'pose',
+    caption: '沉默俱乐部的歌声',
   },
 };
 

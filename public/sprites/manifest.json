@@ -18,5 +18,17 @@
   "sailor": { "file": "sailor.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 35.7 },
   "merrick": { "file": "merrick.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 34.2 },
   "paul": { "file": "paul.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 44.3 },
-  "nikki": { "file": "nikki.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 30.4 }
+  "nikki": { "file": "nikki.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 30.4 },
+  "mike": { "file": "mike.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 27.7 },
+  "leland": { "file": "leland.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 35.9 },
+  "sarah": { "file": "sarah.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 28.2 },
+  "diane": { "file": "diane.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 32.3 },
+  "jeffries": { "file": "jeffries.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 51.2 },
+  "woodsman": { "file": "woodsman.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 34.7 },
+  "experiment": { "file": "experiment.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 41.2 },
+  "truman": { "file": "truman.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 36.3 },
+  "jacoby": { "file": "jacoby.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 44.1 },
+  "dianeS": { "file": "dianeS.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 32.3 },
+  "cowboy": { "file": "cowboy.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 31.0 },
+  "rebekah": { "file": "rebekah.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 39.4 }
 }
