@@ -6,7 +6,7 @@ export interface SpriteMeta {
   caption: string;
 }
 
-/** 透明 RGBA 四帧雪碧图配置（全 20 位典藏 S + 12 位精选 A，共 32 位） */
+/** 透明 RGBA 四帧雪碧图配置（全 20 位典藏 S + 全 23 位精选 A，共 43 位） */
 export const SPRITE_MAP: Record<string, SpriteMeta> = {
   // 双峰 Twin Peaks (10)
   cooper: {
@@ -242,6 +242,90 @@ export const SPRITE_MAP: Record<string, SpriteMeta> = {
     fps: 3.0,
     motion: 'pose',
     caption: '沉默俱乐部的歌声',
+  },
+  // 精选级 A · 蓝丝绒 Blue Velvet (2)
+  jeffrey: {
+    file: 'jeffrey.webp',
+    frames: 4,
+    fps: 3.4,
+    motion: 'walk',
+    caption: '百叶窗后的手电光',
+  },
+  sandy: {
+    file: 'sandy.webp',
+    frames: 4,
+    fps: 2.8,
+    motion: 'pose',
+    caption: '知更鸟归来之梦',
+  },
+  // 精选级 A · 妖夜慌踪 Lost Highway (2)
+  fred: {
+    file: 'fred.webp',
+    frames: 4,
+    fps: 3.6,
+    motion: 'pose',
+    caption: '狂躁的萨克斯独奏',
+  },
+  renee: {
+    file: 'renee.webp',
+    frames: 4,
+    fps: 3.0,
+    motion: 'pose',
+    caption: '黑发与金发的回眸',
+  },
+  // 精选级 A · 橡皮头 Eraserhead (2)
+  baby: {
+    file: 'baby.webp',
+    frames: 4,
+    fps: 2.4,
+    motion: 'pose',
+    caption: '绷带中的夜啼',
+  },
+  ladyrad: {
+    file: 'ladyrad.webp',
+    frames: 4,
+    fps: 3.0,
+    motion: 'pose',
+    caption: '天堂里一切都很好',
+  },
+  // 精选级 A · 我心狂野 Wild at Heart (2)
+  lula: {
+    file: 'lula.webp',
+    frames: 4,
+    fps: 3.8,
+    motion: 'walk',
+    caption: '红鞋轻叩公路梦',
+  },
+  bobbyperu: {
+    file: 'bobbyperu.webp',
+    frames: 4,
+    fps: 3.6,
+    motion: 'pose',
+    caption: '沙漠恶意的狂笑',
+  },
+  // 精选级 A · 沙丘 Dune (1)
+  baron: {
+    file: 'baron.webp',
+    frames: 4,
+    fps: 3.0,
+    motion: 'pose',
+    caption: '悬浮的暴虐阴影',
+  },
+  // 精选级 A · 史崔特先生的故事 The Straight Story (1)
+  alvin: {
+    file: 'alvin.webp',
+    frames: 4,
+    fps: 3.0,
+    motion: 'walk',
+    caption: '割草机穿越中西部',
+  },
+  // 精选级 A · 内陆帝国 Inland Empire (1)
+  rabbit: {
+    file: 'rabbit.webp',
+    frames: 4,
+    fps: 2.4,
+    motion: 'pose',
+    caption: '笑声罐头里的凝视',
   },
 };
 

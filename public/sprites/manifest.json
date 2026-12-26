@@ -30,5 +30,16 @@
   "jacoby": { "file": "jacoby.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 44.1 },
   "dianeS": { "file": "dianeS.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 32.3 },
   "cowboy": { "file": "cowboy.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 31.0 },
-  "rebekah": { "file": "rebekah.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 39.4 }
+  "rebekah": { "file": "rebekah.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 39.4 },
+  "jeffrey": { "file": "jeffrey.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 29.5 },
+  "sandy": { "file": "sandy.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 32.0 },
+  "fred": { "file": "fred.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 32.1 },
+  "renee": { "file": "renee.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 27.2 },
+  "baby": { "file": "baby.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 29.8 },
+  "ladyrad": { "file": "ladyrad.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 36.7 },
+  "lula": { "file": "lula.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 37.6 },
+  "bobbyperu": { "file": "bobbyperu.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 35.4 },
+  "baron": { "file": "baron.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 50.8 },
+  "alvin": { "file": "alvin.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 53.6 },
+  "rabbit": { "file": "rabbit.webp", "frames": 4, "frameW": 256, "frameH": 256, "sizeKB": 24.4 }
 }
