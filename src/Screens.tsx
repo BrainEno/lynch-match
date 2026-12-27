@@ -4,6 +4,7 @@ import { CHAPTERS, CHAPTER_MASTERY_STARS, LEVELS } from './levels';
 import { Portrait } from './art/Sprite';
 import { SpriteCameo } from './art/SpriteCameo';
 import { SPRITE_MAP, hasSprite } from './data/sprites';
+import { getCompanionPerk } from './data/companions';
 import {
   TIERS,
   TIER_ORDER,
@@ -25,6 +26,7 @@ import { SettingsPanel } from './SettingsPanel';
 import { HowTo } from './HowTo';
 import { SaveTools } from './SaveTools';
 import { guestCount, type Run } from './game';
+import { getBossConfig } from './strategy';
 import type { Save } from './storage';
 import { dailyDoneSummary, dateKey, dailyPlan } from './daily';
 import { currentStreak, dailyDoneOn, dailyDossierDoneOn, dailyQuizDoneOn, dailyMemoryDoneOn, collectionSummary } from './progress';
@@ -309,10 +311,12 @@ export function LevelSelect({
                   const st = profile.stars[l.id] || 0;
                   const u = UNI[l.theme];
                   const mech = mechanics(l);
+                  const bossCfg = getBossConfig(l.id);
+                  const bestPact = profile.progress.levels[l.id]?.bestPactMult ?? 0;
                   return (
                     <button
                       key={l.id}
-                      className={'lv-card' + (locked ? ' locked' : '')}
+                      className={'lv-card' + (locked ? ' locked' : '') + (bossCfg ? ' boss' : '')}
                       style={{ ['--accent' as string]: u.color, ['--glow' as string]: u.glow }}
                       disabled={locked}
                       onClick={() => onPlay(l.id)}
@@ -321,6 +325,8 @@ export function LevelSelect({
                       <h3>{locked ? '？？？' : l.zh}</h3>
                       <div className="en">{locked ? 'Locked' : l.en}</div>
                       <div className="tags">
+                        {!locked && bossCfg && <span className="tag boss-tag">❖ BOSS · {bossCfg.titleZh}</span>}
+                        {!locked && bestPact > 1 && <span className="tag pact-tag">契约 ×{bestPact}</span>}
                         {!locked && <span className="tag">{l.cols}×{l.rows}</span>}
                         {!locked && mech.map((m) => <span className="tag" key={m}>{m}</span>)}
                         {!locked && guestCount(l) > 0 && <span className="tag guest">含跨宇宙客串 {guestCount(l)} 位</span>}
@@ -559,6 +565,14 @@ export function Gallery({
                         {dUnlocked ? tr.unlockedAllModes : tr.lockedRedCurtain}
                       </span>
                       <span>{SPRITE_MAP[dc.id].caption}</span>
+                      {(() => {
+                        const perk = getCompanionPerk(dc.id);
+                        return perk ? (
+                          <div className="companion-perk-tag">
+                            <b>✦ 同行者天赋 · {perk.titleZh}</b>：{perk.descZh}
+                          </div>
+                        ) : null;
+                      })()}
                       <div className="detail-cameo-actions">
                         {!dUnlocked ? (
                           dCanAfford ? (
@@ -570,19 +584,37 @@ export function Gallery({
                               {tr.ticketShortfall(TICKET_SYMBOL, dCost - profile.credits)}
                             </span>
                           )
-                        ) : curtainOpen ? (
-                          <>
-                            <button type="button" className="btn sm primary" onClick={() => setReplayKey((k) => k + 1)}>
-                              {tr.replayAction}
-                            </button>
-                            <button type="button" className="btn sm" onClick={() => setCurtainOpen(false)}>
-                              {tr.closeCurtain}
-                            </button>
-                          </>
                         ) : (
-                          <button type="button" className="btn sm primary" onClick={openCurtain}>
-                            {tr.openCurtain}
-                          </button>
+                          <>
+                            {curtainOpen ? (
+                              <>
+                                <button type="button" className="btn sm primary" onClick={() => setReplayKey((k) => k + 1)}>
+                                  {tr.replayAction}
+                                </button>
+                                <button type="button" className="btn sm" onClick={() => setCurtainOpen(false)}>
+                                  {tr.closeCurtain}
+                                </button>
+                              </>
+                            ) : (
+                              <button type="button" className="btn sm primary" onClick={openCurtain}>
+                                {tr.openCurtain}
+                              </button>
+                            )}
+                            {onProfile && (
+                              <button
+                                type="button"
+                                className={'btn sm' + (profile.companion === dc.id ? ' on' : '')}
+                                onClick={() =>
+                                  onProfile((p) => ({
+                                    ...p,
+                                    companion: p.companion === dc.id ? null : dc.id,
+                                  }))
+                                }
+                              >
+                                {profile.companion === dc.id ? '✓ 正在同行（取消）' : '✦ 设为同行者'}
+                              </button>
+                            )}
+                          </>
                         )}
                       </div>
                     </div>

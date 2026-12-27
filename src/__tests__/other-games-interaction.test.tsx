@@ -10,6 +10,7 @@ vi.mock('../audio', () => ({
   audio: {
     unlock: vi.fn(), start: vi.fn(), stop: vi.fn(), match: vi.fn(), fail: vi.fn(), win: vi.fn(),
     select: vi.fn(), lose: vi.fn(), warn: vi.fn(), hint: vi.fn(),
+    uiClick: vi.fn(), shuffle: vi.fn(), causal: vi.fn(), lucid: vi.fn(), coffee: vi.fn(),
   },
 }));
 

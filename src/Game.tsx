@@ -4,6 +4,7 @@ import { CHAR_MAP, UNI } from './data/characters';
 import { Portrait } from './art/Sprite';
 import { SpriteCameo } from './art/SpriteCameo';
 import { SPRITE_MAP, hasSprite } from './data/sprites';
+import { getCompanionPerk, type CompanionPerk } from './data/companions';
 import {
   TICKET_SYMBOL,
   calcLinkReward,
@@ -15,14 +16,12 @@ import {
   BANK_CAP,
   COMBO_CAP,
   EMPTY_BANK,
-  MISTAKE_PENALTY,
   applyGravity,
   countTiles,
   findHint,
   findMove,
   findPath,
   guestUniverses,
-  newRun,
   reveal,
   shuffleGrid,
   syncIds,
@@ -33,14 +32,53 @@ import {
   type Run,
   type Tile,
 } from './game';
+import {
+  CAUSAL_TIME_BONUS,
+  HESITATION_DARK_MS,
+  HESITATION_TIME_DRAIN,
+  HESITATION_TRIGGER_SEC,
+  HESITATION_WARN_SEC,
+  LUCID_CHARGE_TARGET,
+  LUCID_DURATION_SEC,
+  availablePacts,
+  calcMistakePenalty,
+  canBreakSeal,
+  computeCausalUnlocked,
+  createStrategicRun,
+  effectiveGravity,
+  getBossConfig,
+  hasAnySealed,
+  hasUnsealedMove,
+  movePairKeys,
+  pactScoreMultiplier,
+  pactTicketMultiplier,
+  pairKey,
+  previewTileImpact,
+  reinforcementPlan,
+  shatterAllSeals,
+  spawnReinforcementWave,
+  type PactId,
+} from './strategy';
 import { writeRun, type Save } from './storage';
-import { applyResult } from './progress';
+import { applyResult, dailyAttemptedOn, dailyDoneOn, markDailyAttempted } from './progress';
 import { addCredits, addRecent } from './storage';
-import { dailyDoneOn } from './progress';
 import { ShareCard } from './ShareCard';
 import { dailyResultShareText } from './dailyShare';
 import { dateKey } from './daily';
 import { SettingsPanel } from './SettingsPanel';
+import {
+  FIT_MAX,
+  FIT_MIN_MOUSE,
+  FIT_MIN_TOUCH,
+  FIT_MIN_TOUCH_WIDE,
+  calcPortraitFillGeo,
+  calcSizedBoardGeo,
+  projectCell,
+  projectPathPoint,
+  projectedGravityLabel,
+  shouldTransposeBoard,
+  type BoardOrientationPref,
+} from './boardLayout';
 
 interface Props {
   levelId: number;
@@ -140,41 +178,89 @@ interface TileProps {
   hint: boolean;
   warn: boolean;
   shake: boolean;
+  dejaReveal: boolean;
+  dejaShift: boolean;
+  masked: boolean;
+  fresh: boolean;
+  sealReady: boolean;
+  silent: boolean;
   onPick: (id: number) => void;
   onHover: (t: string | null) => void;
   onFlash: (t: string) => void;
 }
 
-const TileView = memo(function TileView({ tile, x, y, w, h, sel, hint, warn, shake, onPick, onHover, onFlash }: TileProps) {
+const TileView = memo(function TileView({
+  tile,
+  x,
+  y,
+  w,
+  h,
+  sel,
+  hint,
+  warn,
+  shake,
+  dejaReveal,
+  dejaShift,
+  masked,
+  fresh,
+  sealReady,
+  silent,
+  onPick,
+  onHover,
+  onFlash,
+}: TileProps) {
   // 位置用 left/top 而不是 transform：悬停/选中时的 scale 会围绕卡片中心缩放，不会把位移也一起放大
   const style = { width: w, height: h, left: x, top: y };
   if (tile.wall) return <div className="wall" style={style} />;
-  const cls = ['tile', sel && 'sel', hint && 'hint', warn && 'warn', shake && 'shake', tile.veil && 'veil'].filter(Boolean).join(' ');
+  const cls = [
+    'tile',
+    sel && 'sel',
+    hint && 'hint',
+    warn && 'warn',
+    shake && 'shake',
+    tile.veil && 'veil',
+    tile.sealed && 'sealed',
+    tile.sealed && sealReady && 'seal-ready',
+    dejaReveal && 'deja-reveal',
+    dejaShift && 'deja-shift',
+    masked && 'masked',
+    fresh && 'fresh',
+  ]
+    .filter(Boolean)
+    .join(' ');
   return (
     <button
       className={cls}
       style={style}
-      aria-label={CHAR_MAP[tile.t]?.zh}
+      aria-label={silent || masked ? '红房间角色牌' : CHAR_MAP[tile.t]?.zh}
       onClick={() => onPick(tile.id)}
       // 鼠标：悬停即显示角色名。触屏/触控笔的 pointerenter 与 pointerleave 会在按下/抬起时各触发一次，
       // 若不过滤 pointerType，手指一抬起名字就消失，所以只处理鼠标的悬停事件。
-      onPointerEnter={(e) => e.pointerType === 'mouse' && !tile.veil && onHover(tile.t)}
+      onPointerEnter={(e) => e.pointerType === 'mouse' && !tile.veil && !masked && !silent && onHover(tile.t)}
       onPointerLeave={(e) => e.pointerType === 'mouse' && onHover(null)}
       // 触屏：按下一张牌时短暂显示它的角色名（由 Game 负责计时收起）
-      onPointerDown={(e) => e.pointerType !== 'mouse' && !tile.veil && onFlash(tile.t)}
+      onPointerDown={(e) => e.pointerType !== 'mouse' && !tile.veil && !masked && !silent && onFlash(tile.t)}
     >
-      {tile.veil ? <div className="veil-face" /> : <Portrait id={tile.t} className="art" />}
+      {tile.veil ? (
+        <div className="veil-face" />
+      ) : masked ? (
+        <div className="mask-face" aria-hidden="true">
+          <span>?</span>
+        </div>
+      ) : (
+        <Portrait id={tile.t} className="art" />
+      )}
+      {tile.sealed && !tile.veil && (
+        <span className="seal-badge" aria-hidden="true">
+          {sealReady ? '✦' : '◆'}
+        </span>
+      )}
     </button>
   );
 });
 
 /** 触屏按下角色名的显示时长（毫秒） */
 const FLASH_MS = 1800;
-/** 自适应卡片宽度上下限（像素）。触屏设备下限更高，避免后期关卡卡片小到手指点不准。 */
-const FIT_MIN_TOUCH = 36;
-const FIT_MIN_TOUCH_WIDE = 40;
-const FIT_MIN_MOUSE = 24;
-const FIT_MAX = 110;
 
 interface Ghost {
   key: number;
@@ -188,16 +274,53 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   const uni = UNI[level.theme];
   const settings = profile.settings;
   const isDaily = !!dailyKey;
+  const isTodayDaily = isDaily && dailyKey === dateKey();
+  const dailyLocked = isTodayDaily && dailyAttemptedOn(profile.progress.daily, 'link', dailyKey!);
+  const boss = isDaily ? null : getBossConfig(level.id);
+  const companionId =
+    !isDaily && profile.companion && isSpriteUnlocked(profile.companion, profile.unlockedSprites)
+      ? profile.companion
+      : null;
+  const companionPerk = useMemo(() => getCompanionPerk(companionId), [companionId]);
+  const companionPerkRef = useRef<CompanionPerk | null>(companionPerk);
+  companionPerkRef.current = companionPerk;
+  const companionHintsRef = useRef(0);
+  const wavePlan = useMemo(() => reinforcementPlan(level.id, isDaily), [level.id, isDaily]);
+  const wavesSpawnedRef = useRef(0);
+  const [wavesSpawned, setWavesSpawned] = useState(0);
+  const [freshIds, setFreshIds] = useState<number[]>([]);
+  const idleAcc = useRef(0);
+  const idleWarned = useRef(false);
+  const mistakeStreakRef = useRef(0);
+  const lucidTarget = companionPerk?.lucidTarget ?? LUCID_CHARGE_TARGET;
+  const effectiveComboCap = companionPerk?.comboCap ?? COMBO_CAP;
 
+  const applyCompanionToRun = useCallback((base: Run, perk: CompanionPerk | null): Run => {
+    if (!perk) return base;
+    const noShuffle = (base.pacts ?? []).includes('noShuffle');
+    const bonusTime = perk.timeBonusPct ? Math.round(base.totalTime * perk.timeBonusPct) : 0;
+    return {
+      ...base,
+      totalTime: base.totalTime + bonusTime,
+      timeLeft: base.timeLeft + bonusTime,
+      coffee: base.coffee + (perk.extraCoffee ?? 0),
+      shuffles: noShuffle ? base.shuffles : base.shuffles + (perk.extraShuffles ?? 0),
+    };
+  }, []);
+
+  const [selectedPacts, setSelectedPacts] = useState<PactId[]>(() => resume?.pacts ?? []);
   const [run, setRun] = useState<Run>(() => {
     if (resume) {
       syncIds(resume.grid);
       return resume;
     }
-    return newRun(level, isDaily ? EMPTY_BANK : (profile.bank ?? EMPTY_BANK), dailyGrid);
+    return createStrategicRun(level, isDaily ? EMPTY_BANK : (profile.bank ?? EMPTY_BANK), [], dailyGrid, isDaily);
   });
   const runRef = useRef(run);
   runRef.current = run;
+  const activePacts = run.pacts ?? [];
+  const activeGravity = effectiveGravity(level.gravity, activePacts);
+  const silentPact = activePacts.includes('silent');
   const [phase, setPhase] = useState<Phase>(resume ? 'pause' : 'intro');
   const profileRef = useRef(profile);
   profileRef.current = profile;
@@ -208,8 +331,9 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   const [hintIds, setHintIds] = useState<number[]>([]);
   const [warnIds, setWarnIds] = useState<number[]>([]);
   const [shakeIds, setShakeIds] = useState<number[]>([]);
+  const [maskedIds, setMaskedIds] = useState<number[]>([]);
   const [ghosts, setGhosts] = useState<Ghost[]>([]);
-  const [bolt, setBolt] = useState<{ key: number; pts: string } | null>(null);
+  const [bolt, setBolt] = useState<{ key: number; pts: string; lucid?: boolean } | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   // 触屏没有悬停：按下一张牌后，角色名显示 FLASH_MS 毫秒再自动收起
   const flashTimer = useRef<number | undefined>(undefined);
@@ -224,7 +348,20 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   const [dark, setDark] = useState(false);
   const [flicker, setFlicker] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [result, setResult] = useState<{ stars: number; bonus: number; score: number; found: string[]; carry: Bank; combo: number; timeLeft: number; mistakes: number; creditsEarned: number; cameoId: string | null } | null>(null);
+  const [result, setResult] = useState<{
+    stars: number;
+    bonus: number;
+    score: number;
+    found: string[];
+    carry: Bank;
+    combo: number;
+    timeLeft: number;
+    mistakes: number;
+    creditsEarned: number;
+    cameoId: string | null;
+    pactMult: number;
+    maxCausal: number;
+  } | null>(null);
   const [sharing, setSharing] = useState(false);
   const guests = useMemo(() => guestUniverses(level, run.grid), [level, run.grid]);
   const carried = run.carried ?? EMPTY_BANK;
@@ -236,6 +373,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   const driftAcc = useRef(0);
   const driftPair = useRef<[number, number] | null>(null);
   const blackAcc = useRef(0);
+  const maskAcc = useRef(0);
   const tickN = useRef(0);
   const timeouts = useRef<number[]>([]);
   // 停电的预警闪烁与黑屏超时：必须能在暂停时整体取消，否则暂停后仍会变黑
@@ -289,22 +427,19 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   }, []);
 
   const { cols, rows } = level;
+  const [orientPref, setOrientPref] = useState<BoardOrientationPref>('auto');
   const isCompact = area.w <= 640;
-  const calcGeo = useCallback((s: number) => {
-    const w = s;
-    // 移动端紧凑屏使用更接近方形的卡片比例，减少横向浪费并显著放大可点击面积
-    const ratio = isCompact ? (cols >= 8 ? 1.05 : 1.12) : 1.2;
-    const h = Math.round(s * ratio);
-    // 移动端与小卡片收紧间距和外圈留白，让棋盘尽量铺满屏幕
-    const gap = isCompact ? (s <= 44 ? 2 : 3) : (s <= 34 ? 2 : Math.max(3, Math.round(s * 0.07)));
-    const pw = w + gap;
-    const ph = h + gap;
-    const padX = isCompact ? Math.max(6, Math.round(pw * 0.24)) : Math.max(10, Math.round(pw * (s <= 40 ? 0.42 : 0.5)));
-    const padY = isCompact ? Math.max(6, Math.round(ph * 0.24)) : Math.max(10, Math.round(ph * (s <= 40 ? 0.42 : 0.5)));
-    return { w, h, gap, pw, ph, padX, padY, W: cols * pw - gap + padX * 2, H: rows * ph - gap + padY * 2 };
-  }, [cols, rows, isCompact]);
+  const isPortraitScreen = area.h > area.w * 1.04;
+  const transposed = shouldTransposeBoard(area.w, area.h, cols, rows, orientPref);
+  const usePortraitFill = settings.auto && transposed && isCompact;
+
+  const portraitGeo = useMemo(
+    () => (usePortraitFill ? calcPortraitFillGeo(cols, rows, area.w, area.h, transposed) : null),
+    [usePortraitFill, cols, rows, area.w, area.h, transposed],
+  );
 
   const fit = useMemo(() => {
+    if (portraitGeo) return portraitGeo.w;
     // 扣除 .board-area 内边距及缓冲，用精确布局公式二分求解最大卡片宽度，彻底杜绝溢出导致的滚动条/提示条振荡闪烁
     const inset = isCompact ? 6 : 24;
     const availW = Math.max(0, area.w - inset);
@@ -317,7 +452,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
     let best = minFit;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
-      const g = calcGeo(mid);
+      const g = calcSizedBoardGeo(cols, rows, mid, isCompact, transposed);
       if (g.W <= availW && g.H <= availH) {
         best = mid;
         lo = mid + 1;
@@ -326,9 +461,12 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       }
     }
     return best;
-  }, [area, calcGeo, isCompact]);
+  }, [portraitGeo, area.w, area.h, cols, rows, isCompact, transposed]);
   const size = settings.auto ? fit : settings.cardSize;
-  const G = useMemo(() => calcGeo(size), [calcGeo, size]);
+  const G = useMemo(
+    () => (portraitGeo && settings.auto ? portraitGeo : calcSizedBoardGeo(cols, rows, size, isCompact, transposed)),
+    [portraitGeo, settings.auto, cols, rows, size, isCompact, transposed],
+  );
   const Gref = useRef(G);
   Gref.current = G;
 
@@ -337,12 +475,13 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
     if (phase !== 'play') return;
     const id = window.setInterval(() => {
       const cur = runRef.current;
-      if (cur.timeLeft - 0.25 <= 0) {
-        setRun({ ...cur, timeLeft: 0, combo: 0 });
+      const inLucid = (cur.lucidLeft ?? 0) > 0;
+      if (!inLucid && cur.timeLeft - 0.25 <= 0) {
+        setRun({ ...cur, timeLeft: 0, combo: 0, causalChain: 0 });
         setPhase('lost');
         if (!isDaily) writeRun(null);
         audio.lose();
-        // 失败局也记入逐关记录（attempts / bestCombo），但不改变星级与最高分。
+        // 失败局也记入逐关记录（attempts / bestCombo / bestCausal），但不改变星级与最高分。
         // 用 ref 保证同一局只记一次（计时器的闭包可能被重跑）。
         if (!isDaily && !lostRecorded.current) {
           lostRecorded.current = true;
@@ -355,6 +494,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
               stars: 0,
               score: 0,
               maxCombo: cur.maxCombo,
+              maxCausal: cur.maxCausal ?? 0,
               timeLeft: 0,
               date: today,
               daily: false,
@@ -364,7 +504,39 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         return;
       }
       const stale = performance.now() - lastMatch.current > 6000;
-      setRun((r) => ({ ...r, timeLeft: r.timeLeft - 0.25, combo: stale ? 0 : r.combo }));
+      setRun((r) => {
+        const lucidRem = (r.lucidLeft ?? 0) > 0 ? Math.max(0, (r.lucidLeft ?? 0) - 0.25) : 0;
+        const froze = (r.lucidLeft ?? 0) > 0;
+        return {
+          ...r,
+          timeLeft: froze ? r.timeLeft : r.timeLeft - 0.25,
+          lucidLeft: lucidRem,
+          combo: stale && !froze ? 0 : r.combo,
+        };
+      });
+
+      // 红房间凝视：长时间未消除触发预警闪烁 → 犹豫停电并扣时（清醒梦停表期间不计）
+      if ((runRef.current.lucidLeft ?? 0) <= 0) {
+        idleAcc.current += 0.25;
+        if (idleAcc.current >= HESITATION_WARN_SEC && !idleWarned.current) {
+          idleWarned.current = true;
+          setFlicker(true);
+          audio.warn();
+          setNotice('红房间的灯光正在变暗… 快找出一对！');
+          later(() => setNotice(null), 1600);
+        }
+        if (idleAcc.current >= HESITATION_TRIGGER_SEC) {
+          idleAcc.current = 3.5;
+          idleWarned.current = false;
+          setFlicker(false);
+          setDark(true);
+          audio.fail();
+          setRun((r) => ({ ...r, timeLeft: Math.max(0, r.timeLeft - HESITATION_TIME_DRAIN) }));
+          setNotice(`红房间凝视 · 犹豫停电 −${HESITATION_TIME_DRAIN} 秒`);
+          later(() => setNotice(null), 1800);
+          laterBlack(() => setDark(false), HESITATION_DARK_MS);
+        }
+      }
 
       // 分身换位
       if (level.drift) {
@@ -403,6 +575,23 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           }
         }
       }
+      // Boss 分身伪装（第 20 / 40 / 50 关）
+      if (boss && boss.maskInterval > 0) {
+        maskAcc.current += 0.25;
+        if (maskAcc.current >= boss.maskInterval) {
+          maskAcc.current = 0;
+          const visible: Tile[] = [];
+          runRef.current.grid.forEach((row) => row.forEach((t) => t && !t.wall && !t.veil && visible.push(t)));
+          if (visible.length >= 2) {
+            const a = visible[Math.floor(Math.random() * visible.length)];
+            const rest = visible.filter((t) => t.id !== a.id);
+            const b = rest[Math.floor(Math.random() * rest.length)];
+            setMaskedIds([a.id, b.id]);
+            audio.warn();
+            laterBlack(() => setMaskedIds([]), boss.maskDuration * 1000);
+          }
+        }
+      }
       // 停电
       if (level.blackout) {
         blackAcc.current += 0.25;
@@ -421,14 +610,15 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       if (!isDaily && tickN.current % 20 === 0) writeRun(runRef.current);
     }, 250);
     return () => clearInterval(id);
-  }, [phase, level.drift, level.blackout, later, isDaily, levelId, onProfile]);
+  }, [phase, level.drift, level.blackout, boss, later, laterBlack, isDaily, levelId, onProfile]);
 
-  // 离开对局中（暂停 / 通关 / 失败）时，取消未完成的停电并恢复正常画面
+  // 离开对局中（暂停 / 通关 / 失败）时，取消未完成的停电与分身伪装并恢复正常画面
   useEffect(() => {
     if (phase === 'play') return;
     clearBlackout();
     setFlicker(false);
     setDark(false);
+    setMaskedIds([]);
   }, [phase, clearBlackout]);
   useEffect(() => clearBlackout, [clearBlackout]);
 
@@ -455,21 +645,22 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [run.grid, phase, isDaily]);
 
-  // 无路可走时自动洗牌
+  // 无路可走时自动洗牌（使用本局有效重力，且考虑清醒梦 3 拐弯）
   useEffect(() => {
     if (phase !== 'play') return;
     if (countTiles(run.grid) === 0) return;
-    if (!findMove(run.grid)) {
+    const maxTurns = (run.lucidLeft ?? 0) > 0 ? 3 : 2;
+    if (!findMove(run.grid, maxTurns)) {
       const id = later(() => {
         audio.shuffle();
         setNotice('无路可走 · 红房间替你重新洗牌');
         later(() => setNotice(null), 2200);
-        setRun((r) => ({ ...r, grid: shuffleGrid(r.grid, level.gravity) }));
+        setRun((r) => ({ ...r, grid: shuffleGrid(r.grid, effectiveGravity(level.gravity, r.pacts)), causalUnlocked: [] }));
         setSel(null);
       }, 750);
       return () => clearTimeout(id);
     }
-  }, [run.grid, phase, later]);
+  }, [run.grid, run.lucidLeft, phase, level.gravity, later]);
 
   /* ----- 结算 ----- */
   const finish = useCallback(
@@ -477,7 +668,8 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       const ratio = r.timeLeft / r.totalTime;
       const stars = ratio >= 0.4 ? 3 : ratio >= 0.15 ? 2 : 1;
       const bonus = Math.round(r.timeLeft) * 10 + stars * 500;
-      const score = r.score + bonus;
+      const pactMult = pactScoreMultiplier(r.pacts);
+      const score = Math.round((r.score + bonus) * pactMult);
       // 剩余道具结转到下一关（每种最多 BANK_CAP 件）
       const carry: Bank = {
         hints: Math.min(BANK_CAP, r.hints),
@@ -487,13 +679,28 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       const today = dailyKey ?? dateKey();
       const firstClear = !isDaily && (profileRef.current.stars[levelId] ?? 0) === 0;
       const alreadyDoneDaily = isDaily && dailyDoneOn(profileRef.current.progress.daily, today);
-      const creditsEarned = calcLinkReward({ firstClear, stars, isDaily, alreadyDoneDaily });
+      const baseCredits = calcLinkReward({ firstClear, stars, isDaily, alreadyDoneDaily });
+      const creditsEarned = Math.round(baseCredits * pactTicketMultiplier(r.pacts));
       // 本关结算彩蛋：优先播放已兑换动画且本关新收录/出现的角色
       const unlockedPool = Object.keys(SPRITE_MAP).filter((id) =>
         isSpriteUnlocked(id, profileRef.current.unlockedSprites),
       );
       const cameoId = r.found.find((id) => unlockedPool.includes(id)) ?? unlockedPool[0] ?? null;
-      setResult({ stars, bonus, score, found: r.found, carry, combo: r.maxCombo, timeLeft: r.timeLeft, mistakes: r.mistakes, creditsEarned, cameoId });
+      const maxCausal = r.maxCausal ?? 0;
+      setResult({
+        stars,
+        bonus,
+        score,
+        found: r.found,
+        carry,
+        combo: r.maxCombo,
+        timeLeft: r.timeLeft,
+        mistakes: r.mistakes,
+        creditsEarned,
+        cameoId,
+        pactMult,
+        maxCausal,
+      });
       if (!isDaily) writeRun(null);
       onProfile((p) => {
         if (isDaily && dailyKey) {
@@ -508,6 +715,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                   stars,
                   score,
                   maxCombo: r.maxCombo,
+                  maxCausal,
                   timeLeft: r.timeLeft,
                   date: today,
                   daily: true,
@@ -521,7 +729,10 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
               sub: 'DAILY DREAM · LINK',
               score,
               stars,
-              lines: [`剩余 ${Math.round(r.timeLeft)} 秒 · 最高连击 ×${r.maxCombo}`, `失误 ${r.mistakes} 次`],
+              lines: [
+                `剩余 ${Math.round(r.timeLeft)} 秒 · 最高连击 ×${r.maxCombo}${maxCausal > 0 ? ` · 因果 ×${maxCausal}` : ''}`,
+                `失误 ${r.mistakes} 次`,
+              ],
               date: today,
             },
           );
@@ -541,6 +752,8 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                 stars,
                 score,
                 maxCombo: r.maxCombo,
+                maxCausal,
+                pactMult,
                 timeLeft: r.timeLeft,
                 date: today,
                 daily: false,
@@ -554,7 +767,10 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
             sub: `LEVEL ${String(levelId).padStart(2, '0')} · ${level.en}`,
             score,
             stars,
-            lines: [`剩余 ${Math.round(r.timeLeft)} 秒 · 最高连击 ×${r.maxCombo}`, `失误 ${r.mistakes} 次`],
+            lines: [
+              `剩余 ${Math.round(r.timeLeft)} 秒 · 最高连击 ×${r.maxCombo}${maxCausal > 0 ? ` · 因果 ×${maxCausal}` : ''}`,
+              `${pactMult > 1 ? `梦境契约 ×${pactMult} · ` : ''}失误 ${r.mistakes} 次`,
+            ],
             date: today,
           },
         );
@@ -562,7 +778,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       audio.win();
       setPhase('won');
     },
-    [levelId, onProfile, isDaily, dailyKey],
+    [levelId, level.zh, level.en, onProfile, isDaily, dailyKey],
   );
 
   /* ----- 点击 ----- */
@@ -595,25 +811,75 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         audio.select();
         return;
       }
-      const path = findPath(r.grid, sp, pos);
+      const lucidActive = (r.lucidLeft ?? 0) > 0;
+      const maxTurns = lucidActive ? 3 : 2;
+      const path = findPath(r.grid, sp, pos, maxTurns);
       if (!path) {
+        const perk = companionPerkRef.current;
+        mistakeStreakRef.current += 1;
+        const pen = calcMistakePenalty(mistakeStreakRef.current, perk?.mistakePenalty);
         setShakeIds([cur, id]);
         later(() => setShakeIds([]), 380);
         setSel(null);
         audio.fail();
         buzz([15, 40, 15]);
-        setRun((x) => ({ ...x, combo: 0, mistakes: x.mistakes + 1, timeLeft: Math.max(0, x.timeLeft - MISTAKE_PENALTY) }));
-        setNotice(`错误连接 · −${MISTAKE_PENALTY} 秒`);
+        setRun((x) => ({
+          ...x,
+          combo: perk?.keepComboOnMistake ? x.combo : 0,
+          causalChain: 0,
+          lucidCharge: perk?.keepLucidOnMistake ? (x.lucidCharge ?? 0) : Math.max(0, (x.lucidCharge ?? 0) - 1),
+          mistakes: x.mistakes + 1,
+          timeLeft: Math.max(0, x.timeLeft - pen),
+        }));
+        setNotice(mistakeStreakRef.current > 1 ? `连续失误 ×${mistakeStreakRef.current} · −${pen} 秒` : `错误连接 · −${pen} 秒`);
         later(() => setNotice(null), 1200);
         return;
       }
+
+      const pk = pairKey(st.id, tile.id);
+      const isCausal = (r.causalUnlocked ?? []).includes(pk);
+
+      // Boss 关「红幕封印」校验：需 3 连击、因果连锁或清醒梦才能解封（不扣时，公平提示）
+      if (
+        (st.sealed || tile.sealed) &&
+        !canBreakSeal({
+          combo: r.combo,
+          causalChain: r.causalChain ?? 0,
+          lucidLeft: r.lucidLeft ?? 0,
+          isCausalPair: isCausal,
+        })
+      ) {
+        setShakeIds([cur, id]);
+        later(() => setShakeIds([]), 380);
+        setSel(null);
+        audio.sealBlocked();
+        buzz([20, 30, 20]);
+        setNotice('红幕封印 · 需 3 连击 / 因果连锁 / 清醒梦解封');
+        later(() => setNotice(null), 1800);
+        return;
+      }
+
       // ---- 成功消除 ----
+      idleAcc.current = 0;
+      idleWarned.current = false;
+      mistakeStreakRef.current = 0;
+      setFlicker(false);
+      setDark(false);
+      const grav = effectiveGravity(level.gravity, r.pacts);
+      const prevMoveKeys = movePairKeys(r.grid, 2);
+
       const g = Gref.current;
-      const px = (pc: number) =>
-        pc === 0 ? g.padX * 0.45 : pc === cols + 1 ? g.W - g.padX * 0.45 : g.padX + (pc - 1) * g.pw + g.w / 2;
-      const py = (pr: number) =>
-        pr === 0 ? g.padY * 0.45 : pr === rows + 1 ? g.H - g.padY * 0.45 : g.padY + (pr - 1) * g.ph + g.h / 2;
-      setBolt({ key: keyN.current++, pts: jag(path.map(([pr, pc]) => [px(pc), py(pr)] as [number, number])) });
+      const toScreen = ([pr, pc]: Pt): [number, number] => {
+        const [vpr, vpc] = projectPathPoint(pr, pc, g.transposed);
+        const x = vpc === 0 ? g.padX * 0.45 : vpc === g.vCols + 1 ? g.W - g.padX * 0.45 : g.padX + (vpc - 1) * g.pw + g.w / 2;
+        const y = vpr === 0 ? g.padY * 0.45 : vpr === g.vRows + 1 ? g.H - g.padY * 0.45 : g.padY + (vpr - 1) * g.ph + g.h / 2;
+        return [x, y];
+      };
+      setBolt({
+        key: keyN.current++,
+        pts: jag(path.map(toScreen)),
+        lucid: lucidActive || isCausal,
+      });
       const gk = keyN.current++;
       setGhosts((gs) => [...gs, { key: gk, t: tile.t, r: sp[0], c: sp[1] }, { key: gk + 1000000, t: tile.t, r: pos[0], c: pos[1] }]);
       later(() => setGhosts((gs) => gs.filter((x) => x.key !== gk && x.key !== gk + 1000000)), 520);
@@ -621,17 +887,102 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       setSel(null);
       setHintIds([]);
 
+      const perk = companionPerkRef.current;
       const now = performance.now();
-      const combo = now - lastMatch.current < 6000 ? r.combo + 1 : 1;
+      const comboWin = perk?.comboWindowMs ?? 6000;
+      const comboCap = perk?.comboCap ?? COMBO_CAP;
+      const combo = now - lastMatch.current < comboWin || lucidActive ? r.combo + 1 : 1;
       lastMatch.current = now;
       audio.match(combo);
-      buzz(combo >= 4 ? [10, 20, 18] : 12);
+      buzz(combo >= 4 || isCausal ? [10, 20, 18] : 12);
 
       let grid: Grid = r.grid.map((row) => row.slice());
       grid[sp[0]][sp[1]] = null;
       grid[pos[0]][pos[1]] = null;
-      grid = applyGravity(grid, level.gravity);
+      grid = applyGravity(grid, grav);
       grid = reveal(grid);
+
+      // 红幕增援波次：棋盘消至阈值时从空位涌入全新面孔（逆向构造 100% 保证可解），打破后盘枯燥感
+      let wavePairsAdded = 0;
+      let waveTimeBonus = 0;
+      const remPairsNow = countTiles(grid) / 2;
+      if (remPairsNow > 0 && wavesSpawnedRef.current < wavePlan.triggers.length) {
+        const threshold = wavePlan.triggers[wavesSpawnedRef.current];
+        if (remPairsNow / Math.max(1, r.pairsTotal) <= threshold) {
+          const wave = spawnReinforcementWave(grid, level, wavePlan.pairsPerWave);
+          if (wave.pairsAdded > 0) {
+            grid = wave.grid;
+            wavesSpawnedRef.current += 1;
+            setWavesSpawned(wavesSpawnedRef.current);
+            wavePairsAdded = wave.pairsAdded;
+            waveTimeBonus = wave.pairsAdded * 2;
+            setFreshIds(wave.spawnedIds);
+            later(() => setFreshIds([]), 2600);
+            audio.shuffle();
+            setNotice(`❖ 红幕增援 · +${wave.pairsAdded} 对新面孔涌入（+${waveTimeBonus}s）`);
+            later(() => setNotice(null), 2200);
+          }
+        }
+      }
+
+      // 防死锁保护：若只剩下封印牌或已无普通可连对子，自动瓦解剩余红幕封印
+      let sealsShattered = false;
+      if (hasAnySealed(grid) && !hasUnsealedMove(grid, maxTurns)) {
+        grid = shatterAllSeals(grid);
+        sealsShattered = true;
+      }
+
+      const nextCausalUnlocked = computeCausalUnlocked(prevMoveKeys, grid);
+      let nextCausalChain = 0;
+      let causalScore = 0;
+      let causalTime = 0;
+      let nextLucidCharge = r.lucidCharge ?? 0;
+      let nextLucidLeft = r.lucidLeft ?? 0;
+      const targetCharge = perk?.lucidTarget ?? LUCID_CHARGE_TARGET;
+
+      if (isCausal) {
+        nextCausalChain = (r.causalChain ?? 0) + 1;
+        causalScore = 150 * Math.min(nextCausalChain, 6);
+        causalTime =
+          ((r.pacts ?? []).includes('timeRift') ? CAUSAL_TIME_BONUS * 2 : CAUSAL_TIME_BONUS) +
+          (perk?.extraCausalTime ?? 0);
+        audio.causal(nextCausalChain);
+        if (!lucidActive) {
+          nextLucidCharge += 1;
+          if (nextLucidCharge >= targetCharge) {
+            nextLucidCharge = 0;
+            nextLucidLeft = LUCID_DURATION_SEC;
+            audio.lucid();
+            setNotice(`✦ 清醒梦时刻 · 时间静止 ${LUCID_DURATION_SEC} 秒 · 允许 3 拐弯！`);
+            later(() => setNotice(null), 2400);
+          } else {
+            setNotice(`⚡ 因果连锁 ×${nextCausalChain} · +${causalScore} 分 · +${causalTime}s`);
+            later(() => setNotice(null), 1500);
+          }
+        } else {
+          setNotice(`⚡ 清醒因果 ×${nextCausalChain} · +${causalScore} 分`);
+          later(() => setNotice(null), 1400);
+        }
+      } else if (sealsShattered) {
+        setNotice('红幕封印瓦解！');
+        later(() => setNotice(null), 1600);
+      }
+
+      const nextPairsDone = r.pairsDone + 1;
+      let bonusHint = 0;
+      if (
+        perk?.hintEveryPairs &&
+        nextPairsDone % perk.hintEveryPairs === 0 &&
+        companionHintsRef.current < 2 &&
+        !(r.pacts ?? []).includes('noHint')
+      ) {
+        companionHintsRef.current += 1;
+        bonusHint = 1;
+        if (!isCausal) {
+          setNotice(`✦ ${perk.titleZh} · 回复 +1 次提示`);
+          later(() => setNotice(null), 1500);
+        }
+      }
 
       const isNew = !profileRef.current.seen[tile.t] && !r.found.includes(tile.t);
       onProfile((p) => ({ ...p, seen: { ...p.seen, [tile.t]: (p.seen[tile.t] || 0) + 1 } }));
@@ -641,26 +992,34 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         setToasts([{ key: k, t: tile.t }]);
         later(() => setToasts((ts) => ts.filter((x) => x.key !== k)), 2000);
       }
+      const pairGain = Math.round(100 * Math.min(combo, comboCap) * (perk?.scoreMult ?? 1));
       const next: Run = {
         ...r,
         grid,
         combo,
         maxCombo: Math.max(r.maxCombo, combo),
-        score: r.score + 100 * Math.min(combo, COMBO_CAP),
-        timeLeft: r.timeLeft + timeRefund(level, combo),
-        pairsDone: r.pairsDone + 1,
+        score: r.score + pairGain + causalScore,
+        timeLeft: r.timeLeft + timeRefund(level, combo) + causalTime + waveTimeBonus,
+        hints: r.hints + bonusHint,
+        pairsDone: nextPairsDone,
+        pairsTotal: r.pairsTotal + wavePairsAdded,
         found: isNew ? [...r.found, tile.t] : r.found,
+        causalChain: nextCausalChain,
+        maxCausal: Math.max(r.maxCausal ?? 0, nextCausalChain),
+        lucidCharge: nextLucidCharge,
+        lucidLeft: nextLucidLeft,
+        causalUnlocked: nextCausalUnlocked,
       };
       setRun(next);
       if (countTiles(grid) === 0) finish(next);
     },
-    [cols, rows, level, later, onProfile, finish],
+    [cols, rows, level, wavePlan, later, onProfile, finish],
   );
 
   /* ----- 道具 ----- */
   const useHint = () => {
     if (phase !== 'play' || run.hints <= 0) return;
-    const mv = findHint(run.grid, level.gravity);
+    const mv = findHint(run.grid, activeGravity);
     if (!mv) return;
     const a = run.grid[mv.a[0]][mv.a[1]];
     const b = run.grid[mv.b[0]][mv.b[1]];
@@ -675,19 +1034,54 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
     if (phase !== 'play' || run.shuffles <= 0) return;
     audio.shuffle();
     setSel(null);
-    setRun((r) => ({ ...r, shuffles: r.shuffles - 1, grid: shuffleGrid(r.grid, level.gravity), combo: 0 }));
+    setRun((r) => ({
+      ...r,
+      shuffles: r.shuffles - 1,
+      grid: shuffleGrid(r.grid, activeGravity),
+      combo: 0,
+      causalChain: 0,
+      causalUnlocked: [],
+    }));
   };
   const useCoffee = () => {
     if (phase !== 'play' || run.coffee <= 0) return;
+    const sec = companionPerkRef.current?.coffeeSeconds ?? 20;
     audio.coffee();
-    setNotice('一杯好咖啡，+20 秒');
+    setNotice(`一杯好咖啡，+${sec} 秒`);
     later(() => setNotice(null), 1600);
-    setRun((r) => ({ ...r, coffee: r.coffee - 1, timeLeft: r.timeLeft + 20 }));
+    setRun((r) => ({ ...r, coffee: r.coffee - 1, timeLeft: r.timeLeft + sec }));
   };
 
   const setSize = (v: number) => onProfile((p) => ({ ...p, settings: { ...p.settings, cardSize: v, auto: false } }));
   const timePct = Math.max(0, Math.min(1, run.timeLeft / run.totalTime));
-  const hoverChar = hover ? CHAR_MAP[hover] : null;
+  const hoverChar = !silentPact && hover ? CHAR_MAP[hover] : null;
+  const lucidLeft = run.lucidLeft ?? 0;
+  const lucidCharge = run.lucidCharge ?? 0;
+  const causalChain = run.causalChain ?? 0;
+  const sealReady = canBreakSeal({
+    combo: run.combo,
+    causalChain,
+    lucidLeft,
+    isCausalPair: false,
+  });
+
+  // 既视感预览：选中一张牌时，立即标出消掉它会揭开的红幕与会滑落的牌
+  const dejaVu = useMemo(() => {
+    if (phase !== 'play' || sel === null || (!level.veil && activeGravity === 'none')) {
+      return { revealSet: new Set<number>(), shiftSet: new Set<number>() };
+    }
+    const pos = find(run.grid, sel);
+    if (!pos) return { revealSet: new Set<number>(), shiftSet: new Set<number>() };
+    const imp = previewTileImpact(run.grid, pos, activeGravity);
+    return { revealSet: new Set(imp.revealIds), shiftSet: new Set(imp.shiftIds) };
+  }, [phase, sel, run.grid, level.veil, activeGravity]);
+
+  const pactList = useMemo(() => availablePacts(level), [level]);
+  const previewPactMult = pactScoreMultiplier(selectedPacts);
+  const previewTicketMult = pactTicketMultiplier(selectedPacts);
+  const togglePact = (id: PactId) => {
+    setSelectedPacts((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
 
   const cells = useMemo(() => {
     const out: { tile: Tile; r: number; c: number }[] = [];
@@ -695,8 +1089,36 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
     return out;
   }, [run.grid]);
 
+  const selChar = useMemo(() => {
+    if (sel === null || silentPact) return null;
+    const pos = find(run.grid, sel);
+    const tile = pos ? run.grid[pos[0]][pos[1]] : null;
+    return tile && !tile.wall && !tile.veil ? CHAR_MAP[tile.t] ?? null : null;
+  }, [sel, run.grid, silentPact]);
+
+  const unlockedCompanions = useMemo(() => {
+    if (isDaily) return [];
+    return Object.keys(SPRITE_MAP).filter((id) => CHAR_MAP[id] && isSpriteUnlocked(id, profile.unlockedSprites));
+  }, [isDaily, profile.unlockedSprites]);
+
+  const previewTime = useMemo(() => {
+    const base = selectedPacts.includes('timeRift') ? Math.max(15, Math.round(run.totalTime * 0.8)) : run.totalTime;
+    const bonus = companionPerk?.timeBonusPct ? Math.round(base * companionPerk.timeBonusPct) : 0;
+    return base + bonus;
+  }, [run.totalTime, selectedPacts, companionPerk]);
+
+  const visualGravityText = projectedGravityLabel(activeGravity, transposed);
+  const mobilePortrait = isCompact && isPortraitScreen;
+
   return (
-    <div className="screen game" style={{ ['--accent' as string]: uni.color, ['--glow' as string]: uni.glow }}>
+    <div
+      className={
+        'screen game' +
+        (transposed ? ' is-portrait-board' : '') +
+        (mobilePortrait ? ' is-mobile-portrait' : '')
+      }
+      style={{ ['--accent' as string]: uni.color, ['--glow' as string]: uni.glow }}
+    >
       <div className="hud">
         <button className="btn sm hud-back" onClick={onExit} aria-label="返回">
           <span className="hud-back-full">← 离开</span>
@@ -707,10 +1129,39 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           <span className="lvname-sep"> · </span>
           <span className="lvname-zh">{level.zh}</span>
         </div>
+        {transposed && visualGravityText && (
+          <span className="hud-grav-badge" title="竖屏布局下的视觉重力方向">
+            {visualGravityText}
+          </span>
+        )}
+        {!mobilePortrait && wavePlan.triggers.length > 0 && wavesSpawned < wavePlan.triggers.length && (
+          <span className="hud-wave-badge" title={`还有 ${wavePlan.triggers.length - wavesSpawned} 波红幕增援新角色即将涌入`}>
+            增援 {wavePlan.triggers.length - wavesSpawned}
+          </span>
+        )}
         <div className="hud-spacer" />
-        {run.combo > 1 && (
+        {!mobilePortrait && causalChain > 0 && (
+          <div className="causal-pill" key={`c-${causalChain}`}>
+            ⚡ 因果 ×{causalChain}
+          </div>
+        )}
+        <div
+          className={'lucid-pill' + (lucidLeft > 0 ? ' active' : '')}
+          title={lucidLeft > 0 ? '清醒梦时刻：倒计时暂停，连线允许 3 拐弯' : `因果连锁充能（满 ${lucidTarget} 格触发清醒梦时刻）`}
+        >
+          {lucidLeft > 0 ? (
+            <span>✦ {mobilePortrait ? `${Math.ceil(lucidLeft)}s` : `清醒梦 ${Math.ceil(lucidLeft)}s`}</span>
+          ) : (
+            <span className="lucid-pips" aria-label={`清醒梦充能 ${lucidCharge}/${lucidTarget}`}>
+              {Array.from({ length: lucidTarget }, (_, i) => (
+                <i key={i} className={i < lucidCharge ? 'on' : ''} />
+              ))}
+            </span>
+          )}
+        </div>
+        {!mobilePortrait && run.combo > 1 && (
           <div className="combo" key={run.combo}>
-            连击 ×{Math.min(run.combo, COMBO_CAP)}
+            连击 ×{Math.min(run.combo, effectiveComboCap)}
           </div>
         )}
         <div className="stat stat-score">
@@ -720,7 +1171,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           <span className="stat-label">剩余 </span><b>{run.pairsTotal - run.pairsDone}</b><span className="stat-label"> 对</span>
         </div>
         <div className="stat stat-time">
-          <b>{fmt(run.timeLeft)}</b>
+          <b className={lucidLeft > 0 ? 'time-frozen' : undefined}>{fmt(run.timeLeft)}</b>
         </div>
         <button className="btn sm" onClick={() => setShowSettings((s) => !s)} aria-label="设置">
           <span className="hud-gear">⚙</span><span className="hud-gear-label"> 设置</span>
@@ -730,53 +1181,77 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         </button>
       </div>
       <div className="timewrap">
-        <div className={'timebar' + (timePct < 0.2 ? ' low' : '')}>
+        <div className={'timebar' + (timePct < 0.2 ? ' low' : '') + (lucidLeft > 0 ? ' lucid' : '')}>
           <i style={{ width: timePct * 100 + '%' }} />
         </div>
       </div>
+      {mobilePortrait && phase === 'play' && (run.combo > 1 || causalChain > 0) && (
+        <div className="mobile-streak-ribbon" aria-hidden="true">
+          {causalChain > 0 && <span className="causal-pill">⚡ 因果 ×{causalChain}</span>}
+          {run.combo > 1 && <span className="combo">连击 ×{Math.min(run.combo, effectiveComboCap)}</span>}
+        </div>
+      )}
       {showSettings && (
         <div className="pop">
           <SettingsPanel profile={profile} onProfile={onProfile} currentSize={size} />
         </div>
       )}
       {dark && <div className="darkbanner">— 停 电 —</div>}
+      {lucidLeft > 0 && <div className="lucidbanner">✦ 清 醒 梦 · 时间静止 · 允许 3 拐弯 ({Math.ceil(lucidLeft)}s)</div>}
       {notice && <div className="notice">{notice}</div>}
 
       <div className="board-area" ref={areaRef}>
         <div
-          className={['board', phase !== 'play' && 'hide', dark && 'dark', flicker && 'flicker'].filter(Boolean).join(' ')}
+          className={['board', phase !== 'play' && 'hide', dark && 'dark', flicker && 'flicker', lucidLeft > 0 && 'lucid'].filter(Boolean).join(' ')}
           style={{ width: G.W, height: G.H }}
         >
-          {cells.map(({ tile, r, c }) => (
-            <TileView
-              key={tile.id}
-              tile={tile}
-              x={G.padX + c * G.pw}
-              y={G.padY + r * G.ph}
-              w={G.w}
-              h={G.h}
-              sel={sel === tile.id}
-              hint={hintIds.includes(tile.id)}
-              warn={warnIds.includes(tile.id)}
-              shake={shakeIds.includes(tile.id)}
-              onPick={onPick}
-              onHover={setHover}
-              onFlash={flashName}
-            />
-          ))}
-          {ghosts.map((gh) => (
-            <div
-              key={gh.key}
-              className="ghost"
-              style={{ width: G.w, height: G.h, transform: `translate(${G.padX + gh.c * G.pw}px, ${G.padY + gh.r * G.ph}px)` }}
-            >
-              <Portrait id={gh.t} className="art" />
-            </div>
-          ))}
+          {cells.map(({ tile, r, c }) => {
+            const [vr, vc] = projectCell(r, c, G.transposed);
+            return (
+              <TileView
+                key={tile.id}
+                tile={tile}
+                x={G.padX + vc * G.pw}
+                y={G.padY + vr * G.ph}
+                w={G.w}
+                h={G.h}
+                sel={sel === tile.id}
+                hint={hintIds.includes(tile.id)}
+                warn={warnIds.includes(tile.id)}
+                shake={shakeIds.includes(tile.id)}
+                dejaReveal={dejaVu.revealSet.has(tile.id)}
+                dejaShift={dejaVu.shiftSet.has(tile.id)}
+                masked={maskedIds.includes(tile.id)}
+                fresh={freshIds.includes(tile.id)}
+                sealReady={sealReady}
+                silent={silentPact}
+                onPick={onPick}
+                onHover={setHover}
+                onFlash={flashName}
+              />
+            );
+          })}
+          {ghosts.map((gh) => {
+            const [vr, vc] = projectCell(gh.r, gh.c, G.transposed);
+            return (
+              <div
+                key={gh.key}
+                className="ghost"
+                style={{ width: G.w, height: G.h, transform: `translate(${G.padX + vc * G.pw}px, ${G.padY + vr * G.ph}px)` }}
+              >
+                <Portrait id={gh.t} className="art" />
+              </div>
+            );
+          })}
           {bolt && (
             <svg className="bolt-layer" width={G.W} height={G.H} key={bolt.key}>
-              <polyline points={bolt.pts} stroke={uni.glow} strokeWidth="9" opacity=".35" />
-              <polyline points={bolt.pts} stroke="#fff" strokeWidth="2.6" style={{ filter: `drop-shadow(0 0 5px ${uni.glow})` }} />
+              <polyline points={bolt.pts} stroke={bolt.lucid ? '#ffd27d' : uni.glow} strokeWidth={bolt.lucid ? '11' : '9'} opacity={bolt.lucid ? '.5' : '.35'} />
+              <polyline
+                points={bolt.pts}
+                stroke={bolt.lucid ? '#fff6d6' : '#fff'}
+                strokeWidth={bolt.lucid ? '3.2' : '2.6'}
+                style={{ filter: `drop-shadow(0 0 6px ${bolt.lucid ? '#ffd27d' : uni.glow})` }}
+              />
             </svg>
           )}
         </div>
@@ -795,9 +1270,42 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           洗牌<span className="n">{run.shuffles}</span>
         </button>
         <button className="btn sm" onClick={useCoffee} disabled={phase !== 'play' || run.coffee <= 0}>
-          ☕ 好咖啡<span className="n">{run.coffee}</span>
+          ☕<span className="dock-coffee-label"> 好咖啡</span><span className="n">{run.coffee}</span>
         </button>
-        <div className="hovername">{hoverChar ? `${hoverChar.zh} · ${hoverChar.en}` : <span className="hover-hint">点按卡片查看角色名</span>}</div>
+        {cols > rows && (isCompact || orientPref !== 'auto') && (
+          <button
+            type="button"
+            className="btn sm dock-orient-btn"
+            onClick={() => {
+              audio.uiClick();
+              setOrientPref(transposed ? 'landscape' : 'portrait');
+            }}
+            title={transposed ? '切换回横版棋盘' : '切换为竖屏全屏铺满棋盘'}
+          >
+            {transposed ? '⇄ 竖屏' : '⇄ 横屏'}
+          </button>
+        )}
+        {mobilePortrait && selChar && (
+          <button
+            type="button"
+            className="dock-sel-pill"
+            onClick={() => setSel(null)}
+            title="点击取消选中"
+          >
+            <Portrait id={selChar.id} className="dock-sel-art" />
+            <span className="dock-sel-name">{selChar.zh}</span>
+            <span className="dock-sel-x" aria-hidden="true">×</span>
+          </button>
+        )}
+        <div className="hovername">
+          {silentPact ? (
+            <span className="hover-hint">静默俱乐部 · 角色名已隐藏</span>
+          ) : hoverChar ? (
+            `${hoverChar.zh} · ${hoverChar.en}`
+          ) : (
+            <span className="hover-hint">点按卡片查看角色名</span>
+          )}
+        </div>
         <div className="sizer">
           <span className="sizer-label">卡片</span>
           <input type="range" min={24} max={110} value={size} onChange={(e) => setSize(+e.target.value)} aria-label="卡片大小" />
@@ -831,15 +1339,28 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
 
       {phase === 'intro' && (
         <div className="overlay">
-          <div className="panel">
-            <div className="eyebrow">{isDaily ? `DAILY CASE · ${dailyKey}` : `LEVEL ${String(level.id).padStart(2, '0')} / ${LEVELS.length}`}</div>
+          <div className="panel panel-intro">
+            <div className="eyebrow">
+              {isDaily ? `DAILY CASE · ${dailyKey}` : boss ? `BOSS STAGE · LEVEL ${String(level.id).padStart(2, '0')}` : `LEVEL ${String(level.id).padStart(2, '0')} / ${LEVELS.length}`}
+            </div>
             <h2>{isDaily ? `今日梦境：${level.zh}` : level.zh}</h2>
             <div className="sub">{level.en}</div>
             <p>{level.blurb}</p>
+            {boss && (
+              <div className="boss-banner">
+                <strong>❖ 终章规则 · {boss.titleZh}</strong>
+                <span>{boss.descZh}</span>
+              </div>
+            )}
             <div className="found-row" style={{ marginTop: 0 }}>
-              {isDaily && <span className="tag bank">每日挑战</span>}
+              {isDaily && <span className="tag bank">每日限定 1 次 · 限时 −15% · {TICKET_SYMBOL}+55</span>}
               {mechanics(level).length === 0 ? <span className="tag">经典规则</span> : mechanics(level).map((m) => <span className="tag" key={m}>{m}</span>)}
-              <span className="tag">限时 {fmt(run.totalTime)}</span>
+              <span className="tag">
+                限时 {fmt(previewTime)}
+              </span>
+              {wavePlan.triggers.length > 0 && (
+                <span className="tag guest">红幕增援 ×{wavePlan.triggers.length}</span>
+              )}
               {guests.length > 0 && <span className="tag guest">跨宇宙客串 · {guests.map((u) => UNI[u].zh).join('、')}</span>}
               {!isDaily && carried.hints + carried.shuffles + carried.coffee > 0 && (
                 <span className="tag bank">
@@ -850,21 +1371,127 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                 </span>
               )}
             </div>
-            <small className="rules">错误连接扣 {MISTAKE_PENALTY} 秒 · 连击越高，时间回补越多 · 剩余道具会结转到下一关</small>
+            {!isDaily && (
+              <div className="companion-box">
+                <div className="companion-head">
+                  <span>✦ 红房间同行者 · 典藏天赋</span>
+                  {companionPerk && companionId ? (
+                    <b className="companion-active-name">{CHAR_MAP[companionId]?.zh} · {companionPerk.titleZh}</b>
+                  ) : (
+                    <span className="pact-hint">携带已解锁的动态角色获得专属加成</span>
+                  )}
+                </div>
+                {unlockedCompanions.length > 0 ? (
+                  <>
+                    <div className="companion-row">
+                      <button
+                        type="button"
+                        className={'companion-chip' + (!companionId ? ' on' : '')}
+                        onClick={() => onProfile((p) => ({ ...p, companion: null }))}
+                      >
+                        无同行
+                      </button>
+                      {unlockedCompanions.map((id) => {
+                        const ch = CHAR_MAP[id];
+                        const on = companionId === id;
+                        return (
+                          <button
+                            type="button"
+                            key={id}
+                            className={'companion-chip' + (on ? ' on' : '')}
+                            onClick={() => onProfile((p) => ({ ...p, companion: on ? null : id }))}
+                          >
+                            <Portrait id={id} className="companion-chip-art" />
+                            <span>{ch.zh}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {companionPerk && (
+                      <div className="companion-perk-desc">
+                        ✦ {companionPerk.titleZh}：{companionPerk.descZh}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="companion-perk-desc muted">
+                    在收藏馆用 {TICKET_SYMBOL} 梦境票解锁典藏动态角色后，即可在此携其同行。
+                  </div>
+                )}
+              </div>
+            )}
+            {!isDaily && (
+              <div className="pact-box">
+                <div className="pact-head">
+                  <span>梦境契约 · 可选加难</span>
+                  {selectedPacts.length > 0 ? (
+                    <b className="pact-mult">
+                      得分 ×{previewPactMult} · {TICKET_SYMBOL} +{Math.round((previewTicketMult - 1) * 100)}%
+                    </b>
+                  ) : (
+                    <span className="pact-hint">勾选叠加倍率，普通通关可不选</span>
+                  )}
+                </div>
+                <div className="pact-grid">
+                  {pactList.map((p) => {
+                    const on = selectedPacts.includes(p.id);
+                    return (
+                      <button
+                        type="button"
+                        key={p.id}
+                        className={'pact-chip' + (on ? ' on' : '')}
+                        onClick={() => togglePact(p.id)}
+                      >
+                        <span className="pact-chip-name">{p.zh}</span>
+                        <span className="pact-chip-desc">{p.descZh}</span>
+                        <span className="pact-chip-mult">×{p.scoreMult}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            <small className="rules">
+              消掉刚打通的新通路触发⚡因果连锁（充能 3 格进入✦清醒梦：停表 + 允许 3 拐弯）· 选中牌可预览重力与红幕变化
+            </small>
+            {dailyLocked && (
+              <div className="carry-note">
+                ❖ 今日梦境资格已用尽（{dailyDoneOn(profile.progress.daily, dailyKey!) ? '已通关' : '已挑战'}），明日 00:00 刷新新棋盘。
+              </div>
+            )}
             <div className="row">
               <button className="btn" onClick={onExit}>
                 返回
               </button>
-              <button
-                className="btn primary"
-                onClick={() => {
-                  audio.unlock();
-                  lastMatch.current = 0;
-                  setPhase('play');
-                }}
-              >
-                开始
-              </button>
+              {!dailyLocked && (
+                <button
+                  className="btn primary"
+                  onClick={() => {
+                    audio.unlock();
+                    lastMatch.current = 0;
+                    companionHintsRef.current = 0;
+                    wavesSpawnedRef.current = 0;
+                    setWavesSpawned(0);
+                    setFreshIds([]);
+                    idleAcc.current = 0;
+                    idleWarned.current = false;
+                    mistakeStreakRef.current = 0;
+                    if (isTodayDaily && dailyKey) {
+                      onProfile((p) => ({
+                        ...p,
+                        progress: { ...p.progress, daily: markDailyAttempted(p.progress.daily, 'link', dailyKey) },
+                      }));
+                    }
+                    if (!isDaily && (selectedPacts.length > 0 || companionPerk)) {
+                      const fresh = createStrategicRun(level, profile.bank ?? EMPTY_BANK, selectedPacts, dailyGrid, false);
+                      setRun(applyCompanionToRun(fresh, companionPerk));
+                    }
+                    setPhase('play');
+                  }}
+                >
+                  {selectedPacts.length > 0 ? `契约开始 (×${previewPactMult})` : isDaily ? '开始今日挑战（限定 1 次）' : '开始'}
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -916,9 +1543,11 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
             </div>
             <p>
               得分 <b style={{ color: '#ffd9a8', fontSize: '1.3em' }}>{result.score}</b>
+              {result.pactMult > 1 && <span className="won-pact-badge">契约 ×{result.pactMult}</span>}
               <br />
               <span style={{ fontSize: '.85em', opacity: 0.8 }}>
-                时间奖励 +{result.bonus} · 最高连击 ×{Math.min(run.maxCombo, COMBO_CAP)} · 失误 {run.mistakes} 次（每次 −{MISTAKE_PENALTY} 秒）
+                时间奖励 +{result.bonus} · 最高连击 ×{Math.min(run.maxCombo, effectiveComboCap)}
+                {result.maxCausal > 0 ? ` · 因果连锁 ×${result.maxCausal}` : ''} · 失误 {run.mistakes} 次
               </span>
             </p>
             {isDaily ? (
@@ -980,9 +1609,11 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
               <button className="btn" onClick={() => setSharing(true)}>
                 分享战绩
               </button>
-              <button className="btn" onClick={onRetry}>
-                再玩一次
-              </button>
+              {!isTodayDaily && (
+                <button className="btn" onClick={onRetry}>
+                  再玩一次
+                </button>
+              )}
               {!isDaily && (levelId < LEVELS.length ? (
                 <button className="btn primary" onClick={() => onNext(levelId + 1)}>
                   下一关 →
@@ -1016,14 +1647,19 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           <div className="panel">
             <div className="eyebrow">TIME'S UP</div>
             <h2>时间耗尽</h2>
-            <p>钟声停了。剩下 {run.pairsTotal - run.pairsDone} 对没有连上。<br />“我们都在梦里。”再试一次吧。</p>
+            <p>
+              钟声停了。剩下 {run.pairsTotal - run.pairsDone} 对没有连上。<br />
+              {isTodayDaily ? '今日挑战仅限一次，明日 00:00 将刷新全新棋盘。' : '“我们都在梦里。”再试一次吧。'}
+            </p>
             <div className="row">
-              <button className="btn" onClick={onExit}>
+              <button className={isTodayDaily ? 'btn primary' : 'btn'} onClick={onExit}>
                 {isDaily ? '返回' : '关卡'}
               </button>
-              <button className="btn primary" onClick={onRetry}>
-                再试一次
-              </button>
+              {!isTodayDaily && (
+                <button className="btn primary" onClick={onRetry}>
+                  再试一次
+                </button>
+              )}
             </div>
           </div>
         </div>

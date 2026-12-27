@@ -686,6 +686,34 @@ export class AudioEngine {
     [164.8, 196, 246.9, 293.7, 370, 494, 587.3, 740].forEach((f, i) => this.tone('triangle', f, t + i * 0.22, 3, 0.1, 0.9));
   }
 
+  /** 因果连锁音效：清澈上升的五度/九度泛音钟声 */
+  causal(chain: number) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const root = 523.25 * Math.pow(2, (Math.min(chain, 6) * 2) / 12);
+    this.tone('sine', root, t, 0.55, 0.14, 0.85);
+    this.tone('triangle', root * 1.5, t + 0.055, 0.65, 0.1, 0.85);
+    this.tone('sine', root * 2.25, t + 0.11, 0.75, 0.06, 0.9);
+  }
+
+  /** 清醒梦时刻开启音效：林奇式低沉反转共鸣和弦 */
+  lucid() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    [220, 277.18, 329.63, 440, 659.25].forEach((f, i) => {
+      this.tone('triangle', f, t + i * 0.07, 1.9, 0.09, 0.92);
+    });
+    this.tone('sine', 110, t, 2.2, 0.14, 0.88, 165);
+  }
+
+  /** 红幕封印受阻音效：短促沉闷的锁扣撞击 */
+  sealBlocked() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.tone('triangle', 160, t, 0.14, 0.14, 0.35, 92);
+    this.tone('sine', 310, t + 0.02, 0.1, 0.06, 0.3, 180);
+  }
+
   lose() {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;

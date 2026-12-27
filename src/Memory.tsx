@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CHARACTERS, CHAR_MAP } from './data/characters';
 import { Portrait } from './art/Sprite';
 import { audio } from './audio';
-import { applyMemoryResult, applyMemoryStart, dailyMemoryDoneOn, markDailyMemory } from './progress';
+import { applyMemoryResult, applyMemoryStart, dailyAttemptedOn, dailyMemoryDoneOn, markDailyAttempted, markDailyMemory } from './progress';
 import { seededRand } from './rng';
 import type { Save } from './storage';
 import { addCredits, addRecent } from './storage';
@@ -86,6 +86,8 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
   const deckRand = () => (isDaily && dailySeed != null ? seededRand(dailySeed) : Math.random);
 
   const [size, setSize] = useState<SizeOption>(initialSize);
+  /** 规则变体：classic（经典） / unreliable（不可靠的记忆：连续翻错 2 次会悄悄互换 2 张未翻开的牌并留下残影） */
+  const [variant, setVariant] = useState<'classic' | 'unreliable'>('classic');
   const [phase, setPhase] = useState<'intro' | 'peek' | 'play' | 'won'>('intro');
   const [cards, setCards] = useState<MCard[]>(() => buildDeck(initialSize.pairs, deckRand()));
   const [flipped, setFlipped] = useState<number[]>([]);
@@ -93,7 +95,14 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
   const [matchedPairs, setMatchedPairs] = useState(0);
   const [seconds, setSeconds] = useState(0);
   const [lock, setLock] = useState(false);
-  const [result, setResult] = useState<{ stars: number; moves: number; seconds: number; pairs: number } | null>(null);
+  const [streak, setStreak] = useState(0);
+  const [bestStreak, setBestStreak] = useState(0);
+  const [missStreak, setMissStreak] = useState(0);
+  const [flashCharges, setFlashCharges] = useState(0);
+  const [flashActive, setFlashActive] = useState(false);
+  const [shiftedIds, setShiftedIds] = useState<number[]>([]);
+  const [memNotice, setMemNotice] = useState<string | null>(null);
+  const [result, setResult] = useState<{ stars: number; moves: number; seconds: number; pairs: number; bestStreak: number; unreliable: boolean } | null>(null);
   const [lastMatch, setLastMatch] = useState<string | null>(null);
   /** intro 页的两个页签：选牌桌 / 看成绩册 */
   const [introTab, setIntroTab] = useState<'play' | 'book'>('play');
@@ -103,10 +112,15 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
   const flipBackRef = useRef<number | null>(null);
   const peekRef = useRef<number | null>(null);
   const matchToastRef = useRef<number | null>(null);
+  const shiftTimerRef = useRef<number | null>(null);
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const lockRef = useRef(lock);
   lockRef.current = lock;
+  const isTodayDaily = isDaily && dailyKey === dateKey();
+  const dailyLocked = isTodayDaily && dailyAttemptedOn(profile.progress.daily, 'memory', dailyKey!);
+  const variantRef = useRef(variant);
+  variantRef.current = isDaily ? 'unreliable' : variant;
 
   const clearTimer = useCallback(() => {
     if (timerRef.current) { window.clearInterval(timerRef.current); timerRef.current = null; }
@@ -120,8 +134,11 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
   const clearMatchToast = useCallback(() => {
     if (matchToastRef.current) { window.clearTimeout(matchToastRef.current); matchToastRef.current = null; }
   }, []);
+  const clearShiftTimer = useCallback(() => {
+    if (shiftTimerRef.current) { window.clearTimeout(shiftTimerRef.current); shiftTimerRef.current = null; }
+  }, []);
 
-  useEffect(() => () => { clearTimer(); clearFlipBack(); clearPeek(); clearMatchToast(); }, [clearTimer, clearFlipBack, clearPeek, clearMatchToast]);
+  useEffect(() => () => { clearTimer(); clearFlipBack(); clearPeek(); clearMatchToast(); clearShiftTimer(); }, [clearTimer, clearFlipBack, clearPeek, clearMatchToast, clearShiftTimer]);
 
   useEffect(() => {
     if (phase !== 'play') { clearTimer(); return; }
@@ -144,8 +161,15 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
     clearFlipBack();
     clearPeek();
     clearMatchToast();
-    // 开局就记一局（中途离开也会计入累计局数）
-    onProfile((p) => ({ ...p, progress: applyMemoryStart(p.progress) }));
+    clearShiftTimer();
+    // 开局就记一局（中途离开也会计入累计局数）；今日每日挑战开局即消耗当日限定资格
+    onProfile((p) => ({
+      ...p,
+      progress: {
+        ...applyMemoryStart(p.progress),
+        ...(isTodayDaily && dailyKey ? { daily: markDailyAttempted(p.progress.daily, 'memory', dailyKey) } : {}),
+      },
+    }));
     const deck = buildDeck(s.pairs, deckRand());
     // Peek: show all cards face up briefly.
     setCards(deck.map((c) => ({ ...c, state: 'up' as CardState })));
@@ -153,6 +177,13 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
     setMoves(0);
     setMatchedPairs(0);
     setSeconds(0);
+    setStreak(0);
+    setBestStreak(0);
+    setMissStreak(0);
+    setFlashCharges(0);
+    setFlashActive(false);
+    setShiftedIds([]);
+    setMemNotice(null);
     setLock(true);
     lockRef.current = true;
     setResult(null);
@@ -161,7 +192,7 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
     phaseRef.current = 'peek';
     audio.unlock();
 
-    const peekMs = 900 + s.pairs * 90; // 4x3=1440ms ... 4x6=1980ms
+    const peekMs = isDaily ? 720 + s.pairs * 55 : 900 + s.pairs * 90; // 每日预览更短，考验瞬时记忆
     peekRef.current = window.setTimeout(() => {
       setCards((cur) => cur.map((c) => ({ ...c, state: 'down' as CardState })));
       setLock(false);
@@ -199,11 +230,24 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
 
     if (isMatch) {
       const nextMatched = matchedPairs + 1;
+      const nextStreak = streak + 1;
+      const nextBestStreak = Math.max(bestStreak, nextStreak);
       setMatchedPairs(nextMatched);
+      setStreak(nextStreak);
+      setBestStreak(nextBestStreak);
+      setMissStreak(0);
       const matchedCards = nextCards.map((c, i) => (i === a || i === b ? { ...c, state: 'matched' as CardState } : c));
       setCards(matchedCards);
       setFlipped([]);
-      audio.match(Math.min(nextMatched, 8));
+      if (nextStreak > 0 && nextStreak % 3 === 0) {
+        setFlashCharges((n) => Math.min(2, n + 1));
+        audio.causal(Math.min(nextStreak, 6));
+        setMemNotice('✦ 连对 ×3 · 获得 1 次「瞬时微光」扫盘！');
+        clearShiftTimer();
+        shiftTimerRef.current = window.setTimeout(() => setMemNotice(null), 1800);
+      } else {
+        audio.match(Math.min(nextMatched, 8));
+      }
       buzz([10, 20, 12]);
 
       const name = CHAR_MAP[ca.char]?.zh ?? '';
@@ -224,7 +268,8 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
       if (nextMatched >= size.pairs) {
         clearTimer();
         const stars = calcStars(nextMoves, size.pairs);
-        setResult({ stars, moves: nextMoves, seconds, pairs: size.pairs });
+        const isUnreliable = variantRef.current === 'unreliable';
+        setResult({ stars, moves: nextMoves, seconds, pairs: size.pairs, bestStreak: nextBestStreak, unreliable: isUnreliable });
         setPhase('won');
         phaseRef.current = 'won';
         audio.win();
@@ -240,31 +285,78 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
             stars,
           });
           const progress = isDaily && dailyKey ? { ...next, daily: markDailyMemory(next.daily, dailyKey) } : next;
+          const baseScore = Math.max(0, 1000 - nextMoves * 10);
           return addRecent(
             addCredits({ ...p, progress }, reward),
             {
               kind: 'memory',
-              title: `${isDaily ? '每日翻牌' : '红房间翻牌'} · ${size.sub}`,
-              sub: 'RED ROOM · MEMORY',
-              score: Math.max(0, 1000 - nextMoves * 10),
+              title: `${isDaily ? '每日翻牌' : isUnreliable ? '不可靠的记忆' : '红房间翻牌'} · ${size.sub}`,
+              sub: isUnreliable ? 'UNRELIABLE MEMORY' : 'RED ROOM · MEMORY',
+              score: isUnreliable ? Math.round(baseScore * 1.5) : baseScore,
               stars,
-              lines: [`${size.pairs} 对全部配对`, `${nextMoves} 步 · ${fmt(seconds)}`],
+              lines: [
+                `${size.pairs} 对全部配对 · 最长连对 ×${nextBestStreak}`,
+                `${nextMoves} 步 · ${fmt(seconds)}${isUnreliable ? ' · 不可靠变奏' : ''}`,
+              ],
               date: today,
             },
           );
         });
       }
     } else {
+      setStreak(0);
+      const nextMiss = missStreak + 1;
+      const shouldShift = variantRef.current === 'unreliable' && nextMiss >= 2;
+      setMissStreak(shouldShift ? 0 : nextMiss);
       setLock(true);
       lockRef.current = true;
       flipBackRef.current = window.setTimeout(() => {
-        setCards((cur) => cur.map((c, i) => (i === a || i === b ? { ...c, state: 'down' as CardState } : c)));
+        setCards((cur) => {
+          const reset = cur.map((c, i) => (i === a || i === b ? { ...c, state: 'down' as CardState } : c));
+          if (!shouldShift) return reset;
+          const downIndices = reset.map((c, idx) => (c.state === 'down' ? idx : -1)).filter((idx) => idx >= 0);
+          if (downIndices.length < 2) return reset;
+          const i1 = downIndices[Math.floor(Math.random() * downIndices.length)];
+          const others = downIndices.filter((idx) => idx !== i1 && reset[idx].char !== reset[i1].char);
+          if (!others.length) return reset;
+          const i2 = others[Math.floor(Math.random() * others.length)];
+          const swapped = reset.slice();
+          const tmp = swapped[i1];
+          swapped[i1] = swapped[i2];
+          swapped[i2] = tmp;
+          setShiftedIds([swapped[i1].id, swapped[i2].id]);
+          setMemNotice('⚡ 记忆错位 · 红房间调换了 2 张牌的位置！');
+          audio.shuffle();
+          clearShiftTimer();
+          shiftTimerRef.current = window.setTimeout(() => {
+            setShiftedIds([]);
+            setMemNotice(null);
+          }, 1500);
+          return swapped;
+        });
         setFlipped([]);
         setLock(false);
         lockRef.current = false;
         flipBackRef.current = null;
       }, 750);
     }
+  };
+
+  /** 主动技：消耗 1 次「瞬时微光」，让所有未配对牌短暂闪现 850ms */
+  const useFlashPeek = () => {
+    if (phaseRef.current !== 'play' || lockRef.current || flashCharges <= 0 || flipped.length > 0) return;
+    setFlashCharges((n) => n - 1);
+    setFlashActive(true);
+    setLock(true);
+    lockRef.current = true;
+    audio.lucid();
+    clearPeek();
+    peekRef.current = window.setTimeout(() => {
+      setFlashActive(false);
+      setLock(false);
+      lockRef.current = false;
+      peekRef.current = null;
+    }, 850);
   };
 
   /** 回到介绍页（从结算页点「换个难度」或返回）：停掉所有未完成的计时器 */
@@ -310,6 +402,18 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
         <div style={{ flex: 1 }} />
         {(phase === 'play' || phase === 'peek') && (
           <div className="quiz-hud">
+            {streak > 1 && <span className="causal-pill">连对 ×{streak}</span>}
+            {phase === 'play' && flashCharges > 0 && (
+              <button
+                type="button"
+                className="btn sm wager-btn on"
+                onClick={useFlashPeek}
+                disabled={lock || flipped.length > 0}
+                title="消耗 1 次连对充能，短暂闪现所有未配对牌"
+              >
+                ✦ 瞬时微光 ×{flashCharges}
+              </button>
+            )}
             <span className="stat">步数 <b>{moves}</b></span>
             <span className="stat">配对 <b>{matchedPairs}</b>/{size.pairs}</span>
             <span className="stat"><b>{fmt(seconds)}</b></span>
@@ -338,13 +442,21 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
                   今天的红幕已经固定。{size.sub}，同一组面孔，只属于今天。
                 </p>
                 <div className="found-row" style={{ marginTop: 0 }}>
-                  <span className="tag">每日挑战</span>
+                  <span className="tag bank">每日限定 1 次</span>
+                  <span className="tag">不可靠的记忆</span>
                   <span className="tag">{size.label}</span>
                   <span className="tag">{size.sub}</span>
                 </div>
+                {dailyLocked && (
+                  <div className="carry-note">
+                    ❖ 今日翻牌资格已用尽（{dailyMemoryDoneOn(profile.progress.daily, dailyKey!) ? '已完成' : '已挑战'}），明日 00:00 刷新新牌桌。
+                  </div>
+                )}
                 <div className="row">
                   <button className="btn" onClick={onBack}>返回</button>
-                  <button className="btn primary" onClick={() => start(size)}>开始今日翻牌</button>
+                  {!dailyLocked && (
+                    <button className="btn primary" onClick={() => start(size)}>开始今日翻牌</button>
+                  )}
                 </div>
               </>
             ) : introTab === 'book' ? (
@@ -377,7 +489,28 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
               </>
             ) : (
               <>
-                <p>幕布后面藏着同一张面孔的两次出现。<br />翻开它们，记住它们，在它们消失之前再次找到它们。</p>
+                <p>幕布后面藏着同一张面孔的两次出现。连对 3 次可充能一次「✦ 瞬时微光」扫盘。</p>
+                <div className="seg memory-variant-seg">
+                  <button
+                    type="button"
+                    className={'seg-btn' + (variant === 'classic' ? ' on' : '')}
+                    onClick={() => setVariant('classic')}
+                  >
+                    经典翻牌
+                  </button>
+                  <button
+                    type="button"
+                    className={'seg-btn' + (variant === 'unreliable' ? ' on' : '')}
+                    onClick={() => setVariant('unreliable')}
+                  >
+                    ⚡ 不可靠的记忆 <span className="seg-n">×1.5</span>
+                  </button>
+                </div>
+                {variant === 'unreliable' && (
+                  <p className="memory-variant-note">
+                    连续翻错 2 次时，红房间会悄悄调换 2 张未翻开牌的位置并留下短暂残影。
+                  </p>
+                )}
                 <div className="memory-sizes">
                   {SIZES.map((s) => (
                     <button
@@ -420,15 +553,16 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
                 style={{ gridTemplateColumns: `repeat(${size.cols}, minmax(0, 1fr))` }}
               >
                 {cards.map((c, i) => {
-                  const up = c.state === 'up' || c.state === 'matched';
+                  const up = c.state === 'up' || c.state === 'matched' || flashActive;
                   const matched = c.state === 'matched';
+                  const shifted = shiftedIds.includes(c.id);
                   return (
                     <button
                       key={c.id}
-                      className={'mcard' + (up ? ' up' : '') + (matched ? ' matched' : '')}
+                      className={'mcard' + (up ? ' up' : '') + (matched ? ' matched' : '') + (shifted ? ' shifted' : '')}
                       onClick={() => onFlip(i)}
                       aria-label={up ? CHAR_MAP[c.char]?.zh : '翻开卡片'}
-                      disabled={c.state === 'matched' || phase === 'peek'}
+                      disabled={c.state === 'matched' || phase === 'peek' || flashActive}
                     >
                       <div className="mcard-inner">
                         <div className="mcard-face mcard-back" aria-hidden="true">
@@ -444,7 +578,15 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
               </div>
             </div>
             <div className="memory-footnote">
-              {lastMatch ? <span className="memory-match-name">配对成功：{lastMatch}</span> : <span className="eyebrow">记住面孔。红幕会再合上。</span>}
+              {memNotice ? (
+                <span className="memory-shift-notice">{memNotice}</span>
+              ) : lastMatch ? (
+                <span className="memory-match-name">配对成功：{lastMatch}</span>
+              ) : (
+                <span className="eyebrow">
+                  {variantRef.current === 'unreliable' ? '不可靠的记忆已开启 · 留心牌位变化' : '记住面孔。红幕会再合上。'}
+                </span>
+              )}
             </div>
           </div>
         )}
@@ -475,7 +617,7 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
             <div className="row">
               {!isDaily && <button className="btn" onClick={backToIntro}>换个难度</button>}
               <button className="btn" onClick={() => setSharing(true)}>分享战绩</button>
-              <button className="btn" onClick={() => start(size)}>再来一次</button>
+              {!isTodayDaily && <button className="btn" onClick={() => start(size)}>再来一次</button>}
               <button className="btn primary" onClick={onBack}>返回</button>
             </div>
           </div>

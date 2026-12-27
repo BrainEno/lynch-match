@@ -1,12 +1,15 @@
 import { CHARACTERS, CHAR_MAP, type UniverseId } from './data/characters';
 import type { Gravity, Level, Shape } from './levels';
 import { shuffleWith, type Rand } from './rng';
+import type { PactId } from './strategy';
 
 export interface Tile {
   id: number;
   t: string;
   veil: boolean;
   wall?: boolean;
+  /** Boss 关「红幕封印」标记：需 3 连击 / 因果连锁 / 清醒梦才能解封消除 */
+  sealed?: boolean;
 }
 export type Cell = Tile | null;
 export type Grid = Cell[][];
@@ -132,8 +135,8 @@ function freeAt(g: Grid, R: number, C: number, r: number, c: number) {
   return g[r - 1][c - 1] === null;
 }
 
-/** 返回以「填充坐标」表示的拐点序列（含起点与终点），最多 2 个拐弯 */
-export function findPath(g: Grid, a: Pt, b: Pt): Pt[] | null {
+/** 返回以「填充坐标」表示的拐点序列（含起点与终点），默认最多 2 个拐弯（清醒梦时刻可放宽至 3 个） */
+export function findPath(g: Grid, a: Pt, b: Pt, maxTurns = 2): Pt[] | null {
   const R = g.length;
   const C = g[0].length;
   const W = C + 2;
@@ -156,7 +159,7 @@ export function findPath(g: Grid, a: Pt, b: Pt): Pt[] | null {
     for (let di = 0; di < 4; di++) {
       const turn = cur.d !== -1 && cur.d !== di;
       const nt = cur.t + (turn ? 1 : 0);
-      if (nt > 2) continue;
+      if (nt > maxTurns) continue;
       const nr = cur.r + DIRS[di][0];
       const nc = cur.c + DIRS[di][1];
       if (nr < 0 || nc < 0 || nr > R + 1 || nc > C + 1) continue;
@@ -174,7 +177,7 @@ export function findPath(g: Grid, a: Pt, b: Pt): Pt[] | null {
 }
 
 /** 所有当前可以连通的配对（不含红幕中的牌） */
-export function allMoves(g: Grid): [Pt, Pt][] {
+export function allMoves(g: Grid, maxTurns = 2): [Pt, Pt][] {
   const groups = new Map<string, Pt[]>();
   g.forEach((row, r) =>
     row.forEach((c, cc) => {
@@ -189,14 +192,14 @@ export function allMoves(g: Grid): [Pt, Pt][] {
   for (const pts of groups.values()) {
     for (let i = 0; i < pts.length; i++) {
       for (let j = i + 1; j < pts.length; j++) {
-        if (findPath(g, pts[i], pts[j])) out.push([pts[i], pts[j]]);
+        if (findPath(g, pts[i], pts[j], maxTurns)) out.push([pts[i], pts[j]]);
       }
     }
   }
   return out;
 }
 
-export function findMove(g: Grid): { a: Pt; b: Pt; path: Pt[] } | null {
+export function findMove(g: Grid, maxTurns = 2): { a: Pt; b: Pt; path: Pt[] } | null {
   const groups = new Map<string, Pt[]>();
   g.forEach((row, r) =>
     row.forEach((c, cc) => {
@@ -210,7 +213,7 @@ export function findMove(g: Grid): { a: Pt; b: Pt; path: Pt[] } | null {
   for (const pts of groups.values()) {
     for (let i = 0; i < pts.length; i++) {
       for (let j = i + 1; j < pts.length; j++) {
-        const path = findPath(g, pts[i], pts[j]);
+        const path = findPath(g, pts[i], pts[j], maxTurns);
         if (path) return { a: pts[i], b: pts[j], path };
       }
     }
@@ -554,8 +557,8 @@ export function guestUniverses(level: Level, grid: Grid): UniverseId[] {
  * 生成一张保证可以清空的棋盘：先按关卡形状排布牌位（含立柱、红幕），
  * 再通过「构造解」为每一对分配角色类型。
  */
-export function buildGrid(level: Level, rand: Rand = Math.random): Grid {
-  return buildGridWithOrder(level, rand).grid;
+export function buildGrid(level: Level, rand: Rand = Math.random, gravityOverride?: Gravity): Grid {
+  return buildGridWithOrder(level, rand, gravityOverride).grid;
 }
 
 /** 同 buildGrid，同时返回实际采用的消除序列（用于测试与回放验证；order 为 null 表示走了兜底分支） */
@@ -565,8 +568,9 @@ export interface Built {
   verdict: Certified;
 }
 
-export function buildGridWithOrder(level: Level, rand: Rand = Math.random): Built {
+export function buildGridWithOrder(level: Level, rand: Rand = Math.random, gravityOverride?: Gravity): Built {
   const { rows: R, cols: C } = level;
+  const grav = gravityOverride ?? level.gravity;
   const { tiles, walls } = layout(level);
   const pairs = tiles.length / 2;
   const types = pickTypes(level, Math.min(level.types, pairs), rand);
@@ -586,7 +590,7 @@ export function buildGridWithOrder(level: Level, rand: Rand = Math.random): Buil
   const occ = level.veil ? reveal(base) : base;
 
   for (let k = 0; k < CONSTRUCT_ATTEMPTS; k++) {
-    const order = solutionOrder(occ, level.gravity, CONSTRUCT_BUDGET, rand);
+    const order = solutionOrder(occ, grav, CONSTRUCT_BUDGET, rand);
     if (order && order.length === pairs) {
       return { grid: assignTypes(occ, order, pairTypes), order, verdict: 'solvable' };
     }
@@ -632,6 +636,18 @@ export interface Run {
   mistakes: number;
   found: string[]; // 本局新发现的角色
   carried: Bank; // 本局开局时从结转库带入的道具
+  /** 本局启用的梦境契约（可选，旧存档兼容） */
+  pacts?: PactId[];
+  /** 当前连续因果连锁数 */
+  causalChain?: number;
+  /** 本局最高因果连锁数 */
+  maxCausal?: number;
+  /** 清醒梦充能（0..3，满 3 进入 6 秒清醒梦时刻） */
+  lucidCharge?: number;
+  /** 清醒梦剩余秒数（>0 时倒计时暂停且允许 3 拐弯） */
+  lucidLeft?: number;
+  /** 上一步消除新打通的配对键列表（用于判定下一步是否构成因果连锁） */
+  causalUnlocked?: string[];
 }
 
 export function newRun(level: Level, bank: Bank = EMPTY_BANK, grid?: Grid): Run {

@@ -18,6 +18,10 @@ export interface LevelRecord {
   bestScore: number; // 最高结算分
   bestCombo: number; // 单局最高连击（含失败局）
   bestTimeLeft: number; // 通关时最多剩余秒数
+  /** 契约通关最高倍率（>1 表示曾经携契约通关） */
+  bestPactMult?: number;
+  /** 单局最高因果连锁数 */
+  bestCausal?: number;
 }
 
 export interface DailyState {
@@ -28,6 +32,8 @@ export interface DailyState {
   quizCleared?: string[]; // 档案指认每日完成过的日期
   memoryCleared?: string[]; // 翻牌每日完成过的日期
   dossierCleared?: string[]; // 每日案卷完成过的日期
+  /** 每日限定一次：记录各模式已经消耗过当日挑战资格的日期（无论胜负） */
+  attempted?: Partial<Record<DailyKind, string[]>>;
 }
 
 export interface QuizState {
@@ -170,6 +176,10 @@ export interface ResultInput {
   date: string;
   /** 是否为每日挑战 */
   daily?: boolean;
+  /** 本局启用的梦境契约总倍率 */
+  pactMult?: number;
+  /** 本局最高因果连锁数 */
+  maxCausal?: number;
 }
 
 export const emptyLevelRecord = (): LevelRecord => ({
@@ -216,6 +226,10 @@ export function applyResult(p: Progress, r: ResultInput): Progress {
   if (r.daily) return r.won ? { ...p, daily: markDaily(p.daily, r.date) } : p;
   const prev = p.levels[r.levelId] ?? emptyLevelRecord();
   const stars = Math.max(0, Math.min(3, Math.floor(r.stars)));
+  const prevPact = prev.bestPactMult ?? 0;
+  const nextPact = r.won && typeof r.pactMult === 'number' && r.pactMult > 1 ? Math.max(prevPact, r.pactMult) : prevPact;
+  const prevCausal = prev.bestCausal ?? 0;
+  const nextCausal = typeof r.maxCausal === 'number' && r.maxCausal > 0 ? Math.max(prevCausal, Math.floor(r.maxCausal)) : prevCausal;
   const rec: LevelRecord = {
     attempts: prev.attempts + 1,
     clears: prev.clears + (r.won ? 1 : 0),
@@ -223,6 +237,8 @@ export function applyResult(p: Progress, r: ResultInput): Progress {
     bestScore: r.won ? Math.max(prev.bestScore, r.score) : prev.bestScore,
     bestCombo: Math.max(prev.bestCombo, r.maxCombo),
     bestTimeLeft: r.won ? Math.max(prev.bestTimeLeft, r.timeLeft) : prev.bestTimeLeft,
+    ...(nextPact > 1 ? { bestPactMult: Math.round(nextPact * 100) / 100 } : {}),
+    ...(nextCausal > 0 ? { bestCausal: nextCausal } : {}),
   };
   return { ...p, levels: { ...p.levels, [r.levelId]: rec } };
 }
@@ -288,6 +304,31 @@ export function markDailyDossier(d: DailyState, date: string): DailyState {
 export const dailyQuizDoneOn = (d: DailyState, today: string): boolean => (d.quizCleared ?? []).includes(today);
 export const dailyDossierDoneOn = (d: DailyState, today: string): boolean => (d.dossierCleared ?? []).includes(today);
 export const dailyMemoryDoneOn = (d: DailyState, today: string): boolean => (d.memoryCleared ?? []).includes(today);
+
+/** 检查某日某模式的每日挑战资格是否已消耗（含已通关） */
+export function dailyAttemptedOn(d: DailyState, kind: DailyKind, date: string): boolean {
+  if (!isDateKey(date)) return false;
+  if ((d.attempted?.[kind] ?? []).includes(date)) return true;
+  if (kind === 'link') return (d.cleared ?? []).includes(date) || d.last === date;
+  if (kind === 'quiz') return dailyQuizDoneOn(d, date);
+  if (kind === 'memory') return dailyMemoryDoneOn(d, date);
+  return dailyDossierDoneOn(d, date);
+}
+
+/** 标记某日某模式的每日挑战已开局（每日限定一次，开局即消耗资格） */
+export function markDailyAttempted(d: DailyState, kind: DailyKind, date: string): DailyState {
+  if (!isDateKey(date)) return d;
+  const prevMap = d.attempted ?? {};
+  const list = prevMap[kind] ?? [];
+  if (list.includes(date)) return d;
+  return {
+    ...d,
+    attempted: {
+      ...prevMap,
+      [kind]: [...list, date].sort().slice(-MAX_DAILY_HISTORY),
+    },
+  };
+}
 
 /**
  * 某个模式的历史最高分。
@@ -479,6 +520,8 @@ const num = (x: unknown, fallback = 0): number =>
 
 function normalizeRecord(x: unknown): LevelRecord {
   const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
+  const bestPactMult = num(o.bestPactMult);
+  const bestCausal = Math.floor(num(o.bestCausal));
   return {
     attempts: Math.floor(num(o.attempts)),
     clears: Math.floor(num(o.clears)),
@@ -486,6 +529,8 @@ function normalizeRecord(x: unknown): LevelRecord {
     bestScore: Math.floor(num(o.bestScore)),
     bestCombo: Math.floor(num(o.bestCombo)),
     bestTimeLeft: num(o.bestTimeLeft),
+    ...(bestPactMult > 1 ? { bestPactMult: Math.round(bestPactMult * 100) / 100 } : {}),
+    ...(bestCausal > 0 ? { bestCausal } : {}),
   };
 }
 
@@ -499,6 +544,14 @@ function normalizeDaily(x: unknown): DailyState {
   if (!x || typeof x !== 'object') return emptyDaily();
   const o = x as Record<string, unknown>;
   const last = isDateKey(o.last) ? o.last : null;
+  const rawAtt = o.attempted && typeof o.attempted === 'object' ? (o.attempted as Record<string, unknown>) : null;
+  const attempted: Partial<Record<DailyKind, string[]>> = {};
+  if (rawAtt) {
+    for (const k of ['link', 'quiz', 'memory', 'dossier'] as const) {
+      const list = normalizeDateList(rawAtt[k]);
+      if (list.length) attempted[k] = list;
+    }
+  }
   return {
     streak: Math.floor(num(o.streak)),
     longest: Math.floor(num(o.longest)),
@@ -507,6 +560,7 @@ function normalizeDaily(x: unknown): DailyState {
     quizCleared: normalizeDateList(o.quizCleared),
     memoryCleared: normalizeDateList(o.memoryCleared),
     dossierCleared: normalizeDateList(o.dossierCleared),
+    ...(Object.keys(attempted).length ? { attempted } : {}),
   };
 }
 

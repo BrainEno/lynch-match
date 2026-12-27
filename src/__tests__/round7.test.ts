@@ -4,7 +4,7 @@ import { LEVELS, type Level } from '../levels';
 import { buildGrid, countTiles, layout, type Grid, type Run } from '../game';
 import { seededRand } from '../rng';
 import { dailyPlan } from '../daily';
-import { buildRound, makeClue, shouldFinishRound, workTitles } from '../dossier/logic';
+import { buildRound, dossierLine, makeClue, shouldFinishRound, workTitles } from '../dossier/logic';
 import {
   applyMemoryResult,
   applyMemoryStart,
@@ -222,10 +222,11 @@ describe('一桩命案：线索必须唯一锁定答案', () => {
     expect(clue?.prompt).toContain('双峰：回归');
   });
 
-  it('现场线索：同现场有别人时不出', () => {
-    expect(makeClue('scene', CHAR_MAP.cooper, [CHAR_MAP.loglady, CHAR_MAP.sarah])).toBeNull();
-    const md = makeClue('scene', CHAR_MAP.cowboy, [CHAR_MAP.betty, CHAR_MAP.rita]);
-    expect(md?.prompt).toContain('荒漠');
+  it('排除线索：通过另外两位嫌疑人的台词排除，不泄露答案姓名', () => {
+    const ex = makeClue('exclude', CHAR_MAP.cooper, [CHAR_MAP.loglady, CHAR_MAP.sarah]);
+    expect(ex).not.toBeNull();
+    expect(ex?.prompt).toContain('排除证词');
+    expect(ex?.prompt).not.toContain(CHAR_MAP.cooper.zh);
   });
 
   it('连续 400 轮：三条线索对答案都唯一成立', () => {
@@ -243,20 +244,22 @@ describe('一桩命案：线索必须唯一锁定答案', () => {
       const others = all.filter((c) => c.id !== ans.id);
       if (r.kind === 'line') {
         const snip = /「(.+?)」/.exec(r.prompt)![1].replace(/…$/, '');
-        expect(ans.line).toContain(snip);
-        for (const o of others) expect(o.line.includes(snip), `${ans.id} vs ${o.id}`).toBe(false);
+        expect(dossierLine(ans)).toContain(snip);
+        for (const o of others) expect(dossierLine(o).includes(snip), `${ans.id} vs ${o.id}`).toBe(false);
       } else if (r.kind === 'work') {
         const title = /《(.+?)》/.exec(r.prompt)![1];
         expect(workTitles(ans)).toContain(title);
+        expect(r.prompt).not.toContain(ans.zh);
         for (const o of others) expect(workTitles(o)).not.toContain(title);
       } else {
-        for (const o of others) expect(o.scene).not.toBe(ans.scene);
+        expect(r.kind).toBe('exclude');
+        expect(r.prompt).not.toContain(ans.zh);
       }
     }
     // 三种线索都会出现（作品线索不会再因为「同作品」而被天然屏蔽）
     expect(kinds.has('line')).toBe(true);
     expect(kinds.has('work')).toBe(true);
-    expect(kinds.has('scene')).toBe(true);
+    expect(kinds.has('exclude')).toBe(true);
   });
 
   it('角色资料本身没有重复台词，每张卡都能出摘录题', () => {

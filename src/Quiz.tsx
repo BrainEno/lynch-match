@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CHARACTERS, UNI, type Character } from './data/characters';
 import { Portrait } from './art/Sprite';
 import { audio } from './audio';
-import { applyQuizResult, dailyQuizDoneOn, markDailyQuiz, quizBest, quizBestStreak } from './progress';
+import { applyQuizResult, dailyAttemptedOn, dailyQuizDoneOn, markDailyAttempted, markDailyQuiz, quizBest, quizBestStreak } from './progress';
 import { addCredits, addRecent } from './storage';
 import { calcModeReward } from './data/economy';
 import { dateKey } from './daily';
@@ -137,10 +137,16 @@ export function makeQuestions(count: number, rand: () => number, mode: ModeId): 
 
 export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizProps) {
   const isDaily = !!dailyKey;
+  const isTodayDaily = isDaily && dailyKey === dateKey();
+  const dailyLocked = isTodayDaily && dailyAttemptedOn(profile.progress.daily, 'quiz', dailyKey!);
   const [mode, setMode] = useState<ModeId>('classic');
-  const activeMode: ModeDef = isDaily
-    ? { id: 'classic', label: '每日', sub: '5 题', desc: '今日档案', total: 5, roundTime: 12, globalTime: 0, lives: 3 }
-    : MODE_MAP[mode];
+  const [isReview, setIsReview] = useState(false);
+  const [reviewTotal, setReviewTotal] = useState(0);
+  const activeMode: ModeDef = isReview
+    ? { id: 'classic', label: '错题复盘', sub: `${reviewTotal} 题`, desc: '专攻刚才认错的档案', total: Math.max(1, reviewTotal), roundTime: 15, globalTime: 0, lives: Math.max(3, reviewTotal) }
+    : isDaily
+      ? { id: 'classic', label: '每日', sub: '5 题 · 限时 8 秒', desc: '今日精英档案（限定 1 次 · 2 次失误出局）', total: 5, roundTime: 8, globalTime: 0, lives: 2 }
+      : MODE_MAP[mode];
 
   const [phase, setPhase] = useState<'intro' | 'play' | 'result'>('intro');
   const [questions, setQuestions] = useState<Question[]>(() => makeQuestions(5, isDaily && dailySeed != null ? seededRand(dailySeed) : Math.random, 'classic'));
@@ -156,6 +162,11 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
   const [answers, setAnswers] = useState<Answer[]>([]);
   const [sharing, setSharing] = useState(false);
   const [visibilityPaused, setVisibilityPaused] = useState(false);
+  // 战术深化：孤注一掷 ×2 + 排查 1 项
+  const [wager, setWager] = useState(false);
+  const [elimLeft, setElimLeft] = useState(2);
+  const [eliminated, setEliminated] = useState<string[]>([]);
+  const [wagerNote, setWagerNote] = useState<string | null>(null);
 
   const q = questions[index];
   const timerRef = useRef<number | null>(null);
@@ -168,6 +179,10 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
   phaseRef.current = phase;
   const pickedRef = useRef(picked);
   pickedRef.current = picked;
+  const wagerRef = useRef(wager);
+  wagerRef.current = wager;
+  const isReviewRef = useRef(isReview);
+  isReviewRef.current = isReview;
   const timeRef = useRef(timeLeft);
   timeRef.current = timeLeft;
   const globalTimeRef = useRef(globalLeft);
@@ -178,7 +193,7 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
   questionsRef.current = questions;
   const modeRef = useRef(activeMode);
   modeRef.current = activeMode;
-  const S = useRef({ score: 0, streak: 0, bestStreak: 0, lives: 3, correctCount: 0, answers: [] as Answer[] });
+  const S = useRef({ score: 0, streak: 0, bestStreak: 0, lives: 3, correctCount: 0, wagerStreak: 0, answers: [] as Answer[] });
 
   const clearTimers = useCallback(() => {
     if (timerRef.current) { window.clearInterval(timerRef.current); timerRef.current = null; }
@@ -194,6 +209,8 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
     phaseRef.current = 'result';
     clearTimers();
     setPhase('result');
+    // 错题复盘不覆盖正式模式的最高分或每日打卡
+    if (isReviewRef.current) return;
     onProfile((p) => {
       const today = dailyKey ?? dateKey();
       const isNewBest = finalScore > quizBest(p.progress.quiz);
@@ -239,6 +256,10 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
     indexRef.current = nextIndex;
     setPicked(null);
     pickedRef.current = null;
+    setWager(false);
+    wagerRef.current = false;
+    setEliminated([]);
+    setWagerNote(null);
     if (m.roundTime > 0) {
       setTimeLeft(m.roundTime);
       timeRef.current = m.roundTime;
@@ -325,12 +346,36 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
     }
 
     const m = modeRef.current;
+    const isWager = wagerRef.current;
     const timeBonus = m.roundTime > 0 ? Math.ceil(timeRef.current) * 5 : 0;
-    const gained = ok ? 100 + timeBonus + Math.min(S.current.streak, 5) * 20 : 0;
+    const baseGain = ok ? 100 + timeBonus + Math.min(S.current.streak, 5) * 20 : 0;
+    const gained = isWager ? baseGain * 2 : baseGain;
     S.current.score += gained;
     S.current.streak = ok ? S.current.streak + 1 : 0;
     S.current.bestStreak = Math.max(S.current.bestStreak, S.current.streak);
-    S.current.lives = ok ? S.current.lives : S.current.lives - 1;
+    let note: string | null = null;
+    if (ok) {
+      if (isWager) {
+        S.current.wagerStreak += 1;
+        if (S.current.wagerStreak >= 2) {
+          S.current.wagerStreak = 0;
+          if (S.current.lives < m.lives) {
+            S.current.lives += 1;
+            audio.coffee();
+            note = '✦ 孤注一掷连中 ×2 · 恢复 1 条命！';
+          } else {
+            note = '✦ 孤注一掷连中 ×2 · 得分翻倍！';
+          }
+        } else {
+          note = '✦ 孤注一掷成功 · 得分 ×2！';
+        }
+      }
+    } else {
+      S.current.wagerStreak = 0;
+      const loss = isWager ? 2 : 1;
+      S.current.lives = Math.max(0, S.current.lives - loss);
+      if (isWager) note = '⚡ 孤注一掷失手 · 扣除 2 条命';
+    }
     S.current.correctCount += ok ? 1 : 0;
     S.current.answers = [...S.current.answers, { q: curQ, picked: option, ok }];
 
@@ -340,6 +385,7 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
     setLives(S.current.lives);
     setCorrectCount(S.current.correctCount);
     setAnswers(S.current.answers);
+    setWagerNote(note);
 
     const delay = ok ? 1100 : 1500;
     queueAdvance(delay);
@@ -393,21 +439,30 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
     };
   }, [phase, finish, visibilityPaused]);
 
-  const start = (m: ModeDef = activeMode) => {
+  const start = (m: ModeDef = isDaily ? { id: 'classic', label: '每日', sub: '5 题', desc: '今日档案', total: 5, roundTime: 12, globalTime: 0, lives: 3 } : MODE_MAP[mode]) => {
     clearTimers();
+    isReviewRef.current = false;
+    setIsReview(false);
+    setReviewTotal(0);
+    modeRef.current = m;
     const rand = isDaily && dailySeed != null ? seededRand(dailySeed) : Math.random;
     // 闪电模式每题最少约 0.75 秒（答对后的停顿），60 秒内最多答 80 题；备 120 题避免题库提前用完
     const count = isDaily ? 5 : (m.id === 'flash' ? 120 : m.total);
     const qs = makeQuestions(count, rand, isDaily ? 'classic' : m.id);
-    S.current = { score: 0, streak: 0, bestStreak: 0, lives: m.lives, correctCount: 0, answers: [] };
+    S.current = { score: 0, streak: 0, bestStreak: 0, lives: m.lives, correctCount: 0, wagerStreak: 0, answers: [] };
     questionsRef.current = qs;
     indexRef.current = 0;
     pickedRef.current = null;
+    wagerRef.current = false;
     timeRef.current = m.roundTime;
     globalTimeRef.current = m.globalTime;
     setQuestions(qs);
     setIndex(0);
     setPicked(null);
+    setWager(false);
+    setElimLeft(isDaily ? 1 : 2);
+    setEliminated([]);
+    setWagerNote(null);
     setScore(0);
     setStreak(0);
     setBestStreak(0);
@@ -418,7 +473,76 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
     setGlobalLeft(m.globalTime);
     phaseRef.current = 'play';
     setPhase('play');
+    if (isTodayDaily && dailyKey) {
+      onProfile((p) => ({
+        ...p,
+        progress: { ...p.progress, daily: markDailyAttempted(p.progress.daily, 'quiz', dailyKey) },
+      }));
+    }
     audio.unlock();
+  };
+
+  const startReview = () => {
+    const seenIds = new Set<string>();
+    const wrongChars: Character[] = [];
+    for (const a of answers) {
+      if (!a.ok && !seenIds.has(a.q.character.id)) {
+        seenIds.add(a.q.character.id);
+        wrongChars.push(a.q.character);
+      }
+    }
+    if (wrongChars.length === 0) return;
+    clearTimers();
+    const qs = wrongChars.map((ch, i) => makeQuestion(ch, pickKind(i, isDaily ? 'classic' : mode, Math.random), Math.random));
+    const revMode: ModeDef = {
+      id: 'classic',
+      label: '错题复盘',
+      sub: `${qs.length} 题`,
+      desc: '专攻刚才认错的档案',
+      total: qs.length,
+      roundTime: 15,
+      globalTime: 0,
+      lives: Math.max(3, qs.length),
+    };
+    isReviewRef.current = true;
+    setIsReview(true);
+    setReviewTotal(qs.length);
+    modeRef.current = revMode;
+    S.current = { score: 0, streak: 0, bestStreak: 0, lives: revMode.lives, correctCount: 0, wagerStreak: 0, answers: [] };
+    questionsRef.current = qs;
+    indexRef.current = 0;
+    pickedRef.current = null;
+    wagerRef.current = false;
+    timeRef.current = revMode.roundTime;
+    globalTimeRef.current = 0;
+    setQuestions(qs);
+    setIndex(0);
+    setPicked(null);
+    setWager(false);
+    setElimLeft(1);
+    setEliminated([]);
+    setWagerNote(null);
+    setScore(0);
+    setStreak(0);
+    setBestStreak(0);
+    setLives(revMode.lives);
+    setCorrectCount(0);
+    setAnswers([]);
+    setTimeLeft(revMode.roundTime);
+    setGlobalLeft(0);
+    phaseRef.current = 'play';
+    setPhase('play');
+    audio.uiClick();
+  };
+
+  const useEliminate = () => {
+    if (phase !== 'play' || picked !== null || !q || elimLeft <= 0) return;
+    const wrongs = q.options.filter((o) => o !== q.answer && !eliminated.includes(o));
+    if (wrongs.length === 0) return;
+    const drop = wrongs[Math.floor(Math.random() * wrongs.length)];
+    setEliminated((prev) => [...prev, drop]);
+    setElimLeft((c) => Math.max(0, c - 1));
+    audio.hint();
   };
 
   const m = activeMode;
@@ -441,11 +565,13 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
   const showNameHint = q?.kind === 'work' || q?.kind === 'pick-line';
   const showWorkHint = q?.kind === 'who';
 
+  const wrongUniqueCount = new Set(answers.filter((a) => !a.ok).map((a) => a.q.character.id)).size;
+
   return (
     <div className="screen quiz-screen" style={{ ['--accent' as string]: accent, ['--glow' as string]: glow }}>
       <div className="topbar">
         <button className="btn sm" onClick={onBack}>← 返回</button>
-        <h2>{isDaily ? '每日指认' : '档案指认'}</h2>
+        <h2>{isReview ? '错题复盘' : isDaily ? '每日指认' : '档案指认'}</h2>
         <div style={{ flex: 1 }} />
         {phase === 'play' && (
           <div className="quiz-hud">
@@ -508,9 +634,16 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
                 本模式最高分 {quizBest(profile.progress.quiz, isDaily ? 'daily' : mode)} · 本模式最长连对 {quizBestStreak(profile.progress.quiz, isDaily ? 'daily' : mode)}
               </p>
             )}
+            {dailyLocked && (
+              <div className="carry-note">
+                ❖ 今日指认资格已用尽（{dailyQuizDoneOn(profile.progress.daily, dailyKey!) ? '已完成' : '已挑战'}），明日 00:00 刷新新题。
+              </div>
+            )}
             <div className="row">
               <button className="btn" onClick={onBack}>返回</button>
-              <button className="btn primary" onClick={() => start(m)}>{isDaily ? '开始今日指认' : '开始指认'}</button>
+              {!dailyLocked && (
+                <button className="btn primary" onClick={() => start(m)}>{isDaily ? '开始今日指认' : '开始指认'}</button>
+              )}
             </div>
           </div>
         )}
@@ -557,16 +690,18 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
                   {q.options.map((opt) => {
                     const isCorrect = opt === q.answer;
                     const isPicked = picked === opt;
+                    const isEliminated = eliminated.includes(opt);
                     const show = picked !== null;
                     let cls = 'quiz-opt';
                     if (show && isCorrect) cls += ' correct';
                     else if (show && isPicked && !isCorrect) cls += ' wrong';
                     else if (show) cls += ' dim';
+                    else if (isEliminated) cls += ' eliminated';
                     return (
                       <button
                         key={opt}
                         className={cls}
-                        disabled={picked !== null}
+                        disabled={picked !== null || isEliminated}
                         onClick={() => commitAnswer(opt)}
                       >
                         {opt}
@@ -575,10 +710,38 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
                   })}
                 </div>
 
+                {picked === null && (
+                  <div className="quiz-tools">
+                    <button
+                      type="button"
+                      className={'wager-btn' + (wager ? ' on' : '')}
+                      onClick={() => {
+                        const next = !wager;
+                        setWager(next);
+                        wagerRef.current = next;
+                        audio.uiClick();
+                      }}
+                      title="押注本题：答对得分 ×2（连中 2 次恢复 1 条命）；答错扣 2 条命"
+                    >
+                      {wager ? '✦ 已押注 ×2（错 −2 命）' : '✦ 孤注一掷 ×2'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn sm"
+                      disabled={elimLeft <= 0 || q.options.filter((o) => o !== q.answer && !eliminated.includes(o)).length === 0}
+                      onClick={useEliminate}
+                      title="划掉 1 个错误选项"
+                    >
+                      排查 1 项 ({elimLeft})
+                    </button>
+                  </div>
+                )}
+
                 {picked !== null && (
                   <>
                     <div className={`quiz-feedback ${picked === q.answer ? 'ok' : 'bad'}`} aria-live="polite">
                       {picked === '__timeout__' ? '时间到了。' : picked === q.answer ? '指认正确。' : '指认错误。'}
+                      {wagerNote && <span className="quiz-wager-note"> {wagerNote}</span>}
                       {q.kind === 'pick-line'
                         ? <><span className="quiz-feedback-sub"> —— {q.character.zh} 的台词是：</span><div className="quiz-feedback-line">“{q.answer}”</div></>
                         : <>{' '}答案：<b>{q.answer}</b><span className="quiz-feedback-sub"> —— {q.character.zh} · {q.character.work}</span></>}
@@ -630,8 +793,13 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
 
             <div className="row">
               <button className="btn" onClick={onBack}>返回</button>
-              <button className="btn" onClick={() => setSharing(true)}>分享战绩</button>
-              <button className="btn primary" onClick={() => start(m)}>再来一次</button>
+              {!isReview && <button className="btn" onClick={() => setSharing(true)}>分享战绩</button>}
+              {wrongUniqueCount > 0 && (
+                <button className="btn" onClick={startReview}>复盘错题 ({wrongUniqueCount} 题)</button>
+              )}
+              {!isTodayDaily && (
+                <button className="btn primary" onClick={() => start()}>{isReview ? '回到正式指认' : '再来一次'}</button>
+              )}
             </div>
           </div>
         )}

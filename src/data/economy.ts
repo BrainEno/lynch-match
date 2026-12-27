@@ -27,8 +27,8 @@ export const REWARDS = {
   linkRepeatClear: 10,
   modeComplete: 20,
   modeNewBest: 25,
-  dailyItem: 40,
-  dailyAllBonus: 50,
+  dailyItem: 55,
+  dailyAllBonus: 70,
 };
 
 export function getSpriteCost(id: string): number {

@@ -87,9 +87,9 @@ const ICONIC_IDS = new Set<string>([
   'nikki',
 ]);
 
-/** 23 位精选级角色 */
+/** 38 位精选级角色 */
 const FEATURED_IDS = new Set<string>([
-  // 双峰 (9)
+  // 双峰 (18)
   'mike',
   'leland',
   'sarah',
@@ -99,24 +99,39 @@ const FEATURED_IDS = new Set<string>([
   'experiment',
   'truman',
   'jacoby',
-  // 穆赫兰道 (3)
+  'shelly',
+  'norma',
+  'bobby',
+  'benhorne',
+  'hawk',
+  'albert',
+  'windom',
+  'majorbriggs',
+  'janiee',
+  // 穆赫兰道 (5)
   'dianeS',
   'cowboy',
   'rebekah',
-  // 蓝丝绒 (2)
+  'dan',
+  'camilla',
+  // 蓝丝绒 (3)
   'jeffrey',
   'sandy',
+  'detwilliams',
   // 妖夜慌踪 (2)
   'fred',
   'renee',
   // 橡皮头 (2)
   'baby',
   'ladyrad',
-  // 我心狂野 (2)
+  // 我心狂野 (3)
   'lula',
   'bobbyperu',
-  // 沙丘 (1)
+  'perdita',
+  // 沙丘 (3)
   'baron',
+  'chani',
+  'gurney',
   // 史崔特先生的故事 (1)
   'alvin',
   // 内陆帝国 (1)
