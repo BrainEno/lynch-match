@@ -4,7 +4,7 @@ import { LEVELS, type Level } from '../levels';
 import { buildGrid, countTiles, layout, type Grid, type Run } from '../game';
 import { seededRand } from '../rng';
 import { dailyPlan } from '../daily';
-import { buildRound, makeClue, shouldFinishRound, workTitles } from '../dossier/logic';
+import { buildRound, dossierLine, makeClue, shouldFinishRound, workTitles } from '../dossier/logic';
 import {
   applyMemoryResult,
   applyMemoryStart,
@@ -244,8 +244,8 @@ describe('一桩命案：线索必须唯一锁定答案', () => {
       const others = all.filter((c) => c.id !== ans.id);
       if (r.kind === 'line') {
         const snip = /「(.+?)」/.exec(r.prompt)![1].replace(/…$/, '');
-        expect(ans.line).toContain(snip);
-        for (const o of others) expect(o.line.includes(snip), `${ans.id} vs ${o.id}`).toBe(false);
+        expect(dossierLine(ans)).toContain(snip);
+        for (const o of others) expect(dossierLine(o).includes(snip), `${ans.id} vs ${o.id}`).toBe(false);
       } else if (r.kind === 'work') {
         const title = /《(.+?)》/.exec(r.prompt)![1];
         expect(workTitles(ans)).toContain(title);

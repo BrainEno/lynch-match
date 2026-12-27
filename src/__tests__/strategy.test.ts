@@ -4,6 +4,7 @@ import { applyMove, findPath, type Grid, type Tile } from '../game';
 import {
   applyBossSeals,
   availablePacts,
+  calcMistakePenalty,
   canBreakSeal,
   computeCausalUnlocked,
   createStrategicRun,
@@ -17,8 +18,10 @@ import {
   pactTicketMultiplier,
   pairKey,
   previewTileImpact,
+  reinforcementPlan,
   sanitizePacts,
   shatterAllSeals,
+  spawnReinforcementWave,
 } from '../strategy';
 import { applyResult, emptyProgress, normalizeProgress } from '../progress';
 import { sanitizeRun } from '../storage';
@@ -197,5 +200,37 @@ describe('V1 Strategic Overhaul — Boss Rules & Persistence', () => {
     expect(restored?.lucidLeft).toBe(3.5);
     expect(restored?.causalChain).toBe(2);
     expect(restored && hasAnySealed(restored.grid)).toBe(true);
+  });
+
+  it('escalating mistake penalty scales cleanly and respects companion reduction', () => {
+    expect(calcMistakePenalty(1)).toBe(2);
+    expect(calcMistakePenalty(2)).toBe(3);
+    expect(calcMistakePenalty(3)).toBe(4);
+    expect(calcMistakePenalty(6)).toBe(4);
+    expect(calcMistakePenalty(1, 0.5)).toBe(1);
+    expect(calcMistakePenalty(2, 0.5)).toBe(1.5);
+  });
+
+  it('reinforcementPlan disables waves on Level 1 & Daily, scales up on later levels', () => {
+    expect(reinforcementPlan(1, false).triggers).toEqual([]);
+    expect(reinforcementPlan(15, true).triggers).toEqual([]);
+    expect(reinforcementPlan(2, false).triggers).toHaveLength(1);
+    expect(reinforcementPlan(12, false).triggers).toHaveLength(2);
+  });
+
+  it('spawnReinforcementWave adds connectable fresh pairs without breaking solvability', () => {
+    const grid: Grid = [
+      [mk(1, 'cooper'), null, null, null],
+      [null, null, null, null],
+      [null, null, null, mk(2, 'cooper')],
+    ];
+    const wave = spawnReinforcementWave(grid, LEVELS[1], 3);
+    expect(wave.pairsAdded).toBe(3);
+    expect(wave.spawnedIds).toHaveLength(6);
+    const counts = new Map<string, number>();
+    wave.grid.forEach((row) => row.forEach((c) => c && counts.set(c.t, (counts.get(c.t) ?? 0) + 1)));
+    for (const n of counts.values()) expect(n % 2).toBe(0);
+    // All newly added pairs are immediately connectable or leave valid moves
+    expect(movePairKeys(wave.grid, 2).size).toBeGreaterThanOrEqual(1);
   });
 });

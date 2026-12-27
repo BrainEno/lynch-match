@@ -10,7 +10,9 @@
  */
 import type { Gravity, Level } from './levels';
 import type { Bank, Grid, Pt, Run, Tile } from './game';
-import { EMPTY_BANK, allMoves, applyGravity, buildGrid, countTiles, levelTime, reveal } from './game';
+import { EMPTY_BANK, allMoves, applyGravity, buildGrid, countTiles, findPath, levelTime, nextId, reveal, shuffleArr } from './game';
+import { CHARACTERS } from './data/characters';
+import type { Rand } from './rng';
 
 /* ============================== 1. 梦境契约 ============================== */
 export type PactId = 'noHint' | 'noShuffle' | 'timeRift' | 'silent' | 'reverseGravity';
@@ -411,3 +413,115 @@ export function createStrategicRun(
   };
 }
 
+
+/* ============================== 5. 紧张度与红幕增援波次 ============================== */
+/** 犹豫警告秒数（未消除持续此时间，灯光开始闪烁预警） */
+export const HESITATION_WARN_SEC = 6.5;
+/** 犹豫停电秒数（未消除持续此时间，触发暗场停电并扣时） */
+export const HESITATION_TRIGGER_SEC = 9.5;
+/** 每次犹豫停电扣除的秒数 */
+export const HESITATION_TIME_DRAIN = 3;
+/** 每次犹豫停电持续的暗场时长（毫秒） */
+export const HESITATION_DARK_MS = 3000;
+
+/**
+ * 阶梯式错误连接扣时：
+ * 第 1 次点错扣 2s，连续点错递增至 3s / 4s；携带「丝绒暗窥」等减半天赋时按比例折算。
+ */
+export function calcMistakePenalty(streak: number, companionPenalty?: number): number {
+  const base = Math.min(4, 1 + Math.max(1, streak));
+  if (companionPenalty !== undefined && companionPenalty < 1) {
+    return Math.max(0.5, Math.round(base * companionPenalty * 2) / 2);
+  }
+  return base;
+}
+
+export interface ReinforcementPlan {
+  /** 剩余比例阈值（从高到低），如 [0.55, 0.25] 表示剩 <=55% 和 <=25% 各触发一波 */
+  triggers: number[];
+  /** 每波涌入的新角色对数 */
+  pairsPerWave: number;
+}
+
+/** 根据关卡计算红幕增援波次计划（第 1 关与每日挑战不增援，保持热身与同种子公平） */
+export function reinforcementPlan(levelId: number, isDaily: boolean): ReinforcementPlan {
+  if (isDaily || levelId <= 1) return { triggers: [], pairsPerWave: 0 };
+  if (levelId <= 9) return { triggers: [0.45], pairsPerWave: 3 };
+  if (levelId <= 25) return { triggers: [0.55, 0.25], pairsPerWave: 4 };
+  return { triggers: [0.55, 0.25], pairsPerWave: 5 };
+}
+
+/**
+ * 逆向构造式「红幕增援」：
+ * 在空位中寻找彼此可直接连通（findPath !== null）的空位对，放置新角色对。
+ * 因为每对新牌放入时均可立即消除还原到原盘面，数学上 100% 保证增援后棋盘仍然可解！
+ * 角色池优先挑选「当前棋盘上未出现的新面孔」，打破中后盘越消越空的乏味感。
+ */
+export function spawnReinforcementWave(
+  grid: Grid,
+  level: Level,
+  pairsCount: number,
+  rand: Rand = Math.random,
+): { grid: Grid; spawnedIds: number[]; pairsAdded: number } {
+  if (pairsCount <= 0) return { grid, spawnedIds: [], pairsAdded: 0 };
+  const g: Grid = grid.map((row) => row.map((c) => (c ? { ...c } : null)));
+  const onBoard = new Set<string>();
+  for (const row of g) {
+    for (const c of row) {
+      if (c && !c.wall) onBoard.add(c.t);
+    }
+  }
+
+  const poolChars =
+    level.pool === 'all'
+      ? CHARACTERS.map((c) => c.id)
+      : CHARACTERS.filter((c) => level.pool.includes(c.u)).map((c) => c.id);
+  const freshChars = shuffleArr(
+    poolChars.filter((id) => !onBoard.has(id)),
+    rand,
+  );
+  const fallbackChars = shuffleArr(
+    CHARACTERS.map((c) => c.id).filter((id) => !onBoard.has(id) && !freshChars.includes(id)),
+    rand,
+  );
+  const existingChars = shuffleArr([...onBoard], rand);
+  const charQueue = [...freshChars, ...fallbackChars, ...existingChars];
+
+  const spawnedIds: number[] = [];
+  let pairsAdded = 0;
+
+  for (let p = 0; p < pairsCount; p++) {
+    const empties: Pt[] = [];
+    for (let r = 0; r < g.length; r++) {
+      for (let c = 0; c < g[r].length; c++) {
+        if (!g[r][c]) empties.push([r, c]);
+      }
+    }
+    if (empties.length < 2) break;
+    const shuffled = shuffleArr(empties, rand);
+
+    let chosen: [Pt, Pt] | null = null;
+    const maxA = Math.min(shuffled.length, 14);
+    outer: for (let i = 0; i < maxA; i++) {
+      for (let j = i + 1; j < Math.min(shuffled.length, i + 14); j++) {
+        if (findPath(g, shuffled[i], shuffled[j])) {
+          chosen = [shuffled[i], shuffled[j]];
+          break outer;
+        }
+      }
+    }
+    if (!chosen) break;
+
+    const charId = charQueue[pairsAdded % Math.max(1, charQueue.length)];
+    if (!charId) break;
+    const [a, b] = chosen;
+    const idA = nextId();
+    const idB = nextId();
+    g[a[0]][a[1]] = { id: idA, t: charId, veil: false };
+    g[b[0]][b[1]] = { id: idB, t: charId, veil: false };
+    spawnedIds.push(idA, idB);
+    pairsAdded += 1;
+  }
+
+  return { grid: g, spawnedIds, pairsAdded };
+}

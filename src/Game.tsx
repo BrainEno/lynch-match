@@ -16,7 +16,6 @@ import {
   BANK_CAP,
   COMBO_CAP,
   EMPTY_BANK,
-  MISTAKE_PENALTY,
   applyGravity,
   countTiles,
   findHint,
@@ -35,9 +34,14 @@ import {
 } from './game';
 import {
   CAUSAL_TIME_BONUS,
+  HESITATION_DARK_MS,
+  HESITATION_TIME_DRAIN,
+  HESITATION_TRIGGER_SEC,
+  HESITATION_WARN_SEC,
   LUCID_CHARGE_TARGET,
   LUCID_DURATION_SEC,
   availablePacts,
+  calcMistakePenalty,
   canBreakSeal,
   computeCausalUnlocked,
   createStrategicRun,
@@ -50,7 +54,9 @@ import {
   pactTicketMultiplier,
   pairKey,
   previewTileImpact,
+  reinforcementPlan,
   shatterAllSeals,
+  spawnReinforcementWave,
   type PactId,
 } from './strategy';
 import { writeRun, type Save } from './storage';
@@ -176,6 +182,7 @@ interface TileProps {
   dejaReveal: boolean;
   dejaShift: boolean;
   masked: boolean;
+  fresh: boolean;
   sealReady: boolean;
   silent: boolean;
   onPick: (id: number) => void;
@@ -196,6 +203,7 @@ const TileView = memo(function TileView({
   dejaReveal,
   dejaShift,
   masked,
+  fresh,
   sealReady,
   silent,
   onPick,
@@ -217,6 +225,7 @@ const TileView = memo(function TileView({
     dejaReveal && 'deja-reveal',
     dejaShift && 'deja-shift',
     masked && 'masked',
+    fresh && 'fresh',
   ]
     .filter(Boolean)
     .join(' ');
@@ -275,6 +284,13 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   const companionPerkRef = useRef<CompanionPerk | null>(companionPerk);
   companionPerkRef.current = companionPerk;
   const companionHintsRef = useRef(0);
+  const wavePlan = useMemo(() => reinforcementPlan(level.id, isDaily), [level.id, isDaily]);
+  const wavesSpawnedRef = useRef(0);
+  const [wavesSpawned, setWavesSpawned] = useState(0);
+  const [freshIds, setFreshIds] = useState<number[]>([]);
+  const idleAcc = useRef(0);
+  const idleWarned = useRef(false);
+  const mistakeStreakRef = useRef(0);
   const lucidTarget = companionPerk?.lucidTarget ?? LUCID_CHARGE_TARGET;
   const effectiveComboCap = companionPerk?.comboCap ?? COMBO_CAP;
 
@@ -497,6 +513,29 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           combo: stale && !froze ? 0 : r.combo,
         };
       });
+
+      // 红房间凝视：长时间未消除触发预警闪烁 → 犹豫停电并扣时（清醒梦停表期间不计）
+      if ((runRef.current.lucidLeft ?? 0) <= 0) {
+        idleAcc.current += 0.25;
+        if (idleAcc.current >= HESITATION_WARN_SEC && !idleWarned.current) {
+          idleWarned.current = true;
+          setFlicker(true);
+          audio.warn();
+          setNotice('红房间的灯光正在变暗… 快找出一对！');
+          later(() => setNotice(null), 1600);
+        }
+        if (idleAcc.current >= HESITATION_TRIGGER_SEC) {
+          idleAcc.current = 3.5;
+          idleWarned.current = false;
+          setFlicker(false);
+          setDark(true);
+          audio.fail();
+          setRun((r) => ({ ...r, timeLeft: Math.max(0, r.timeLeft - HESITATION_TIME_DRAIN) }));
+          setNotice(`红房间凝视 · 犹豫停电 −${HESITATION_TIME_DRAIN} 秒`);
+          later(() => setNotice(null), 1800);
+          laterBlack(() => setDark(false), HESITATION_DARK_MS);
+        }
+      }
 
       // 分身换位
       if (level.drift) {
@@ -776,7 +815,8 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       const path = findPath(r.grid, sp, pos, maxTurns);
       if (!path) {
         const perk = companionPerkRef.current;
-        const pen = perk?.mistakePenalty ?? MISTAKE_PENALTY;
+        mistakeStreakRef.current += 1;
+        const pen = calcMistakePenalty(mistakeStreakRef.current, perk?.mistakePenalty);
         setShakeIds([cur, id]);
         later(() => setShakeIds([]), 380);
         setSel(null);
@@ -790,7 +830,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           mistakes: x.mistakes + 1,
           timeLeft: Math.max(0, x.timeLeft - pen),
         }));
-        setNotice(`错误连接 · −${pen} 秒`);
+        setNotice(mistakeStreakRef.current > 1 ? `连续失误 ×${mistakeStreakRef.current} · −${pen} 秒` : `错误连接 · −${pen} 秒`);
         later(() => setNotice(null), 1200);
         return;
       }
@@ -819,6 +859,11 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       }
 
       // ---- 成功消除 ----
+      idleAcc.current = 0;
+      idleWarned.current = false;
+      mistakeStreakRef.current = 0;
+      setFlicker(false);
+      setDark(false);
       const grav = effectiveGravity(level.gravity, r.pacts);
       const prevMoveKeys = movePairKeys(r.grid, 2);
 
@@ -855,6 +900,29 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       grid[pos[0]][pos[1]] = null;
       grid = applyGravity(grid, grav);
       grid = reveal(grid);
+
+      // 红幕增援波次：棋盘消至阈值时从空位涌入全新面孔（逆向构造 100% 保证可解），打破后盘枯燥感
+      let wavePairsAdded = 0;
+      let waveTimeBonus = 0;
+      const remPairsNow = countTiles(grid) / 2;
+      if (remPairsNow > 0 && wavesSpawnedRef.current < wavePlan.triggers.length) {
+        const threshold = wavePlan.triggers[wavesSpawnedRef.current];
+        if (remPairsNow / Math.max(1, r.pairsTotal) <= threshold) {
+          const wave = spawnReinforcementWave(grid, level, wavePlan.pairsPerWave);
+          if (wave.pairsAdded > 0) {
+            grid = wave.grid;
+            wavesSpawnedRef.current += 1;
+            setWavesSpawned(wavesSpawnedRef.current);
+            wavePairsAdded = wave.pairsAdded;
+            waveTimeBonus = wave.pairsAdded * 2;
+            setFreshIds(wave.spawnedIds);
+            later(() => setFreshIds([]), 2600);
+            audio.shuffle();
+            setNotice(`❖ 红幕增援 · +${wave.pairsAdded} 对新面孔涌入（+${waveTimeBonus}s）`);
+            later(() => setNotice(null), 2200);
+          }
+        }
+      }
 
       // 防死锁保护：若只剩下封印牌或已无普通可连对子，自动瓦解剩余红幕封印
       let sealsShattered = false;
@@ -930,9 +998,10 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         combo,
         maxCombo: Math.max(r.maxCombo, combo),
         score: r.score + pairGain + causalScore,
-        timeLeft: r.timeLeft + timeRefund(level, combo) + causalTime,
+        timeLeft: r.timeLeft + timeRefund(level, combo) + causalTime + waveTimeBonus,
         hints: r.hints + bonusHint,
         pairsDone: nextPairsDone,
+        pairsTotal: r.pairsTotal + wavePairsAdded,
         found: isNew ? [...r.found, tile.t] : r.found,
         causalChain: nextCausalChain,
         maxCausal: Math.max(r.maxCausal ?? 0, nextCausalChain),
@@ -943,7 +1012,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       setRun(next);
       if (countTiles(grid) === 0) finish(next);
     },
-    [cols, rows, level, later, onProfile, finish],
+    [cols, rows, level, wavePlan, later, onProfile, finish],
   );
 
   /* ----- 道具 ----- */
@@ -1064,6 +1133,11 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
             {visualGravityText}
           </span>
         )}
+        {!mobilePortrait && wavePlan.triggers.length > 0 && wavesSpawned < wavePlan.triggers.length && (
+          <span className="hud-wave-badge" title={`还有 ${wavePlan.triggers.length - wavesSpawned} 波红幕增援新角色即将涌入`}>
+            增援 {wavePlan.triggers.length - wavesSpawned}
+          </span>
+        )}
         <div className="hud-spacer" />
         {!mobilePortrait && causalChain > 0 && (
           <div className="causal-pill" key={`c-${causalChain}`}>
@@ -1147,6 +1221,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                 dejaReveal={dejaVu.revealSet.has(tile.id)}
                 dejaShift={dejaVu.shiftSet.has(tile.id)}
                 masked={maskedIds.includes(tile.id)}
+                fresh={freshIds.includes(tile.id)}
                 sealReady={sealReady}
                 silent={silentPact}
                 onPick={onPick}
@@ -1282,6 +1357,9 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
               <span className="tag">
                 限时 {fmt(previewTime)}
               </span>
+              {wavePlan.triggers.length > 0 && (
+                <span className="tag guest">红幕增援 ×{wavePlan.triggers.length}</span>
+              )}
               {guests.length > 0 && <span className="tag guest">跨宇宙客串 · {guests.map((u) => UNI[u].zh).join('、')}</span>}
               {!isDaily && carried.hints + carried.shuffles + carried.coffee > 0 && (
                 <span className="tag bank">
@@ -1385,6 +1463,12 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                   audio.unlock();
                   lastMatch.current = 0;
                   companionHintsRef.current = 0;
+                  wavesSpawnedRef.current = 0;
+                  setWavesSpawned(0);
+                  setFreshIds([]);
+                  idleAcc.current = 0;
+                  idleWarned.current = false;
+                  mistakeStreakRef.current = 0;
                   if (!isDaily && (selectedPacts.length > 0 || companionPerk)) {
                     const fresh = createStrategicRun(level, profile.bank ?? EMPTY_BANK, selectedPacts, dailyGrid, false);
                     setRun(applyCompanionToRun(fresh, companionPerk));
@@ -1448,8 +1532,8 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
               {result.pactMult > 1 && <span className="won-pact-badge">契约 ×{result.pactMult}</span>}
               <br />
               <span style={{ fontSize: '.85em', opacity: 0.8 }}>
-                时间奖励 +{result.bonus} · 最高连击 ×{Math.min(run.maxCombo, COMBO_CAP)}
-                {result.maxCausal > 0 ? ` · 因果连锁 ×${result.maxCausal}` : ''} · 失误 {run.mistakes} 次（每次 −{MISTAKE_PENALTY} 秒）
+                时间奖励 +{result.bonus} · 最高连击 ×{Math.min(run.maxCombo, effectiveComboCap)}
+                {result.maxCausal > 0 ? ` · 因果连锁 ×${result.maxCausal}` : ''} · 失误 {run.mistakes} 次
               </span>
             </p>
             {isDaily ? (

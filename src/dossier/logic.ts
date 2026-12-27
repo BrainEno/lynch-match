@@ -1,5 +1,6 @@
 import { CHARACTERS, type Character } from '../data/characters';
 import type { Rand } from '../rng';
+import { DOSSIER_CLUES } from './clues';
 
 /**
  * 「一桩命案」的纯逻辑：抽题、生成线索。
@@ -97,19 +98,25 @@ export function workTitles(c: Character): string[] {
  * 所以这里逐项检查：答案的台词摘要 / 作品名 / 现场，必须在另外两张卡上都不成立；
  * 不满足就返回 null，由上层换一种线索或换一组三张卡。
  */
+/** 优先取无剧透/去性别化的专属案卷线索，回退到原始简介 */
+export function dossierLine(c: Character): string {
+  return DOSSIER_CLUES[c.id] ?? c.line;
+}
+
 export function makeClue(
   kind: ClueKind,
   answer: Character,
   others: Character[],
 ): { prompt: string; hint: string } | null {
   if (kind === 'line') {
-    const snip = snippet(answer.line);
+    const line = dossierLine(answer);
+    const snip = line.length > 36 ? snippet(line) : line;
     const core = snip.replace(/…$/, '');
     if (core.length < 4) return null;
-    if (others.some((c) => c.line.includes(core) || snippet(c.line).replace(/…$/, '') === core)) return null;
+    if (others.some((c) => dossierLine(c).includes(core))) return null;
     return {
       prompt: `档案摘录：「${snip}」——这应该是谁？`,
-      hint: `库珀的直觉：${answer.zh} 的档案里出现过「${snip.slice(0, 8)}」。`,
+      hint: `库珀的直觉：指向 ${answer.zh}（${answer.work}）。`,
     };
   }
   if (kind === 'work') {
@@ -121,14 +128,15 @@ export function makeClue(
       hint: `库珀的直觉：答案是来自《${title}》的 ${answer.zh}。`,
     };
   }
-  // 排除证词：给出另外两位嫌疑人的特征片段，玩家需先认出并排除他们，才能锁定真凶
+  // 排除证词：给出另外两位嫌疑人的无剧透案卷特征，玩家需先认出并排除他们，才能锁定真凶
   if (others.length < 2) return null;
-  const s0 = snippet(others[0].line);
-  const s1 = snippet(others[1].line);
+  const s0 = snippet(dossierLine(others[0]));
+  const s1 = snippet(dossierLine(others[1]));
   const c0 = s0.replace(/…$/, '');
   const c1 = s1.replace(/…$/, '');
   if (c0.length < 4 || c1.length < 4) return null;
-  if (answer.line.includes(c0) || answer.line.includes(c1)) return null;
+  const ansLine = dossierLine(answer);
+  if (ansLine.includes(c0) || ansLine.includes(c1)) return null;
   return {
     prompt: `排除证词：目击者排除了「${s0}」与「${s1}」——剩下的真凶是谁？`,
     hint: `库珀的直觉：被排除的是 ${others[0].zh} 与 ${others[1].zh}。`,
