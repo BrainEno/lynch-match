@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { CHARACTERS, CHAR_MAP, UNI, UNIVERSES, type UniverseId } from './data/characters';
+import { CHARACTER_QUOTES } from './data/quotes';
+import { DOSSIER_CLUES } from './dossier/clues';
 import { CHAPTERS, CHAPTER_MASTERY_STARS, LEVELS } from './levels';
 import { Portrait } from './art/Sprite';
 import { SpriteCameo } from './art/SpriteCameo';
@@ -525,6 +527,25 @@ export function Gallery({
                 <h3>{lang === 'en' ? dc.en : dc.zh}</h3>
                 <div className="en">{lang === 'en' ? dc.zh : dc.en}</div>
                 <p>{dc.line}</p>
+                {CHARACTER_QUOTES[dc.id] && (
+                  <div className="char-quote-box">
+                    <p className="char-quote-en">“{CHARACTER_QUOTES[dc.id].quoteEn}”</p>
+                    <p className="char-quote-zh">{CHARACTER_QUOTES[dc.id].quoteZh}</p>
+                    <div className="char-quote-src">
+                      <span>{lang === 'en' ? CHARACTER_QUOTES[dc.id].sceneEn : CHARACTER_QUOTES[dc.id].sceneZh}</span>
+                      <span>·</span>
+                      <a href={CHARACTER_QUOTES[dc.id].sourceUrl} target="_blank" rel="noreferrer">
+                        {CHARACTER_QUOTES[dc.id].sourceLabel} ↗
+                      </a>
+                    </div>
+                  </div>
+                )}
+                {DOSSIER_CLUES[dc.id] && DOSSIER_CLUES[dc.id] !== dc.line && (
+                  <div className="char-clue-box">
+                    <b>{lang === 'en' ? 'Case Note: ' : '标志性事件 / 档案线索：'}</b>
+                    {DOSSIER_CLUES[dc.id]}
+                  </div>
+                )}
                 <div className="eyebrow">{tr.seenTimes(profile.seen[dc.id])}</div>
                 {dHasSprite ? (
                   <div className="detail-cameo">

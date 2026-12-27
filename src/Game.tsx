@@ -1,6 +1,8 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { LEVELS, type Level } from './levels';
 import { CHAR_MAP, UNI } from './data/characters';
+import { CHARACTER_QUOTES } from './data/quotes';
+import { DOSSIER_CLUES } from './dossier/clues';
 import { Portrait } from './art/Sprite';
 import { SpriteCameo } from './art/SpriteCameo';
 import { SPRITE_MAP, hasSprite } from './data/sprites';
@@ -376,6 +378,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
     maxCausal: number;
   } | null>(null);
   const [sharing, setSharing] = useState(false);
+  const [inspectChar, setInspectChar] = useState<string | null>(null);
   const guests = useMemo(() => guestUniverses(level, run.grid), [level, run.grid]);
   const carried = run.carried ?? EMPTY_BANK;
   const [area, setArea] = useState({ w: 900, h: 600 });
@@ -1628,7 +1631,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
               ))}
             </div>
             <p>
-              得分 <b style={{ color: '#ffd9a8', fontSize: '1.3em' }}>{result.score}</b>
+              得分 <b style={{ color: 'var(--vermilion)', fontSize: '1.3em' }}>{result.score}</b>
               {result.pactMult > 1 && <span className="won-pact-badge">契约 ×{result.pactMult}</span>}
               <br />
               <span style={{ fontSize: '.85em', opacity: 0.8 }}>
@@ -1681,11 +1684,20 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                 <div className="eyebrow">本关新收录的角色</div>
                 <div className="found-row">
                   {result.found.map((t) => (
-                    <div className="mini" key={t} style={{ borderColor: UNI[CHAR_MAP[t].u].color }} title={CHAR_MAP[t].zh}>
+                    <button
+                      type="button"
+                      className="mini mini-btn"
+                      key={t}
+                      style={{ borderColor: UNI[CHAR_MAP[t].u].color }}
+                      title={`${CHAR_MAP[t].zh} · 点击查看档案与经典台词`}
+                      aria-label={`查看 ${CHAR_MAP[t].zh} 的档案`}
+                      onClick={() => setInspectChar(t)}
+                    >
                       <Portrait id={t} className="art" />
-                    </div>
+                    </button>
                   ))}
                 </div>
+                <div className="found-hint">点击头像查看作品出处与经典台词</div>
               </>
             )}
             <div className="row">
@@ -1728,6 +1740,56 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           onClose={() => setSharing(false)}
         />
       )}
+      {inspectChar && CHAR_MAP[inspectChar] && (() => {
+        const ch = CHAR_MAP[inspectChar];
+        const q = CHARACTER_QUOTES[ch.id];
+        const clue = DOSSIER_CLUES[ch.id];
+        return (
+          <div className="overlay" style={{ zIndex: 90 }} onClick={() => setInspectChar(null)}>
+            <div
+              className="panel detail-panel"
+              style={{ maxWidth: 680, ['--accent' as string]: UNI[ch.u].color, ['--glow' as string]: UNI[ch.u].glow }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button className="close" onClick={() => setInspectChar(null)} aria-label="关闭">
+                ✕
+              </button>
+              <div className="detail" style={{ ['--c' as string]: UNI[ch.u].color }}>
+                <div className="big">
+                  <Portrait id={ch.id} className="art" />
+                </div>
+                <div className="info">
+                  <div className="detail-meta-row">
+                    <span className="work" style={{ margin: 0 }}>{ch.work}</span>
+                  </div>
+                  <h3>{ch.zh}</h3>
+                  <div className="en">{ch.en}</div>
+                  <p>{ch.line}</p>
+                  {q && (
+                    <div className="char-quote-box">
+                      <p className="char-quote-en">“{q.quoteEn}”</p>
+                      <p className="char-quote-zh">{q.quoteZh}</p>
+                      <div className="char-quote-src">
+                        <span>{q.sceneZh}</span>
+                        <span>·</span>
+                        <a href={q.sourceUrl} target="_blank" rel="noreferrer">
+                          {q.sourceLabel} ↗
+                        </a>
+                      </div>
+                    </div>
+                  )}
+                  {clue && clue !== ch.line && (
+                    <div className="char-clue-box">
+                      <b>标志性事件 / 档案线索：</b>
+                      {clue}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
       {phase === 'lost' && (
         <div className="overlay">
           <div className="panel">
