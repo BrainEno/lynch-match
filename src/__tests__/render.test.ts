@@ -22,6 +22,7 @@ describe('smoke render（服务端渲染，验证组件树不会抛错）', () =
         profile: p, onProfile: noop, savedRun: null, interacted: false,
         onContinue: noop, onStart: noop, onDaily: noop, onQuiz: noop, onQuizDaily: noop,
         onMemory: noop, onMemoryDaily: noop, onDossier: noop, onDossierDaily: noop,
+        onExpedition: noop, onTapes: noop,
         onCase: noop, onGallery: noop, onJournal: noop, onReset: noop,
       }),
     );

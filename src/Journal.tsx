@@ -227,24 +227,31 @@ export function Journal({ profile, onBack, onReplayDaily }: {
             <p className="journal-empty">还没有战绩。玩一局，这里会留下记录。</p>
           ) : (
             <div className="journal-recent">
-              {profile.recent.map((r, i) => (
-                <button
-                  key={`${r.at}-${i}`}
-                  className="journal-recent-row"
-                  onClick={() =>
-                    setSharing({ kind: r.kind, title: r.title, subtitle: r.sub, score: r.score, stars: r.stars, lines: r.lines, date: r.date })
-                  }
-                >
-                  <span className="journal-recent-kind" style={{ color: KIND_META[r.kind].color }}>
-                    {KIND_META[r.kind].en}
-                  </span>
-                  <span className="journal-recent-title">
-                    {r.title}
-                    <em>{r.date}</em>
-                  </span>
-                  <span className="journal-recent-score">{r.score}</span>
-                </button>
-              ))}
+              {profile.recent.map((r, i) => {
+                const meta =
+                  r.kind === 'expedition'
+                    ? { zh: '四夜远征', en: 'EXPEDITION', color: '#c8283a' }
+                    : KIND_META[r.kind];
+                const shareKind = r.kind === 'expedition' ? 'link' : r.kind;
+                return (
+                  <button
+                    key={`${r.at}-${i}`}
+                    className="journal-recent-row"
+                    onClick={() =>
+                      setSharing({ kind: shareKind, title: r.title, subtitle: r.sub, score: r.score, stars: r.stars, lines: r.lines, date: r.date })
+                    }
+                  >
+                    <span className="journal-recent-kind" style={{ color: meta.color }}>
+                      {meta.en}
+                    </span>
+                    <span className="journal-recent-title">
+                      {r.title}
+                      <em>{r.date}</em>
+                    </span>
+                    <span className="journal-recent-score">{r.score}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
           <p className="journal-note">点任意一条，生成一张可以保存 / 分享的战绩卡。</p>

@@ -667,8 +667,8 @@ export class AudioEngine {
     for (let i = 0; i < 6; i++) this.tone('square', i % 2 ? 330 : 220, t + i * 0.12, 0.1, 0.035, 0.3);
   }
 
-  /** 倒计时剩 30 秒时的轻提醒音效 + 中文语音播报（遵守静音与音效音量） */
-  lowTimeVoice(text = '还剩三十秒') {
+  /** 倒计时剩 30 秒时的轻提醒音效 + 语音播报（遵守静音与音效音量，支持中/英） */
+  lowTimeVoice(text = '还剩三十秒', lang: 'zh' | 'en' = 'zh') {
     if (this.sfxVol <= 0.001) return;
     if (this.ctx) {
       const t = this.ctx.currentTime;
@@ -680,16 +680,26 @@ export class AudioEngine {
       if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return;
       synth.cancel();
       const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'zh-CN';
+      u.lang = lang === 'en' ? 'en-US' : 'zh-CN';
       u.rate = 1.02;
       u.pitch = 0.96;
       u.volume = Math.max(0.2, Math.min(1, this.sfxVol));
-      const zhVoice = synth.getVoices?.().find((v) => v.lang && v.lang.toLowerCase().startsWith('zh'));
-      if (zhVoice) u.voice = zhVoice;
+      const prefix = lang === 'en' ? 'en' : 'zh';
+      const voice = synth.getVoices?.().find((v) => v.lang && v.lang.toLowerCase().startsWith(prefix));
+      if (voice) u.voice = voice;
       synth.speak(u);
     } catch {
       // 浏览器不支持或被静音策略拦截时静默降级为提示音
     }
+  }
+
+  /** 最后 10 秒逐秒低频滴答提醒（最后 3 秒音高上扬） */
+  countdownTick(sec: number) {
+    if (!this.ctx || this.sfxVol <= 0.001) return;
+    const t = this.ctx.currentTime;
+    const freq = sec <= 3 ? 880 : sec <= 5 ? 660 : 520;
+    const gain = sec <= 3 ? 0.08 : 0.055;
+    this.tone('triangle', freq, t, 0.09, gain, 0.3);
   }
 
   coffee() {

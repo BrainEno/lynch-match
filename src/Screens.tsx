@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { CHARACTERS, CHAR_MAP, UNI, UNIVERSES, type UniverseId } from './data/characters';
+import { CHARACTERS, UNI, UNIVERSES, type UniverseId } from './data/characters';
+import { ARCHETYPES, CHARACTER_PROFILES, type ArchetypeId } from './data/characterProfiles';
 import { CHARACTER_QUOTES } from './data/quotes';
-import { DOSSIER_CLUES } from './dossier/clues';
+import { evaluateStoryTapes } from './data/storyTapes';
+import { CharacterDossierModal } from './components/CharacterDossierModal';
 import { CHAPTERS, CHAPTER_MASTERY_STARS, LEVELS } from './levels';
 import { Portrait } from './art/Sprite';
-import { SpriteCameo } from './art/SpriteCameo';
-import { SPRITE_MAP, hasSprite } from './data/sprites';
-import { getCompanionPerk } from './data/companions';
+import { hasSprite } from './data/sprites';
 import {
   TIERS,
   TIER_ORDER,
@@ -22,7 +22,6 @@ import {
   isSpriteUnlocked,
 } from './data/economy';
 import { getLang, t, tierLabel, universeLevelLabel } from './i18n';
-import { redeemSprite } from './storage';
 import { mechanics } from './Game.tsx';
 import { SettingsPanel } from './SettingsPanel';
 import { HowTo } from './HowTo';
@@ -58,6 +57,8 @@ export function TitleScreen({
   onMemoryDaily,
   onDossier,
   onDossierDaily,
+  onExpedition,
+  onTapes,
   onCase,
   onGallery,
   onJournal,
@@ -76,6 +77,8 @@ export function TitleScreen({
   onMemoryDaily: () => void;
   onDossier: () => void;
   onDossierDaily: () => void;
+  onExpedition: () => void;
+  onTapes: () => void;
   onCase: () => void;
   onGallery: () => void;
   onJournal: () => void;
@@ -83,6 +86,8 @@ export function TitleScreen({
 }) {
   const [showSet, setShowSet] = useState(false);
   const [showHow, setShowHow] = useState(false);
+  const tapeSummary = evaluateStoryTapes(profile);
+  const expBest = profile.expeditionBest;
   const seenN = collectionSummary(profile.seen).have;
   const today = dateKey();
   const daily = dailyPlan(today);
@@ -170,6 +175,24 @@ export function TitleScreen({
                 <em>{tr.gameDossierDesc}</em>
                 <span className="shelf-meta">{tr.gameDossierMeta(dossierBest)}</span>
               </button>
+              <button className="shelf-card shelf-card-exp" onClick={onExpedition}>
+                <span className="shelf-mark">05 / EXPEDITION</span>
+                <b>{lang === 'en' ? 'Red Room Expedition' : '红房间四夜远征'}</b>
+                <em>{lang === 'en' ? '4-night roguelike gauntlet + relics' : '四夜肉鸽连战 · 遗物三选一'}</em>
+                <span className="shelf-meta">
+                  {expBest?.wins
+                    ? lang === 'en'
+                      ? `${expBest.wins} clears · Best ${expBest.bestScore}`
+                      : `已生还 ${expBest.wins} 次 · 最高 ${expBest.bestScore}`
+                    : expBest?.bestNight
+                      ? lang === 'en'
+                        ? `Best Night ${expBest.bestNight}/4`
+                        : `最高第 ${expBest.bestNight} / 4 夜`
+                      : lang === 'en'
+                        ? 'New Roguelike Mode'
+                        : '全新肉鸽模式'}
+                </span>
+              </button>
             </div>
 
             <div className="menu-label">{tr.dailyLabel}</div>
@@ -205,6 +228,11 @@ export function TitleScreen({
               <button className="btn" onClick={onJournal}>
                 {tr.journal}
                 <span className="btn-sub">{tr.journalSub}</span>
+              </button>
+              <button className="btn menu-gal-btn" onClick={onTapes}>
+                {lang === 'en' ? `Missing Tapes (${tapeSummary.unlockedIds.length}/${tapeSummary.total})` : `失踪磁带 (${tapeSummary.unlockedIds.length}/${tapeSummary.total})`}
+                <span className="btn-sub">{lang === 'en' ? 'Cross-mode narrative' : '跨模式录音档案'}</span>
+                {tapeSummary.unreadIds.length > 0 && <span className="menu-dot" aria-label="Unread tapes" />}
               </button>
               <button className="btn" onClick={onCase}>
                 {tr.caseBoard}
@@ -364,50 +392,42 @@ export function Gallery({
 }) {
   const [tab, setTab] = useState<'all' | UniverseId>('all');
   const [tierFilter, setTierFilter] = useState<'all' | CharacterTier>('all');
+  const [archFilter, setArchFilter] = useState<'all' | ArchetypeId>('all');
   const [detail, setDetail] = useState<string | null>(null);
-  const [curtainOpen, setCurtainOpen] = useState(false);
-  const [replayKey, setReplayKey] = useState(0);
-  const [filter, setFilter] = useState<'all' | 'seen' | 'missing' | 'redeem'>('all');
+  const [filter, setFilter] = useState<'all' | 'seen' | 'missing' | 'redeem' | 'quoted'>('all');
   const [query, setQuery] = useState('');
 
   const openDetail = (id: string) => {
     setDetail(id);
-    setCurtainOpen(false);
-    setReplayKey((k) => k + 1);
-  };
-
-  const openCurtain = () => {
-    setCurtainOpen(true);
-    setReplayKey((k) => k + 1);
-  };
-
-  const handleRedeem = (id: string) => {
-    const cost = getSpriteCost(id);
-    if (!onProfile || profile.credits < cost || isSpriteUnlocked(id, profile.unlockedSprites)) return;
-    onProfile((p) => redeemSprite(p, id, cost));
-    setCurtainOpen(true);
-    setReplayKey((k) => k + 1);
   };
 
   const allCounts = tierCounts(CHARACTERS.map((c) => c.id));
   const list = CHARACTERS.filter((c) => {
     const matchesUniverse = tab === 'all' || c.u === tab;
     const matchesTier = tierFilter === 'all' || getCharacterTier(c.id) === tierFilter;
+    const prof = CHARACTER_PROFILES[c.id];
+    const matchesArch = archFilter === 'all' || prof?.archetype === archFilter;
     const seen = (profile.seen[c.id] ?? 0) > 0;
     const redeemable = hasSprite(c.id) && !isSpriteUnlocked(c.id, profile.unlockedSprites);
+    const hasQuote = Boolean(CHARACTER_QUOTES[c.id]);
     const matchesStatus =
-      filter === 'all' || (filter === 'seen' ? seen : filter === 'missing' ? !seen : redeemable);
+      filter === 'all' ||
+      (filter === 'seen'
+        ? seen
+        : filter === 'missing'
+          ? !seen
+          : filter === 'quoted'
+            ? hasQuote
+            : redeemable);
     const needle = query.trim().toLocaleLowerCase();
-    const matchesQuery = !needle || `${c.zh} ${c.en} ${c.work}`.toLocaleLowerCase().includes(needle);
-    return matchesUniverse && matchesTier && matchesStatus && matchesQuery;
+    const matchesQuery =
+      !needle ||
+      `${c.zh} ${c.en} ${c.work} ${prof?.actor ?? ''} ${prof?.roleZh ?? ''} ${prof?.roleEn ?? ''}`
+        .toLocaleLowerCase()
+        .includes(needle);
+    return matchesUniverse && matchesTier && matchesArch && matchesStatus && matchesQuery;
   });
   const seenN = CHARACTERS.filter((c) => (profile.seen[c.id] ?? 0) > 0).length;
-  const dc = detail ? CHAR_MAP[detail] : null;
-  const dTier = dc ? TIERS[getCharacterTier(dc.id)] : null;
-  const dHasSprite = dc ? hasSprite(dc.id) : false;
-  const dUnlocked = dc ? isSpriteUnlocked(dc.id, profile.unlockedSprites) : false;
-  const dCost = dc ? getSpriteCost(dc.id) : 0;
-  const dCanAfford = profile.credits >= dCost;
   const lang = getLang(profile.settings.lang);
   const tr = t(lang);
   return (
@@ -462,10 +482,34 @@ export function Gallery({
             </button>
           ))}
         </div>
+        <div className="gallery-arch-filter" role="group" aria-label={lang === 'en' ? 'Archetype' : '角色原型'}>
+          <button className={'btn sm' + (archFilter === 'all' ? ' on' : '')} onClick={() => setArchFilter('all')}>
+            {lang === 'en' ? 'All Roles' : '全部原型'}
+          </button>
+          {(Object.keys(ARCHETYPES) as ArchetypeId[]).map((aid) => (
+            <button
+              key={aid}
+              className={'btn sm' + (archFilter === aid ? ' on' : '')}
+              onClick={() => setArchFilter(aid)}
+            >
+              {ARCHETYPES[aid].mark} {lang === 'en' ? ARCHETYPES[aid].en : ARCHETYPES[aid].zh}
+            </button>
+          ))}
+        </div>
         <div className="gallery-status" role="group" aria-label="Status">
-          {(['all', 'seen', 'missing', 'redeem'] as const).map((value) => (
+          {(['all', 'seen', 'missing', 'quoted', 'redeem'] as const).map((value) => (
             <button key={value} className={'btn sm' + (filter === value ? ' on' : '')} onClick={() => setFilter(value)}>
-              {value === 'all' ? tr.filterAll : value === 'seen' ? tr.filterSeen : value === 'missing' ? tr.filterMissing : tr.filterRedeem}
+              {value === 'all'
+                ? tr.filterAll
+                : value === 'seen'
+                  ? tr.filterSeen
+                  : value === 'missing'
+                    ? tr.filterMissing
+                    : value === 'quoted'
+                      ? lang === 'en'
+                        ? 'With Quotes'
+                        : '含考证台词'
+                      : tr.filterRedeem}
             </button>
           ))}
           <span>{tr.countPeople(list.length)}</span>
@@ -508,150 +552,15 @@ export function Gallery({
           </div>
         )}
       </div>
-      {dc && dTier && (
-        <div className="overlay" onClick={() => setDetail(null)}>
-          <div className={`panel detail-panel tier-${dTier.id}`} style={{ maxWidth: 760, ['--accent' as string]: UNI[dc.u].color, ['--glow' as string]: UNI[dc.u].glow }} onClick={(e) => e.stopPropagation()}>
-            <button className="close" onClick={() => setDetail(null)} aria-label={tr.close}>
-              ✕
-            </button>
-            <div className="detail" style={{ ['--c' as string]: UNI[dc.u].color }}>
-              <div className="big">
-                <Portrait id={dc.id} className="art" />
-              </div>
-              <div className="info">
-                <div className="detail-meta-row">
-                  <span className={`gal-tier-pill tier-${dTier.id}`}>{dTier.short} · {tierLabel(dTier.id, lang)} / {dTier.en}</span>
-                  <span className="detail-level-hint">{universeLevelLabel(UNIVERSE_FIRST_LEVEL[dc.u], lang)}</span>
-                </div>
-                <div className="work">{dc.work}</div>
-                <h3>{lang === 'en' ? dc.en : dc.zh}</h3>
-                <div className="en">{lang === 'en' ? dc.zh : dc.en}</div>
-                <p>{dc.line}</p>
-                {CHARACTER_QUOTES[dc.id] && (
-                  <div className="char-quote-box">
-                    <p className="char-quote-en">“{CHARACTER_QUOTES[dc.id].quoteEn}”</p>
-                    <p className="char-quote-zh">{CHARACTER_QUOTES[dc.id].quoteZh}</p>
-                    <div className="char-quote-src">
-                      <span>{lang === 'en' ? CHARACTER_QUOTES[dc.id].sceneEn : CHARACTER_QUOTES[dc.id].sceneZh}</span>
-                      <span>·</span>
-                      <a href={CHARACTER_QUOTES[dc.id].sourceUrl} target="_blank" rel="noreferrer">
-                        {CHARACTER_QUOTES[dc.id].sourceLabel} ↗
-                      </a>
-                    </div>
-                  </div>
-                )}
-                {DOSSIER_CLUES[dc.id] && DOSSIER_CLUES[dc.id] !== dc.line && (
-                  <div className="char-clue-box">
-                    <b>{lang === 'en' ? 'Case Note: ' : '标志性事件 / 档案线索：'}</b>
-                    {DOSSIER_CLUES[dc.id]}
-                  </div>
-                )}
-                <div className="eyebrow">{tr.seenTimes(profile.seen[dc.id])}</div>
-                {dHasSprite ? (
-                  <div className="detail-cameo">
-                    <button
-                      type="button"
-                      className={`detail-cameo-stage red-curtain-stage${dUnlocked && curtainOpen ? ' is-open' : ''}`}
-                      onClick={() => {
-                        if (!dUnlocked) {
-                          if (dCanAfford) handleRedeem(dc.id);
-                          return;
-                        }
-                        if (curtainOpen) setReplayKey((k) => k + 1);
-                        else openCurtain();
-                      }}
-                      title={
-                        !dUnlocked
-                          ? dCanAfford
-                            ? tr.redeemBtn(TICKET_SYMBOL, dCost)
-                            : tr.ticketShortfall(TICKET_SYMBOL, dCost - profile.credits)
-                          : curtainOpen
-                            ? tr.replayAction
-                            : tr.openCurtain
-                      }
-                      aria-label={tr.openCurtain}
-                    >
-                      <SpriteCameo id={dc.id} variant="pose" size={120} playKey={replayKey} loop paused={!dUnlocked || !curtainOpen} />
-                      <span className="red-curtain-valance" aria-hidden="true" />
-                      <span className="red-curtain-panel is-left" aria-hidden="true" />
-                      <span className="red-curtain-panel is-right" aria-hidden="true" />
-                      {!dUnlocked ? (
-                        <span className="red-curtain-cue is-lock">{TICKET_SYMBOL} {dCost}</span>
-                      ) : !curtainOpen ? (
-                        <span className="red-curtain-cue">{tr.openCurtain}</span>
-                      ) : null}
-                    </button>
-                    <div className="detail-cameo-meta">
-                      <span className="detail-cameo-eyebrow">
-                        {dUnlocked ? tr.unlockedAllModes : tr.lockedRedCurtain}
-                      </span>
-                      <span>{SPRITE_MAP[dc.id].caption}</span>
-                      {(() => {
-                        const perk = getCompanionPerk(dc.id);
-                        return perk ? (
-                          <div className="companion-perk-tag">
-                            <b>✦ 同行者天赋 · {perk.titleZh}</b>：{perk.descZh}
-                          </div>
-                        ) : null;
-                      })()}
-                      <div className="detail-cameo-actions">
-                        {!dUnlocked ? (
-                          dCanAfford ? (
-                            <button type="button" className="btn sm primary" onClick={() => handleRedeem(dc.id)}>
-                              {tr.redeemBtn(TICKET_SYMBOL, dCost)}
-                            </button>
-                          ) : (
-                            <span className="ticket-shortfall">
-                              {tr.ticketShortfall(TICKET_SYMBOL, dCost - profile.credits)}
-                            </span>
-                          )
-                        ) : (
-                          <>
-                            {curtainOpen ? (
-                              <>
-                                <button type="button" className="btn sm primary" onClick={() => setReplayKey((k) => k + 1)}>
-                                  {tr.replayAction}
-                                </button>
-                                <button type="button" className="btn sm" onClick={() => setCurtainOpen(false)}>
-                                  {tr.closeCurtain}
-                                </button>
-                              </>
-                            ) : (
-                              <button type="button" className="btn sm primary" onClick={openCurtain}>
-                                {tr.openCurtain}
-                              </button>
-                            )}
-                            {onProfile && (
-                              <button
-                                type="button"
-                                className={'btn sm' + (profile.companion === dc.id ? ' on' : '')}
-                                onClick={() =>
-                                  onProfile((p) => ({
-                                    ...p,
-                                    companion: p.companion === dc.id ? null : dc.id,
-                                  }))
-                                }
-                              >
-                                {profile.companion === dc.id ? '✓ 正在同行（取消）' : '✦ 设为同行者'}
-                              </button>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ) : dTier.id === 'iconic' ? (
-                  <div className="detail-cameo detail-cameo-upcoming">
-                    <div className="detail-cameo-meta">
-                      <span className="detail-cameo-eyebrow">{tr.upcomingEyebrow}</span>
-                      <span>{tr.upcomingDesc}</span>
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          </div>
-        </div>
+      {detail && (
+        <CharacterDossierModal
+          charId={detail}
+          profile={profile}
+          onProfile={onProfile}
+          onClose={() => setDetail(null)}
+          onSelectChar={(id) => openDetail(id)}
+          allowRedeem
+        />
       )}
     </div>
   );

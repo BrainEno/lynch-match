@@ -3108,3 +3108,655 @@ html.theme-red-room .char-quote-src a {
   color: #ffb8a8;
 }
 
+
+/* ============================================================================
+   角色百科档案弹窗 / 关系网 / 图鉴原型筛选 / 失踪磁带 / 四夜远征 / PWA 更新条
+   ============================================================================ */
+
+.detail-arch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  border: 1.5px solid var(--ink);
+  background: var(--paper-card);
+  color: var(--ink);
+}
+
+.char-credits-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 8px 0 10px;
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: rgba(20, 18, 16, 0.045);
+  border-left: 3px solid var(--c, var(--vermilion));
+}
+
+.char-connections {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(20, 18, 16, 0.2);
+}
+
+.char-connections-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  margin-bottom: 6px;
+}
+
+.char-connections-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.char-conn-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--paper-card);
+  border: 1.5px solid var(--ink);
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.char-conn-chip:hover:not(:disabled) {
+  background: var(--ink);
+  color: var(--paper-card);
+  transform: translateY(-1px);
+}
+
+.char-conn-chip.is-locked {
+  opacity: 0.55;
+  cursor: default;
+  border-style: dashed;
+}
+
+.char-conn-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.gallery-arch-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.shelf-card-exp {
+  border-color: var(--vermilion);
+}
+
+/* ---- PWA 更新通知条 ---- */
+.pwa-update-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 95;
+  padding: 10px 18px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #fff;
+  background: var(--vermilion);
+  border: 2px solid var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
+  cursor: pointer;
+}
+
+.pwa-update-toast:hover {
+  transform: translateX(-50%) translateY(-2px);
+}
+
+/* ---- 倒计时紧急脉冲 ---- */
+@keyframes timerUrgentPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+
+.timer-urgent b,
+.timer-urgent {
+  color: var(--vermilion) !important;
+  animation: timerUrgentPulse 0.9s ease-in-out infinite;
+}
+
+/* ---- 失踪的磁带 · 红房间录音档 ---- */
+.tapes-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 28px;
+}
+
+.tapes-head-title h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.tapes-progress-bar {
+  height: 6px;
+  width: 100%;
+  background: rgba(20, 18, 16, 0.1);
+  border: 1.5px solid var(--ink);
+  overflow: hidden;
+}
+
+.tapes-progress-fill {
+  height: 100%;
+  background: var(--vermilion);
+  transition: width 0.3s ease;
+}
+
+.tapes-layout {
+  display: grid;
+  grid-template-columns: minmax(250px, 320px) 1fr;
+  gap: 16px;
+  min-height: 0;
+  flex: 1;
+}
+
+@media (max-width: 780px) {
+  .tapes-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tapes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 68vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.tape-row {
+  text-align: left;
+  padding: 10px 12px;
+  background: var(--paper-card);
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.tape-row.is-selected {
+  border-color: var(--vermilion);
+  box-shadow: 3px 3px 0 var(--vermilion);
+}
+
+.tape-row.is-locked {
+  opacity: 0.72;
+  border-style: dashed;
+}
+
+.tape-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--ink-muted);
+}
+
+.tape-new-pill {
+  padding: 1px 6px;
+  background: var(--vermilion);
+  color: #fff;
+  font-size: 10px;
+}
+
+.tape-lock-pill {
+  padding: 1px 6px;
+  border: 1px solid var(--ink-muted);
+  font-size: 10px;
+}
+
+.tape-row-title {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.tape-row-hint {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.tape-reader {
+  background: var(--paper-card);
+  border: 2px solid var(--ink);
+  box-shadow: 5px 5px 0 var(--ink);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tape-deck-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1.5px solid var(--ink);
+}
+
+.tape-reels {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--ink);
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+@keyframes tapeSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.tape-reel {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 3px dashed #f5efe3;
+}
+
+.tape-reel.is-spinning {
+  animation: tapeSpin 5s linear infinite;
+}
+
+.tape-window {
+  width: 26px;
+  height: 10px;
+  background: var(--vermilion);
+}
+
+.tape-deck-meta h3 {
+  margin: 4px 0;
+  font-size: 20px;
+}
+
+.tape-speaker {
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.tape-transcript {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 15px;
+  line-height: 1.85;
+  color: var(--ink);
+}
+
+.tape-transcript p {
+  margin: 0;
+}
+
+.tape-related-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--ink);
+  border-left: 4px solid var(--c, var(--vermilion));
+  background: rgba(20, 18, 16, 0.03);
+}
+
+.tape-related-thumb {
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border: 1.5px solid var(--ink);
+  flex-shrink: 0;
+}
+
+.tape-related-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tape-related-info span {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.tape-locked-state {
+  padding: 28px 16px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.tape-locked-sigil {
+  font-size: 36px;
+  color: var(--vermilion);
+}
+
+.tape-unlock-callout {
+  padding: 8px 14px;
+  border: 1.5px solid var(--ink);
+  font-weight: 700;
+  font-size: 13px;
+}
+
+/* ---- 红房间四夜远征 ---- */
+.expedition-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 24px;
+}
+
+.exp-head-title h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.exp-card-panel {
+  max-width: 780px;
+  width: 100%;
+  margin: 8px auto;
+  padding: 24px;
+  background: var(--paper-card);
+  border: 2px solid var(--ink);
+  box-shadow: 6px 6px 0 var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.exp-card-panel h3 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.exp-lead {
+  margin: 0;
+  line-height: 1.7;
+  color: var(--ink);
+}
+
+.exp-night-preview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+}
+
+.exp-night-pill {
+  padding: 10px 12px;
+  border: 1.5px solid var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.exp-night-pill span {
+  color: var(--ink-muted);
+  line-height: 1.45;
+}
+
+.exp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+.exp-play-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.exp-hud {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  max-width: 720px;
+}
+
+.exp-hud-item {
+  padding: 8px 10px;
+  background: var(--paper-card);
+  border: 1.5px solid var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.exp-hud-item span {
+  font-size: 11px;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+.exp-hud-item b {
+  font-size: 16px;
+  color: var(--ink);
+}
+
+.exp-relic-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  max-width: 720px;
+}
+
+.exp-relic-chip {
+  padding: 3px 9px;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1.5px solid var(--vermilion);
+  background: var(--paper-card);
+  color: var(--ink);
+}
+
+.exp-notice {
+  padding: 6px 14px;
+  background: var(--ink);
+  color: var(--paper-card);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.exp-board {
+  position: relative;
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  max-width: 680px;
+  padding: 10px;
+  background: var(--paper-card);
+  border: 2px solid var(--ink);
+  box-shadow: 5px 5px 0 var(--ink);
+  transition: filter 0.25s ease;
+}
+
+.exp-board.is-dark {
+  filter: brightness(0.28) contrast(1.25);
+}
+
+.exp-cell {
+  aspect-ratio: 1 / 1;
+}
+
+.exp-cell.is-wall {
+  background: var(--ink);
+  opacity: 0.2;
+}
+
+.exp-tile {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid var(--c, var(--ink));
+  background: var(--paper-card);
+  cursor: pointer;
+}
+
+.exp-tile.sel {
+  outline: 3px solid var(--vermilion);
+  transform: scale(1.04);
+  z-index: 2;
+}
+
+.exp-tile.hint {
+  outline: 3px dashed var(--vermilion);
+}
+
+.exp-tile.corrupt {
+  border-color: var(--vermilion);
+  box-shadow: 0 0 0 2px var(--vermilion) inset;
+}
+
+.exp-tile.veiled {
+  background: var(--vermilion);
+  color: #fff;
+  font-weight: 900;
+  font-size: 18px;
+}
+
+.exp-corrupt-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  padding: 1px 4px;
+  font-size: 10px;
+  font-weight: 800;
+  background: var(--vermilion);
+  color: #fff;
+}
+
+.exp-path-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.exp-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.exp-draft-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.exp-draft-card {
+  text-align: left;
+  padding: 16px;
+  background: var(--paper-card);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.exp-draft-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--vermilion);
+}
+
+.exp-draft-mark {
+  font-size: 26px;
+  color: var(--vermilion);
+}
+
+.exp-draft-effect {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--vermilion);
+}
+
+.exp-draft-flavor {
+  font-size: 12px;
+  color: var(--ink-muted);
+  line-height: 1.5;
+}
+
+.exp-summary-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+.exp-summary-stats > div {
+  padding: 12px;
+  border: 1.5px solid var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.exp-summary-stats span {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.exp-summary-stats b {
+  font-size: 20px;
+  color: var(--vermilion);
+}
+
+/* 红房间深色主题下的新模块适配 */
+html.theme-red-room .char-credits-strip {
+  background: rgba(242, 232, 213, 0.08);
+}
+
+html.theme-red-room .char-connections {
+  border-top-color: rgba(242, 232, 213, 0.22);
+}
+
+html.theme-red-room .tape-related-card {
+  background: rgba(242, 232, 213, 0.06);
+}

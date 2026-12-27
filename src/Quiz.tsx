@@ -764,7 +764,7 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
             <div className="eyebrow">{isDaily ? 'DAILY CASE CLOSED' : 'CASE CLOSED'}</div>
             <h2>{correctCount >= Math.ceil(Math.max(1, answers.length) * 0.8) ? '档案清晰' : correctCount >= Math.ceil(Math.max(1, answers.length) * 0.5) ? '仍有疑点' : '迷失在红房间'}</h2>
             <p>
-              得分 <b style={{ color: '#ffd9a8', fontSize: '1.3em' }}>{score}</b>
+              得分 <b style={{ color: 'var(--vermilion)', fontSize: '1.3em' }}>{score}</b>
               <br />
               <span style={{ fontSize: '.85em', opacity: 0.8 }}>
                 答对 {correctCount} / {answers.length} · 最长连对 {bestStreak}

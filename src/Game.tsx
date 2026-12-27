@@ -1,8 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { LEVELS, type Level } from './levels';
 import { CHAR_MAP, UNI } from './data/characters';
-import { CHARACTER_QUOTES } from './data/quotes';
-import { DOSSIER_CLUES } from './dossier/clues';
+import { CharacterDossierModal } from './components/CharacterDossierModal';
 import { Portrait } from './art/Sprite';
 import { SpriteCameo } from './art/SpriteCameo';
 import { SPRITE_MAP, hasSprite } from './data/sprites';
@@ -525,9 +524,17 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         lowTimeWarned.current = false;
       } else if (!inLucid && cur.totalTime > 32 && nextTime <= 30 && nextTime > 0 && !lowTimeWarned.current) {
         lowTimeWarned.current = true;
-        audio.lowTimeVoice();
-        setNotice('还剩 30 秒！');
+        const lang = profile.settings.lang === 'en' ? 'en' : 'zh';
+        audio.lowTimeVoice(lang === 'en' ? 'Thirty seconds remaining' : '还剩三十秒', lang);
+        setNotice(lang === 'en' ? '30 seconds remaining!' : '还剩 30 秒！');
         later(() => setNotice(null), 2200);
+      }
+      if (!inLucid && nextTime > 0 && nextTime <= 10) {
+        const prevSec = Math.ceil(cur.timeLeft);
+        const nextSec = Math.ceil(nextTime);
+        if (nextSec < prevSec && nextSec >= 1) {
+          audio.countdownTick(nextSec);
+        }
       }
 
       const stale = performance.now() - lastMatch.current > 6000;
@@ -1751,56 +1758,16 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           onClose={() => setSharing(false)}
         />
       )}
-      {inspectChar && CHAR_MAP[inspectChar] && (() => {
-        const ch = CHAR_MAP[inspectChar];
-        const q = CHARACTER_QUOTES[ch.id];
-        const clue = DOSSIER_CLUES[ch.id];
-        return (
-          <div className="overlay" style={{ zIndex: 90 }} onClick={() => setInspectChar(null)}>
-            <div
-              className="panel detail-panel"
-              style={{ maxWidth: 680, ['--accent' as string]: UNI[ch.u].color, ['--glow' as string]: UNI[ch.u].glow }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <button className="close" onClick={() => setInspectChar(null)} aria-label="关闭">
-                ✕
-              </button>
-              <div className="detail" style={{ ['--c' as string]: UNI[ch.u].color }}>
-                <div className="big">
-                  <Portrait id={ch.id} className="art" />
-                </div>
-                <div className="info">
-                  <div className="detail-meta-row">
-                    <span className="work" style={{ margin: 0 }}>{ch.work}</span>
-                  </div>
-                  <h3>{ch.zh}</h3>
-                  <div className="en">{ch.en}</div>
-                  <p>{ch.line}</p>
-                  {q && (
-                    <div className="char-quote-box">
-                      <p className="char-quote-en">“{q.quoteEn}”</p>
-                      <p className="char-quote-zh">{q.quoteZh}</p>
-                      <div className="char-quote-src">
-                        <span>{q.sceneZh}</span>
-                        <span>·</span>
-                        <a href={q.sourceUrl} target="_blank" rel="noreferrer">
-                          {q.sourceLabel} ↗
-                        </a>
-                      </div>
-                    </div>
-                  )}
-                  {clue && clue !== ch.line && (
-                    <div className="char-clue-box">
-                      <b>标志性事件 / 档案线索：</b>
-                      {clue}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+      {inspectChar && CHAR_MAP[inspectChar] && (
+        <CharacterDossierModal
+          charId={inspectChar}
+          profile={profile}
+          onProfile={onProfile}
+          onClose={() => setInspectChar(null)}
+          onSelectChar={(id) => setInspectChar(id)}
+          allowRedeem={false}
+        />
+      )}
       {phase === 'lost' && (
         <div className="overlay">
           <div className="panel">

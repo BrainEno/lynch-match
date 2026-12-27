@@ -1,0 +1,387 @@
+import type { Level } from '../levels';
+
+/**
+ * 新玩法模式：「红房间四夜远征」（Red Room 4-Night Expedition）
+ * 肉鸽（Roguelike）四夜连战：
+ * - 每一夜都有递增的棋盘尺寸、林奇宇宙机制（重力 / 红幕 / 腐化 / 停电 / 换位）
+ * - 每通过一夜，从随机抽取的 3 件林奇遗物（护符）中三选一，构筑你的专属流派
+ * - 全程可确定性种子复现，便于测试与每日/自由远征
+ */
+
+export type TalismanId =
+  | 'thermos'
+  | 'owl_ring'
+  | 'blue_key'
+  | 'cherry_pie'
+  | 'gold_shovel'
+  | 'locket'
+  | 'log_whisper'
+  | 'velvet_ribbon'
+  | 'blue_rose'
+  | 'silencio_disc';
+
+export interface Talisman {
+  id: TalismanId;
+  mark: string;
+  titleZh: string;
+  titleEn: string;
+  flavorZh: string;
+  flavorEn: string;
+  effectZh: string;
+  effectEn: string;
+  /** 开局附加秒数 */
+  extraTime?: number;
+  /** 每夜附加提示次数 */
+  extraHints?: number;
+  /** 每夜附加洗牌次数 */
+  extraShuffles?: number;
+  /** 每夜附加咖啡次数 */
+  extraCoffee?: number;
+  /** 每次消除附加基础分 */
+  matchBonusScore?: number;
+  /** 分数倍率加成（例如 0.25 表示 +25%） */
+  scoreMultBonus?: number;
+  /** 3 连击以上额外回时秒数 */
+  comboTimeBonus?: number;
+  /** 腐化净化额外加分 */
+  purifyBonusScore?: number;
+  /** 腐化净化额外回时秒数 */
+  purifyBonusTime?: number;
+  /** 腐化倒计时窗口延长秒数 */
+  corruptWindowBonus?: number;
+  /** 每夜免疫前 N 次失误（不扣时不断连击） */
+  mistakeShield?: number;
+  /** 结算梦境票加成倍率（例如 0.35 表示 +35%） */
+  ticketBonusRate?: number;
+}
+
+export const TALISMANS: Talisman[] = [
+  {
+    id: 'thermos',
+    mark: '☕',
+    titleZh: '黑咖啡保温壶',
+    titleEn: 'Black Coffee Thermos',
+    flavorZh: '像无月之夜一样黑，滚烫得足以撑过整夜。',
+    flavorEn: 'Black as midnight on a moonless night.',
+    effectZh: '每夜初始时间 +18 秒',
+    effectEn: '+18s starting time every night',
+    extraTime: 18,
+  },
+  {
+    id: 'owl_ring',
+    mark: '◎',
+    titleZh: '猫头鹰洞戒指',
+    titleEn: 'Owl Cave Ring',
+    flavorZh: '绿玉戒面刻着猫头鹰洞穴的符号，能替你拨开死局。',
+    flavorEn: 'Jade ring bearing the Owl Cave symbol.',
+    effectZh: '每夜额外获得 +1 提示、+1 洗牌',
+    effectEn: '+1 Hint and +1 Shuffle each night',
+    extraHints: 1,
+    extraShuffles: 1,
+  },
+  {
+    id: 'blue_key',
+    mark: '⚷',
+    titleZh: '蓝色钥匙',
+    titleEn: 'The Blue Key',
+    flavorZh: '打开穆赫兰道尽头那只蓝色方盒的钥匙。',
+    flavorEn: 'Unlocks the blue box at the end of Mulholland Drive.',
+    effectZh: '所有消除得分 +25%',
+    effectEn: '+25% score on all matches',
+    scoreMultBonus: 0.25,
+  },
+  {
+    id: 'cherry_pie',
+    mark: '◔',
+    titleZh: '双 R 樱桃派',
+    titleEn: 'Double R Cherry Pie',
+    flavorZh: '诺玛刚出炉的招牌樱桃派，连续节奏越稳越香。',
+    flavorEn: 'Fresh from Norma’s oven at the Double R Diner.',
+    effectZh: '连击 ≥ 3 时，每次消除额外回时 +2 秒',
+    effectEn: '+2s bonus time on every 3+ combo match',
+    comboTimeBonus: 2,
+  },
+  {
+    id: 'gold_shovel',
+    mark: '⛏',
+    titleZh: '双层镀金铲子',
+    titleEn: 'Two-Coat Gold Shovel',
+    flavorZh: '雅各比医生的广播圣物：亲手把自己从泥潭里铲出来。',
+    flavorEn: 'Dr. Amp’s guaranteed two-coat gold shovel.',
+    effectZh: '净化红幕腐化牌额外 +400 分并 +4 秒',
+    effectEn: 'Purifying corrupted tiles grants +400 pts & +4s',
+    purifyBonusScore: 400,
+    purifyBonusTime: 4,
+  },
+  {
+    id: 'locket',
+    mark: '♥',
+    titleZh: '劳拉的吊坠盒',
+    titleEn: 'Laura’s Heart Locket',
+    flavorZh: '裂成两半的金色心形吊坠，挡住一次致命失误。',
+    flavorEn: 'A divided golden heart that absorbs a mistake.',
+    effectZh: '每夜免疫首次配对失误（不断连击、不扣时）',
+    effectEn: 'First mistake each night keeps combo & time',
+    mistakeShield: 1,
+  },
+  {
+    id: 'log_whisper',
+    mark: '❖',
+    titleZh: '圆木低语',
+    titleEn: 'Log Whisper',
+    flavorZh: '「我的圆木今晚有话要告诉你。」',
+    flavorEn: '“My log has a message for you tonight.”',
+    effectZh: '每夜额外获得 +2 提示',
+    effectEn: '+2 extra Hints every night',
+    extraHints: 2,
+  },
+  {
+    id: 'velvet_ribbon',
+    mark: '〰',
+    titleZh: '红幕绸带',
+    titleEn: 'Red Curtain Ribbon',
+    flavorZh: '从黑屋帷幔撕下的一缕深红天鹅绒，拖慢腐化蔓延。',
+    flavorEn: 'A crimson ribbon that slows Black Lodge corruption.',
+    effectZh: '红幕腐化救援窗口延长 +5 秒，并每夜 +10 秒',
+    effectEn: '+5s corruption rescue window & +10s base time',
+    corruptWindowBonus: 5,
+    extraTime: 10,
+  },
+  {
+    id: 'blue_rose',
+    mark: '✦',
+    titleZh: '蓝玫瑰别针',
+    titleEn: 'Blue Rose Lapel Pin',
+    flavorZh: '只有最机密的蓝玫瑰专案组探员才认得这枚徽章。',
+    flavorEn: 'Insignia of the classified Blue Rose Task Force.',
+    effectZh: '远征结算梦境票奖励 +35%，且每次消除 +80 分',
+    effectEn: '+35% Dream Tickets at run end & +80 pts/match',
+    ticketBonusRate: 0.35,
+    matchBonusScore: 80,
+  },
+  {
+    id: 'silencio_disc',
+    mark: '◉',
+    titleZh: '沉默俱乐部唱片',
+    titleEn: 'Club Silencio Record',
+    flavorZh: '没有乐队，但唱片转动时时间会为你停顿片刻。',
+    flavorEn: 'No hay banda—yet the vinyl holds time still.',
+    effectZh: '每夜额外 +1 咖啡（冰冻时间），每次消除 +120 分',
+    effectEn: '+1 Coffee each night & +120 pts per match',
+    extraCoffee: 1,
+    matchBonusScore: 120,
+  },
+];
+
+export const TALISMAN_MAP: Record<TalismanId, Talisman> = Object.fromEntries(
+  TALISMANS.map((t) => [t.id, t]),
+) as Record<TalismanId, Talisman>;
+
+export interface ExpeditionNight {
+  night: 1 | 2 | 3 | 4;
+  titleZh: string;
+  titleEn: string;
+  subtitleZh: string;
+  subtitleEn: string;
+  level: Level;
+}
+
+export const EXPEDITION_NIGHTS: ExpeditionNight[] = [
+  {
+    night: 1,
+    titleZh: '第一夜 · 松林外围',
+    titleEn: 'Night I · Outer Pines',
+    subtitleZh: '热身侦察：常规棋盘，建立连击节奏。',
+    subtitleEn: 'Scout the edge of the woods with a clean board.',
+    level: {
+      id: 901,
+      zh: '第一夜 · 松林外围',
+      en: 'Night I · Outer Pines',
+      blurb: '常规布局，快速清理并进入首次遗物三选一。',
+      cols: 6,
+      rows: 4,
+      types: 6,
+      pool: ['tp', 'bv'],
+      theme: 'tp',
+      spp: 5.0,
+      gravity: 'none',
+      shape: 'rect',
+      walls: false,
+      veil: false,
+      drift: 0,
+      blackout: 0,
+      corrupt: 0,
+      hints: 2,
+      shuffles: 2,
+      coffee: 1,
+    },
+  },
+  {
+    night: 2,
+    titleZh: '第二夜 · 双 R 午夜',
+    titleEn: 'Night II · Double R Midnight',
+    subtitleZh: '重力向下 + 红幕腐化：限时救下红边牌可获加分与回时。',
+    subtitleEn: 'Downward gravity + Red Curtain corruption rescues.',
+    level: {
+      id: 902,
+      zh: '第二夜 · 双 R 午夜',
+      en: 'Night II · Double R Midnight',
+      blurb: '重力下落与腐化侵蚀同时出现。',
+      cols: 8,
+      rows: 5,
+      types: 10,
+      pool: ['tp', 'md', 'wh'],
+      theme: 'md',
+      spp: 4.8,
+      gravity: 'down',
+      shape: 'rect',
+      walls: false,
+      veil: false,
+      drift: 0,
+      blackout: 0,
+      corrupt: 14,
+      hints: 2,
+      shuffles: 2,
+      coffee: 1,
+    },
+  },
+  {
+    night: 3,
+    titleZh: '第三夜 · 红幕夹缝',
+    titleEn: 'Night III · Between the Curtains',
+    subtitleZh: '菱形舞台 + 红幕迷雾 + 腐化：记住揭开的面孔。',
+    subtitleEn: 'Diamond stage + Red Curtain veil + corruption.',
+    level: {
+      id: 903,
+      zh: '第三夜 · 红幕夹缝',
+      en: 'Night III · Between the Curtains',
+      blurb: '红幕迷雾与腐化轮番试探你的记忆。',
+      cols: 9,
+      rows: 7,
+      types: 12,
+      pool: ['tp', 'md', 'lh', 'ie'],
+      theme: 'lh',
+      spp: 5.0,
+      gravity: 'centerH',
+      shape: 'diamond',
+      walls: false,
+      veil: true,
+      drift: 0,
+      blackout: 0,
+      corrupt: 12,
+      hints: 2,
+      shuffles: 2,
+      coffee: 1,
+    },
+  },
+  {
+    night: 4,
+    titleZh: '第四夜 · 黑屋深处',
+    titleEn: 'Night IV · Floor of the Black Lodge',
+    subtitleZh: '终极试炼：全宇宙角色 + 停电 + 换位 + 腐化！',
+    subtitleEn: 'Final gauntlet: All universes + blackout + drift + corruption.',
+    level: {
+      id: 904,
+      zh: '第四夜 · 黑屋深处',
+      en: 'Night IV · Floor of the Black Lodge',
+      blurb: '四夜远征终章：利用全部三件遗物冲出黑屋。',
+      cols: 10,
+      rows: 6,
+      types: 15,
+      pool: 'all',
+      theme: 'tp',
+      spp: 4.9,
+      gravity: 'down',
+      shape: 'rect',
+      walls: false,
+      veil: false,
+      drift: 22,
+      blackout: 24,
+      corrupt: 12,
+      hints: 2,
+      shuffles: 2,
+      coffee: 1,
+    },
+  },
+];
+
+/** 简单确定性 PRNG（mulberry32），用于远征遗物抽签 */
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** 根据种子与已持有遗物，抽出 count 件不重复的候选遗物（默认 3 件） */
+export function draftTalismans(owned: TalismanId[], seed: number, count = 3): Talisman[] {
+  const ownedSet = new Set(owned);
+  const pool = TALISMANS.filter((t) => !ownedSet.has(t.id));
+  const rng = mulberry32(seed);
+  const copy = [...pool];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy.slice(0, Math.min(count, copy.length));
+}
+
+export interface ExpeditionModifiers {
+  extraTime: number;
+  extraHints: number;
+  extraShuffles: number;
+  extraCoffee: number;
+  matchBonusScore: number;
+  scoreMult: number;
+  comboTimeBonus: number;
+  purifyBonusScore: number;
+  purifyBonusTime: number;
+  corruptWindowBonus: number;
+  mistakeShield: number;
+  ticketBonusRate: number;
+}
+
+/** 汇总所有已持有的遗物加成 */
+export function aggregateTalismans(owned: TalismanId[]): ExpeditionModifiers {
+  const m: ExpeditionModifiers = {
+    extraTime: 0,
+    extraHints: 0,
+    extraShuffles: 0,
+    extraCoffee: 0,
+    matchBonusScore: 0,
+    scoreMult: 1,
+    comboTimeBonus: 0,
+    purifyBonusScore: 0,
+    purifyBonusTime: 0,
+    corruptWindowBonus: 0,
+    mistakeShield: 0,
+    ticketBonusRate: 0,
+  };
+  for (const id of owned) {
+    const t = TALISMAN_MAP[id];
+    if (!t) continue;
+    m.extraTime += t.extraTime ?? 0;
+    m.extraHints += t.extraHints ?? 0;
+    m.extraShuffles += t.extraShuffles ?? 0;
+    m.extraCoffee += t.extraCoffee ?? 0;
+    m.matchBonusScore += t.matchBonusScore ?? 0;
+    m.scoreMult += t.scoreMultBonus ?? 0;
+    m.comboTimeBonus += t.comboTimeBonus ?? 0;
+    m.purifyBonusScore += t.purifyBonusScore ?? 0;
+    m.purifyBonusTime += t.purifyBonusTime ?? 0;
+    m.corruptWindowBonus += t.corruptWindowBonus ?? 0;
+    m.mistakeShield += t.mistakeShield ?? 0;
+    m.ticketBonusRate += t.ticketBonusRate ?? 0;
+  }
+  return m;
+}
+
+/** 计算远征结算梦境票奖励 */
+export function calcExpeditionTickets(nightsCleared: number, totalScore: number, mods: ExpeditionModifiers): number {
+  const base = nightsCleared * 16 + (nightsCleared >= 4 ? 32 : 0) + Math.floor(totalScore / 1500);
+  return Math.max(4, Math.round(base * (1 + mods.ticketBonusRate)));
+}

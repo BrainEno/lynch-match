@@ -1,0 +1,301 @@
+import { useEffect, useState } from 'react';
+import { Portrait } from '../art/Sprite';
+import { SpriteCameo } from '../art/SpriteCameo';
+import { CHAR_MAP, UNI } from '../data/characters';
+import { ARCHETYPES, getCharacterProfile, getConnectedCharacters } from '../data/characterProfiles';
+import { getCompanionPerk } from '../data/companions';
+import { getSpriteCost, isSpriteUnlocked, TICKET_SYMBOL } from '../data/economy';
+import { CHARACTER_QUOTES } from '../data/quotes';
+import { hasSprite, SPRITE_MAP } from '../data/sprites';
+import { getCharacterTier, TIERS, UNIVERSE_FIRST_LEVEL } from '../data/tiers';
+import { DOSSIER_CLUES } from '../dossier/clues';
+import { getLang, t, tierLabel, universeLevelLabel } from '../i18n';
+import { redeemSprite, type Save } from '../storage';
+import { audio } from '../audio';
+
+export interface CharacterDossierModalProps {
+  charId: string;
+  profile: Save;
+  onProfile?: (f: (p: Save) => Save) => void;
+  onClose: () => void;
+  /** 允许在档案窗内点击关联角色直接跳转 */
+  onSelectChar?: (id: string) => void;
+  /** 是否允许在弹窗内直接兑换或切换同行者（图鉴页为 true，过关弹窗可为 false） */
+  allowRedeem?: boolean;
+}
+
+export function CharacterDossierModal({
+  charId,
+  profile,
+  onProfile,
+  onClose,
+  onSelectChar,
+  allowRedeem = true,
+}: CharacterDossierModalProps) {
+  const [curtainOpen, setCurtainOpen] = useState(false);
+  const [replayKey, setReplayKey] = useState(0);
+
+  useEffect(() => {
+    setCurtainOpen(false);
+    setReplayKey(0);
+  }, [charId]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const dc = CHAR_MAP[charId];
+  if (!dc) return null;
+
+  const lang = getLang(profile.settings.lang);
+  const tr = t(lang);
+  const dTier = TIERS[getCharacterTier(dc.id)];
+  const prof = getCharacterProfile(dc.id);
+  const arch = prof ? ARCHETYPES[prof.archetype] : null;
+  const quote = CHARACTER_QUOTES[dc.id];
+  const clue = DOSSIER_CLUES[dc.id];
+  const connected = getConnectedCharacters(dc.id);
+
+  const dHasSprite = allowRedeem && hasSprite(dc.id);
+  const dUnlocked = dHasSprite && isSpriteUnlocked(dc.id, profile.unlockedSprites);
+  const dCost = dHasSprite ? getSpriteCost(dc.id) : 0;
+  const dCanAfford = profile.credits >= dCost;
+
+  const openCurtain = () => {
+    setCurtainOpen(true);
+    setReplayKey((k) => k + 1);
+  };
+
+  const handleRedeem = (id: string) => {
+    if (!onProfile) return;
+    const cost = getSpriteCost(id);
+    if (profile.credits < cost || isSpriteUnlocked(id, profile.unlockedSprites)) return;
+    audio.win();
+    onProfile((p) => redeemSprite(p, id, cost));
+    setCurtainOpen(true);
+    setReplayKey((k) => k + 1);
+  };
+
+  const seenCount = profile.seen[dc.id] ?? 0;
+
+  return (
+    <div className="overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label={lang === 'en' ? dc.en : dc.zh}>
+      <div
+        className={`panel detail-panel tier-${dTier.id}`}
+        style={{ maxWidth: 780, ['--accent' as string]: UNI[dc.u].color, ['--glow' as string]: UNI[dc.u].glow }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button type="button" className="close" onClick={onClose} aria-label={tr.close}>
+          ✕
+        </button>
+        <div className="detail" style={{ ['--c' as string]: UNI[dc.u].color }}>
+          <div className="big">
+            <Portrait id={dc.id} className="art" />
+          </div>
+          <div className="info">
+            <div className="detail-meta-row">
+              <span className={`gal-tier-pill tier-${dTier.id}`}>
+                {dTier.short} · {tierLabel(dTier.id, lang)} / {dTier.en}
+              </span>
+              {arch && (
+                <span className="detail-arch-pill">
+                  {arch.mark} {lang === 'en' ? arch.en : arch.zh}
+                </span>
+              )}
+              <span className="detail-level-hint">{universeLevelLabel(UNIVERSE_FIRST_LEVEL[dc.u], lang)}</span>
+            </div>
+
+            <div className="work">{dc.work}</div>
+            <h3>{lang === 'en' ? dc.en : dc.zh}</h3>
+            <div className="en">{lang === 'en' ? dc.zh : dc.en}</div>
+
+            {prof && (
+              <div className="char-credits-strip">
+                <span>
+                  <b>{lang === 'en' ? 'Role' : '身份'}：</b>
+                  {lang === 'en' ? prof.roleEn : prof.roleZh}
+                </span>
+                <span>·</span>
+                <span>
+                  <b>{lang === 'en' ? 'Portrayed by' : '饰演'}：</b>
+                  {prof.actor}
+                </span>
+                <span>·</span>
+                <span>
+                  <b>{lang === 'en' ? 'Debut' : '首映'}：</b>
+                  {prof.year}
+                </span>
+              </div>
+            )}
+
+            <p>{dc.line}</p>
+
+            {quote && (
+              <div className="char-quote-box">
+                <p className="char-quote-en">“{quote.quoteEn}”</p>
+                <p className="char-quote-zh">{quote.quoteZh}</p>
+                <div className="char-quote-src">
+                  <span>{lang === 'en' ? quote.sceneEn : quote.sceneZh}</span>
+                  <span>·</span>
+                  <a href={quote.sourceUrl} target="_blank" rel="noreferrer">
+                    {quote.sourceLabel} ↗
+                  </a>
+                </div>
+              </div>
+            )}
+
+            {clue && clue !== dc.line && (
+              <div className="char-clue-box">
+                <b>{lang === 'en' ? 'Case Note: ' : '标志性事件 / 档案线索：'}</b>
+                {clue}
+              </div>
+            )}
+
+            {connected.length > 0 && (
+              <div className="char-connections">
+                <div className="char-connections-label">
+                  {lang === 'en' ? 'Connected Dossiers' : '关联人物档案'}
+                </div>
+                <div className="char-connections-list">
+                  {connected.map((rel) => {
+                    const relSeen = (profile.seen[rel.id] ?? 0) > 0;
+                    const canJump = Boolean(onSelectChar && relSeen);
+                    return (
+                      <button
+                        key={rel.id}
+                        type="button"
+                        className={'char-conn-chip' + (relSeen ? '' : ' is-locked')}
+                        disabled={!canJump}
+                        onClick={() => canJump && onSelectChar?.(rel.id)}
+                        title={
+                          relSeen
+                            ? lang === 'en'
+                              ? `Open ${rel.en}`
+                              : `查看「${rel.zh}」档案`
+                            : lang === 'en'
+                              ? 'Not yet encountered'
+                              : '尚未在关卡中收录'
+                        }
+                      >
+                        <span className="char-conn-dot" style={{ background: UNI[rel.u].color }} />
+                        <span>{relSeen ? (lang === 'en' ? rel.en : rel.zh) : '？？？'}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {seenCount > 0 && <div className="eyebrow">{tr.seenTimes(seenCount)}</div>}
+
+            {dHasSprite ? (
+              <div className="detail-cameo">
+                <button
+                  type="button"
+                  className={`detail-cameo-stage red-curtain-stage${dUnlocked && curtainOpen ? ' is-open' : ''}`}
+                  onClick={() => {
+                    if (!dUnlocked) {
+                      if (dCanAfford) handleRedeem(dc.id);
+                      return;
+                    }
+                    if (curtainOpen) setReplayKey((k) => k + 1);
+                    else openCurtain();
+                  }}
+                  title={
+                    !dUnlocked
+                      ? dCanAfford
+                        ? tr.redeemBtn(TICKET_SYMBOL, dCost)
+                        : tr.ticketShortfall(TICKET_SYMBOL, dCost - profile.credits)
+                      : curtainOpen
+                        ? tr.replayAction
+                        : tr.openCurtain
+                  }
+                  aria-label={tr.openCurtain}
+                >
+                  <SpriteCameo id={dc.id} variant="pose" size={120} playKey={replayKey} loop paused={!dUnlocked || !curtainOpen} />
+                  <span className="red-curtain-valance" aria-hidden="true" />
+                  <span className="red-curtain-panel is-left" aria-hidden="true" />
+                  <span className="red-curtain-panel is-right" aria-hidden="true" />
+                  {!dUnlocked ? (
+                    <span className="red-curtain-cue is-lock">{TICKET_SYMBOL} {dCost}</span>
+                  ) : !curtainOpen ? (
+                    <span className="red-curtain-cue">{tr.openCurtain}</span>
+                  ) : null}
+                </button>
+                <div className="detail-cameo-meta">
+                  <span className="detail-cameo-eyebrow">
+                    {dUnlocked ? tr.unlockedAllModes : tr.lockedRedCurtain}
+                  </span>
+                  <span>{SPRITE_MAP[dc.id].caption}</span>
+                  {(() => {
+                    const perk = getCompanionPerk(dc.id);
+                    return perk ? (
+                      <div className="companion-perk-tag">
+                        <b>✦ 同行者天赋 · {perk.titleZh}</b>：{perk.descZh}
+                      </div>
+                    ) : null;
+                  })()}
+                  <div className="detail-cameo-actions">
+                    {!dUnlocked ? (
+                      dCanAfford ? (
+                        <button type="button" className="btn sm primary" onClick={() => handleRedeem(dc.id)}>
+                          {tr.redeemBtn(TICKET_SYMBOL, dCost)}
+                        </button>
+                      ) : (
+                        <span className="ticket-shortfall">
+                          {tr.ticketShortfall(TICKET_SYMBOL, dCost - profile.credits)}
+                        </span>
+                      )
+                    ) : (
+                      <>
+                        {curtainOpen ? (
+                          <>
+                            <button type="button" className="btn sm primary" onClick={() => setReplayKey((k) => k + 1)}>
+                              {tr.replayAction}
+                            </button>
+                            <button type="button" className="btn sm" onClick={() => setCurtainOpen(false)}>
+                              {tr.closeCurtain}
+                            </button>
+                          </>
+                        ) : (
+                          <button type="button" className="btn sm primary" onClick={openCurtain}>
+                            {tr.openCurtain}
+                          </button>
+                        )}
+                        {onProfile && (
+                          <button
+                            type="button"
+                            className={'btn sm' + (profile.companion === dc.id ? ' on' : '')}
+                            onClick={() =>
+                              onProfile((p) => ({
+                                ...p,
+                                companion: p.companion === dc.id ? null : dc.id,
+                              }))
+                            }
+                          >
+                            {profile.companion === dc.id ? '✓ 正在同行（取消）' : '✦ 设为同行者'}
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : allowRedeem && dTier.id === 'iconic' ? (
+              <div className="detail-cameo detail-cameo-upcoming">
+                <div className="detail-cameo-meta">
+                  <span className="detail-cameo-eyebrow">{tr.upcomingEyebrow}</span>
+                  <span>{tr.upcomingDesc}</span>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
