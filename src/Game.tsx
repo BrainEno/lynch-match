@@ -60,6 +60,19 @@ import { ShareCard } from './ShareCard';
 import { dailyResultShareText } from './dailyShare';
 import { dateKey } from './daily';
 import { SettingsPanel } from './SettingsPanel';
+import {
+  FIT_MAX,
+  FIT_MIN_MOUSE,
+  FIT_MIN_TOUCH,
+  FIT_MIN_TOUCH_WIDE,
+  calcPortraitFillGeo,
+  calcSizedBoardGeo,
+  projectCell,
+  projectPathPoint,
+  projectedGravityLabel,
+  shouldTransposeBoard,
+  type BoardOrientationPref,
+} from './boardLayout';
 
 interface Props {
   levelId: number;
@@ -239,11 +252,6 @@ const TileView = memo(function TileView({
 
 /** 触屏按下角色名的显示时长（毫秒） */
 const FLASH_MS = 1800;
-/** 自适应卡片宽度上下限（像素）。触屏设备下限更高，避免后期关卡卡片小到手指点不准。 */
-const FIT_MIN_TOUCH = 36;
-const FIT_MIN_TOUCH_WIDE = 40;
-const FIT_MIN_MOUSE = 24;
-const FIT_MAX = 110;
 
 interface Ghost {
   key: number;
@@ -378,22 +386,19 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   }, []);
 
   const { cols, rows } = level;
+  const [orientPref, setOrientPref] = useState<BoardOrientationPref>('auto');
   const isCompact = area.w <= 640;
-  const calcGeo = useCallback((s: number) => {
-    const w = s;
-    // 移动端紧凑屏使用更接近方形的卡片比例，减少横向浪费并显著放大可点击面积
-    const ratio = isCompact ? (cols >= 8 ? 1.05 : 1.12) : 1.2;
-    const h = Math.round(s * ratio);
-    // 移动端与小卡片收紧间距和外圈留白，让棋盘尽量铺满屏幕
-    const gap = isCompact ? (s <= 44 ? 2 : 3) : (s <= 34 ? 2 : Math.max(3, Math.round(s * 0.07)));
-    const pw = w + gap;
-    const ph = h + gap;
-    const padX = isCompact ? Math.max(6, Math.round(pw * 0.24)) : Math.max(10, Math.round(pw * (s <= 40 ? 0.42 : 0.5)));
-    const padY = isCompact ? Math.max(6, Math.round(ph * 0.24)) : Math.max(10, Math.round(ph * (s <= 40 ? 0.42 : 0.5)));
-    return { w, h, gap, pw, ph, padX, padY, W: cols * pw - gap + padX * 2, H: rows * ph - gap + padY * 2 };
-  }, [cols, rows, isCompact]);
+  const isPortraitScreen = area.h > area.w * 1.04;
+  const transposed = shouldTransposeBoard(area.w, area.h, cols, rows, orientPref);
+  const usePortraitFill = settings.auto && transposed && isCompact;
+
+  const portraitGeo = useMemo(
+    () => (usePortraitFill ? calcPortraitFillGeo(cols, rows, area.w, area.h, transposed) : null),
+    [usePortraitFill, cols, rows, area.w, area.h, transposed],
+  );
 
   const fit = useMemo(() => {
+    if (portraitGeo) return portraitGeo.w;
     // 扣除 .board-area 内边距及缓冲，用精确布局公式二分求解最大卡片宽度，彻底杜绝溢出导致的滚动条/提示条振荡闪烁
     const inset = isCompact ? 6 : 24;
     const availW = Math.max(0, area.w - inset);
@@ -406,7 +411,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
     let best = minFit;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
-      const g = calcGeo(mid);
+      const g = calcSizedBoardGeo(cols, rows, mid, isCompact, transposed);
       if (g.W <= availW && g.H <= availH) {
         best = mid;
         lo = mid + 1;
@@ -415,9 +420,12 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       }
     }
     return best;
-  }, [area, calcGeo, isCompact]);
+  }, [portraitGeo, area.w, area.h, cols, rows, isCompact, transposed]);
   const size = settings.auto ? fit : settings.cardSize;
-  const G = useMemo(() => calcGeo(size), [calcGeo, size]);
+  const G = useMemo(
+    () => (portraitGeo && settings.auto ? portraitGeo : calcSizedBoardGeo(cols, rows, size, isCompact, transposed)),
+    [portraitGeo, settings.auto, cols, rows, size, isCompact, transposed],
+  );
   const Gref = useRef(G);
   Gref.current = G;
 
@@ -789,13 +797,15 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       const prevMoveKeys = movePairKeys(r.grid, 2);
 
       const g = Gref.current;
-      const px = (pc: number) =>
-        pc === 0 ? g.padX * 0.45 : pc === cols + 1 ? g.W - g.padX * 0.45 : g.padX + (pc - 1) * g.pw + g.w / 2;
-      const py = (pr: number) =>
-        pr === 0 ? g.padY * 0.45 : pr === rows + 1 ? g.H - g.padY * 0.45 : g.padY + (pr - 1) * g.ph + g.h / 2;
+      const toScreen = ([pr, pc]: Pt): [number, number] => {
+        const [vpr, vpc] = projectPathPoint(pr, pc, g.transposed);
+        const x = vpc === 0 ? g.padX * 0.45 : vpc === g.vCols + 1 ? g.W - g.padX * 0.45 : g.padX + (vpc - 1) * g.pw + g.w / 2;
+        const y = vpr === 0 ? g.padY * 0.45 : vpr === g.vRows + 1 ? g.H - g.padY * 0.45 : g.padY + (vpr - 1) * g.ph + g.h / 2;
+        return [x, y];
+      };
       setBolt({
         key: keyN.current++,
-        pts: jag(path.map(([pr, pc]) => [px(pc), py(pr)] as [number, number])),
+        pts: jag(path.map(toScreen)),
         lucid: lucidActive || isCausal,
       });
       const gk = keyN.current++;
@@ -958,8 +968,25 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
     return out;
   }, [run.grid]);
 
+  const selChar = useMemo(() => {
+    if (sel === null || silentPact) return null;
+    const pos = find(run.grid, sel);
+    const tile = pos ? run.grid[pos[0]][pos[1]] : null;
+    return tile && !tile.wall && !tile.veil ? CHAR_MAP[tile.t] ?? null : null;
+  }, [sel, run.grid, silentPact]);
+
+  const visualGravityText = projectedGravityLabel(activeGravity, transposed);
+  const mobilePortrait = isCompact && isPortraitScreen;
+
   return (
-    <div className="screen game" style={{ ['--accent' as string]: uni.color, ['--glow' as string]: uni.glow }}>
+    <div
+      className={
+        'screen game' +
+        (transposed ? ' is-portrait-board' : '') +
+        (mobilePortrait ? ' is-mobile-portrait' : '')
+      }
+      style={{ ['--accent' as string]: uni.color, ['--glow' as string]: uni.glow }}
+    >
       <div className="hud">
         <button className="btn sm hud-back" onClick={onExit} aria-label="返回">
           <span className="hud-back-full">← 离开</span>
@@ -970,8 +997,13 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           <span className="lvname-sep"> · </span>
           <span className="lvname-zh">{level.zh}</span>
         </div>
+        {transposed && visualGravityText && (
+          <span className="hud-grav-badge" title="竖屏布局下的视觉重力方向">
+            {visualGravityText}
+          </span>
+        )}
         <div className="hud-spacer" />
-        {causalChain > 0 && (
+        {!mobilePortrait && causalChain > 0 && (
           <div className="causal-pill" key={`c-${causalChain}`}>
             ⚡ 因果 ×{causalChain}
           </div>
@@ -981,7 +1013,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           title={lucidLeft > 0 ? '清醒梦时刻：倒计时暂停，连线允许 3 拐弯' : '因果连锁充能（满 3 格触发清醒梦时刻）'}
         >
           {lucidLeft > 0 ? (
-            <span>✦ 清醒梦 {Math.ceil(lucidLeft)}s</span>
+            <span>✦ {mobilePortrait ? `${Math.ceil(lucidLeft)}s` : `清醒梦 ${Math.ceil(lucidLeft)}s`}</span>
           ) : (
             <span className="lucid-pips" aria-label={`清醒梦充能 ${lucidCharge}/${LUCID_CHARGE_TARGET}`}>
               {Array.from({ length: LUCID_CHARGE_TARGET }, (_, i) => (
@@ -990,7 +1022,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
             </span>
           )}
         </div>
-        {run.combo > 1 && (
+        {!mobilePortrait && run.combo > 1 && (
           <div className="combo" key={run.combo}>
             连击 ×{Math.min(run.combo, COMBO_CAP)}
           </div>
@@ -1016,6 +1048,12 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           <i style={{ width: timePct * 100 + '%' }} />
         </div>
       </div>
+      {mobilePortrait && phase === 'play' && (run.combo > 1 || causalChain > 0) && (
+        <div className="mobile-streak-ribbon" aria-hidden="true">
+          {causalChain > 0 && <span className="causal-pill">⚡ 因果 ×{causalChain}</span>}
+          {run.combo > 1 && <span className="combo">连击 ×{Math.min(run.combo, COMBO_CAP)}</span>}
+        </div>
+      )}
       {showSettings && (
         <div className="pop">
           <SettingsPanel profile={profile} onProfile={onProfile} currentSize={size} />
@@ -1030,37 +1068,43 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           className={['board', phase !== 'play' && 'hide', dark && 'dark', flicker && 'flicker', lucidLeft > 0 && 'lucid'].filter(Boolean).join(' ')}
           style={{ width: G.W, height: G.H }}
         >
-          {cells.map(({ tile, r, c }) => (
-            <TileView
-              key={tile.id}
-              tile={tile}
-              x={G.padX + c * G.pw}
-              y={G.padY + r * G.ph}
-              w={G.w}
-              h={G.h}
-              sel={sel === tile.id}
-              hint={hintIds.includes(tile.id)}
-              warn={warnIds.includes(tile.id)}
-              shake={shakeIds.includes(tile.id)}
-              dejaReveal={dejaVu.revealSet.has(tile.id)}
-              dejaShift={dejaVu.shiftSet.has(tile.id)}
-              masked={maskedIds.includes(tile.id)}
-              sealReady={sealReady}
-              silent={silentPact}
-              onPick={onPick}
-              onHover={setHover}
-              onFlash={flashName}
-            />
-          ))}
-          {ghosts.map((gh) => (
-            <div
-              key={gh.key}
-              className="ghost"
-              style={{ width: G.w, height: G.h, transform: `translate(${G.padX + gh.c * G.pw}px, ${G.padY + gh.r * G.ph}px)` }}
-            >
-              <Portrait id={gh.t} className="art" />
-            </div>
-          ))}
+          {cells.map(({ tile, r, c }) => {
+            const [vr, vc] = projectCell(r, c, G.transposed);
+            return (
+              <TileView
+                key={tile.id}
+                tile={tile}
+                x={G.padX + vc * G.pw}
+                y={G.padY + vr * G.ph}
+                w={G.w}
+                h={G.h}
+                sel={sel === tile.id}
+                hint={hintIds.includes(tile.id)}
+                warn={warnIds.includes(tile.id)}
+                shake={shakeIds.includes(tile.id)}
+                dejaReveal={dejaVu.revealSet.has(tile.id)}
+                dejaShift={dejaVu.shiftSet.has(tile.id)}
+                masked={maskedIds.includes(tile.id)}
+                sealReady={sealReady}
+                silent={silentPact}
+                onPick={onPick}
+                onHover={setHover}
+                onFlash={flashName}
+              />
+            );
+          })}
+          {ghosts.map((gh) => {
+            const [vr, vc] = projectCell(gh.r, gh.c, G.transposed);
+            return (
+              <div
+                key={gh.key}
+                className="ghost"
+                style={{ width: G.w, height: G.h, transform: `translate(${G.padX + vc * G.pw}px, ${G.padY + vr * G.ph}px)` }}
+              >
+                <Portrait id={gh.t} className="art" />
+              </div>
+            );
+          })}
           {bolt && (
             <svg className="bolt-layer" width={G.W} height={G.H} key={bolt.key}>
               <polyline points={bolt.pts} stroke={bolt.lucid ? '#ffd27d' : uni.glow} strokeWidth={bolt.lucid ? '11' : '9'} opacity={bolt.lucid ? '.5' : '.35'} />
@@ -1088,8 +1132,33 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           洗牌<span className="n">{run.shuffles}</span>
         </button>
         <button className="btn sm" onClick={useCoffee} disabled={phase !== 'play' || run.coffee <= 0}>
-          ☕ 好咖啡<span className="n">{run.coffee}</span>
+          ☕<span className="dock-coffee-label"> 好咖啡</span><span className="n">{run.coffee}</span>
         </button>
+        {cols > rows && (isCompact || orientPref !== 'auto') && (
+          <button
+            type="button"
+            className="btn sm dock-orient-btn"
+            onClick={() => {
+              audio.uiClick();
+              setOrientPref(transposed ? 'landscape' : 'portrait');
+            }}
+            title={transposed ? '切换回横版棋盘' : '切换为竖屏全屏铺满棋盘'}
+          >
+            {transposed ? '⇄ 竖屏' : '⇄ 横屏'}
+          </button>
+        )}
+        {mobilePortrait && selChar && (
+          <button
+            type="button"
+            className="dock-sel-pill"
+            onClick={() => setSel(null)}
+            title="点击取消选中"
+          >
+            <Portrait id={selChar.id} className="dock-sel-art" />
+            <span className="dock-sel-name">{selChar.zh}</span>
+            <span className="dock-sel-x" aria-hidden="true">×</span>
+          </button>
+        )}
         <div className="hovername">
           {silentPact ? (
             <span className="hover-hint">静默俱乐部 · 角色名已隐藏</span>
