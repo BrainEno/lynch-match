@@ -93,6 +93,11 @@ export default function App() {
     document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
   }, [lang]);
 
+  // 同步「红房间」深色主题
+  useEffect(() => {
+    document.documentElement.classList.toggle('theme-red-room', !!profile.settings.darkRoom);
+  }, [profile.settings.darkRoom]);
+
   useEffect(() => {
     if (screen === 'admin') return;
     sendPageview(screen === 'title' ? '/' : `/${screen}`, lang);

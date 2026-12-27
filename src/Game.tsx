@@ -1,6 +1,8 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { LEVELS, type Level } from './levels';
 import { CHAR_MAP, UNI } from './data/characters';
+import { CHARACTER_QUOTES } from './data/quotes';
+import { DOSSIER_CLUES } from './dossier/clues';
 import { Portrait } from './art/Sprite';
 import { SpriteCameo } from './art/SpriteCameo';
 import { SPRITE_MAP, hasSprite } from './data/sprites';
@@ -184,6 +186,7 @@ interface TileProps {
   fresh: boolean;
   sealReady: boolean;
   silent: boolean;
+  corruptSec?: number;
   onPick: (id: number) => void;
   onHover: (t: string | null) => void;
   onFlash: (t: string) => void;
@@ -205,6 +208,7 @@ const TileView = memo(function TileView({
   fresh,
   sealReady,
   silent,
+  corruptSec,
   onPick,
   onHover,
   onFlash,
@@ -225,6 +229,7 @@ const TileView = memo(function TileView({
     dejaShift && 'deja-shift',
     masked && 'masked',
     fresh && 'fresh',
+    corruptSec !== undefined && 'corrupt',
   ]
     .filter(Boolean)
     .join(' ');
@@ -253,6 +258,11 @@ const TileView = memo(function TileView({
       {tile.sealed && !tile.veil && (
         <span className="seal-badge" aria-hidden="true">
           {sealReady ? '✦' : '◆'}
+        </span>
+      )}
+      {corruptSec !== undefined && !tile.veil && (
+        <span className="corrupt-badge" aria-label={`红幕腐化剩余 ${Math.ceil(corruptSec)} 秒`}>
+          {Math.ceil(corruptSec)}
         </span>
       )}
     </button>
@@ -292,6 +302,11 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   const idleAcc = useRef(0);
   const idleWarned = useRef(false);
   const mistakeStreakRef = useRef(0);
+  // 红幕腐化：id -> 剩余倒计时（秒）。限时内消除救下奖励 +250 分与 +3s，超时侵蚀 −4s 并断连击
+  const [corruptMap, setCorruptMap] = useState<Record<number, number>>({});
+  const corruptMapRef = useRef<Record<number, number>>({});
+  corruptMapRef.current = corruptMap;
+  const corruptAcc = useRef(0);
   const lucidTarget = companionPerk?.lucidTarget ?? LUCID_CHARGE_TARGET;
   const effectiveComboCap = companionPerk?.comboCap ?? COMBO_CAP;
 
@@ -363,6 +378,8 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
     maxCausal: number;
   } | null>(null);
   const [sharing, setSharing] = useState(false);
+  const [inspectChar, setInspectChar] = useState<string | null>(null);
+  const lowTimeWarned = useRef(false);
   const guests = useMemo(() => guestUniverses(level, run.grid), [level, run.grid]);
   const carried = run.carried ?? EMPTY_BANK;
   const [area, setArea] = useState({ w: 900, h: 600 });
@@ -503,6 +520,16 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         }
         return;
       }
+      const nextTime = inLucid ? cur.timeLeft : cur.timeLeft - 0.25;
+      if (nextTime > 32) {
+        lowTimeWarned.current = false;
+      } else if (!inLucid && cur.totalTime > 32 && nextTime <= 30 && nextTime > 0 && !lowTimeWarned.current) {
+        lowTimeWarned.current = true;
+        audio.lowTimeVoice();
+        setNotice('还剩 30 秒！');
+        later(() => setNotice(null), 2200);
+      }
+
       const stale = performance.now() - lastMatch.current > 6000;
       setRun((r) => {
         const lucidRem = (r.lucidLeft ?? 0) > 0 ? Math.max(0, (r.lucidLeft ?? 0) - 0.25) : 0;
@@ -526,7 +553,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           later(() => setNotice(null), 1600);
         }
         if (idleAcc.current >= HESITATION_TRIGGER_SEC) {
-          idleAcc.current = 3.5;
+          idleAcc.current = 0;
           idleWarned.current = false;
           setFlicker(false);
           setDark(true);
@@ -535,6 +562,55 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           setNotice(`红房间凝视 · 犹豫停电 −${HESITATION_TIME_DRAIN} 秒`);
           later(() => setNotice(null), 1800);
           laterBlack(() => setDark(false), HESITATION_DARK_MS);
+        }
+      }
+
+      // 红幕腐化：限时救牌制造优先级冲突（仅在非每日、非清醒梦停表期间运行）
+      if (level.corrupt && level.corrupt > 0 && !isDaily && (runRef.current.lucidLeft ?? 0) <= 0) {
+        const curMap = corruptMapRef.current;
+        const aliveIds = new Set<number>();
+        runRef.current.grid.forEach((row) => row.forEach((t) => t && !t.wall && !t.veil && aliveIds.add(t.id)));
+        const nextMap: Record<number, number> = {};
+        let expiredCount = 0;
+        let mapChanged = false;
+        for (const [k, v] of Object.entries(curMap)) {
+          const id = Number(k);
+          if (!aliveIds.has(id)) {
+            mapChanged = true;
+            continue;
+          }
+          const nv = v - 0.25;
+          if (nv <= 0) {
+            expiredCount += 1;
+            mapChanged = true;
+          } else {
+            nextMap[id] = nv;
+            mapChanged = true;
+          }
+        }
+        if (expiredCount > 0) {
+          audio.fail();
+          setRun((r) => ({ ...r, combo: 0, timeLeft: Math.max(0, r.timeLeft - 4 * expiredCount) }));
+          setNotice(`红幕侵蚀 · −${4 * expiredCount} 秒`);
+          later(() => setNotice(null), 1600);
+        }
+        corruptAcc.current += 0.25;
+        if (corruptAcc.current >= level.corrupt && Object.keys(nextMap).length < 2) {
+          corruptAcc.current = 0;
+          const clean: Tile[] = [];
+          runRef.current.grid.forEach((row) =>
+            row.forEach((t) => t && !t.wall && !t.veil && nextMap[t.id] === undefined && clean.push(t)),
+          );
+          if (clean.length > 0) {
+            const target = clean[(levelId * 7 + runRef.current.pairsDone * 3 + Math.floor(idleAcc.current * 4)) % clean.length];
+            nextMap[target.id] = 15;
+            audio.warn();
+            mapChanged = true;
+          }
+        }
+        if (mapChanged) {
+          corruptMapRef.current = nextMap;
+          setCorruptMap(nextMap);
         }
       }
 
@@ -860,9 +936,19 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       }
 
       // ---- 成功消除 ----
+      const rescuedCorrupt = (corruptMapRef.current[st.id] !== undefined ? 1 : 0) + (corruptMapRef.current[tile.id] !== undefined ? 1 : 0);
+      if (rescuedCorrupt > 0) {
+        const cleaned = { ...corruptMapRef.current };
+        delete cleaned[st.id];
+        delete cleaned[tile.id];
+        corruptMapRef.current = cleaned;
+        setCorruptMap(cleaned);
+      }
       idleAcc.current = 0;
+      blackAcc.current = 0;
       idleWarned.current = false;
       mistakeStreakRef.current = 0;
+      clearBlackout();
       setFlicker(false);
       setDark(false);
       const grav = effectiveGravity(level.gravity, r.pacts);
@@ -993,13 +1079,19 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         later(() => setToasts((ts) => ts.filter((x) => x.key !== k)), 2000);
       }
       const pairGain = Math.round(100 * Math.min(combo, comboCap) * (perk?.scoreMult ?? 1));
+      const rescueScore = rescuedCorrupt * 250;
+      const rescueTime = rescuedCorrupt * 3;
+      if (rescuedCorrupt > 0 && !isCausal) {
+        setNotice(`✦ 净化红幕 · +${rescueScore} 分 · +${rescueTime}s`);
+        later(() => setNotice(null), 1500);
+      }
       const next: Run = {
         ...r,
         grid,
         combo,
         maxCombo: Math.max(r.maxCombo, combo),
-        score: r.score + pairGain + causalScore,
-        timeLeft: r.timeLeft + timeRefund(level, combo) + causalTime + waveTimeBonus,
+        score: r.score + pairGain + causalScore + rescueScore,
+        timeLeft: r.timeLeft + timeRefund(level, combo) + causalTime + waveTimeBonus + rescueTime,
         hints: r.hints + bonusHint,
         pairsDone: nextPairsDone,
         pairsTotal: r.pairsTotal + wavePairsAdded,
@@ -1191,6 +1283,13 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           {run.combo > 1 && <span className="combo">连击 ×{Math.min(run.combo, effectiveComboCap)}</span>}
         </div>
       )}
+      {!isDaily && levelId === 1 && phase === 'play' && run.pairsDone < 3 && (
+        <div className="l1-coach" role="status">
+          {run.pairsDone === 0 && '上手提示：点两张相同的面孔（最多拐 2 个弯）即可消除；出错会扣时。'}
+          {run.pairsDone === 1 && '干得好！连续消除维持连击并回补时间。点右上角 ⚙ 设置可调音量与「红房间」暗色主题。'}
+          {run.pairsDone === 2 && '再消一对即可感受【因果连锁】——打通新通路会充能触发清醒梦停表！'}
+        </div>
+      )}
       {showSettings && (
         <div className="pop">
           <SettingsPanel profile={profile} onProfile={onProfile} currentSize={size} />
@@ -1225,6 +1324,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                 fresh={freshIds.includes(tile.id)}
                 sealReady={sealReady}
                 silent={silentPact}
+                corruptSec={corruptMap[tile.id]}
                 onPick={onPick}
                 onHover={setHover}
                 onFlash={flashName}
@@ -1542,7 +1642,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
               ))}
             </div>
             <p>
-              得分 <b style={{ color: '#ffd9a8', fontSize: '1.3em' }}>{result.score}</b>
+              得分 <b style={{ color: 'var(--vermilion)', fontSize: '1.3em' }}>{result.score}</b>
               {result.pactMult > 1 && <span className="won-pact-badge">契约 ×{result.pactMult}</span>}
               <br />
               <span style={{ fontSize: '.85em', opacity: 0.8 }}>
@@ -1595,11 +1695,20 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                 <div className="eyebrow">本关新收录的角色</div>
                 <div className="found-row">
                   {result.found.map((t) => (
-                    <div className="mini" key={t} style={{ borderColor: UNI[CHAR_MAP[t].u].color }} title={CHAR_MAP[t].zh}>
+                    <button
+                      type="button"
+                      className="mini mini-btn"
+                      key={t}
+                      style={{ borderColor: UNI[CHAR_MAP[t].u].color }}
+                      title={`${CHAR_MAP[t].zh} · 点击查看档案与经典台词`}
+                      aria-label={`查看 ${CHAR_MAP[t].zh} 的档案`}
+                      onClick={() => setInspectChar(t)}
+                    >
                       <Portrait id={t} className="art" />
-                    </div>
+                    </button>
                   ))}
                 </div>
+                <div className="found-hint">点击头像查看作品出处与经典台词</div>
               </>
             )}
             <div className="row">
@@ -1642,6 +1751,56 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           onClose={() => setSharing(false)}
         />
       )}
+      {inspectChar && CHAR_MAP[inspectChar] && (() => {
+        const ch = CHAR_MAP[inspectChar];
+        const q = CHARACTER_QUOTES[ch.id];
+        const clue = DOSSIER_CLUES[ch.id];
+        return (
+          <div className="overlay" style={{ zIndex: 90 }} onClick={() => setInspectChar(null)}>
+            <div
+              className="panel detail-panel"
+              style={{ maxWidth: 680, ['--accent' as string]: UNI[ch.u].color, ['--glow' as string]: UNI[ch.u].glow }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button className="close" onClick={() => setInspectChar(null)} aria-label="关闭">
+                ✕
+              </button>
+              <div className="detail" style={{ ['--c' as string]: UNI[ch.u].color }}>
+                <div className="big">
+                  <Portrait id={ch.id} className="art" />
+                </div>
+                <div className="info">
+                  <div className="detail-meta-row">
+                    <span className="work" style={{ margin: 0 }}>{ch.work}</span>
+                  </div>
+                  <h3>{ch.zh}</h3>
+                  <div className="en">{ch.en}</div>
+                  <p>{ch.line}</p>
+                  {q && (
+                    <div className="char-quote-box">
+                      <p className="char-quote-en">“{q.quoteEn}”</p>
+                      <p className="char-quote-zh">{q.quoteZh}</p>
+                      <div className="char-quote-src">
+                        <span>{q.sceneZh}</span>
+                        <span>·</span>
+                        <a href={q.sourceUrl} target="_blank" rel="noreferrer">
+                          {q.sourceLabel} ↗
+                        </a>
+                      </div>
+                    </div>
+                  )}
+                  {clue && clue !== ch.line && (
+                    <div className="char-clue-box">
+                      <b>标志性事件 / 档案线索：</b>
+                      {clue}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
       {phase === 'lost' && (
         <div className="overlay">
           <div className="panel">

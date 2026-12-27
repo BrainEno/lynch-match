@@ -667,6 +667,31 @@ export class AudioEngine {
     for (let i = 0; i < 6; i++) this.tone('square', i % 2 ? 330 : 220, t + i * 0.12, 0.1, 0.035, 0.3);
   }
 
+  /** 倒计时剩 30 秒时的轻提醒音效 + 中文语音播报（遵守静音与音效音量） */
+  lowTimeVoice(text = '还剩三十秒') {
+    if (this.sfxVol <= 0.001) return;
+    if (this.ctx) {
+      const t = this.ctx.currentTime;
+      this.tone('sine', 587.33, t, 0.22, 0.09, 0.45);
+      this.tone('sine', 440, t + 0.18, 0.3, 0.08, 0.45);
+    }
+    try {
+      const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined;
+      if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return;
+      synth.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'zh-CN';
+      u.rate = 1.02;
+      u.pitch = 0.96;
+      u.volume = Math.max(0.2, Math.min(1, this.sfxVol));
+      const zhVoice = synth.getVoices?.().find((v) => v.lang && v.lang.toLowerCase().startsWith('zh'));
+      if (zhVoice) u.voice = zhVoice;
+      synth.speak(u);
+    } catch {
+      // 浏览器不支持或被静音策略拦截时静默降级为提示音
+    }
+  }
+
   coffee() {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;

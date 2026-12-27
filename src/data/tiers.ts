@@ -108,12 +108,18 @@ const FEATURED_IDS = new Set<string>([
   'windom',
   'majorbriggs',
   'janiee',
+  'annie',
+  'leo',
+  'maddy',
+  'tammy',
+  'mitchum',
   // 穆赫兰道 (5)
   'dianeS',
   'cowboy',
   'rebekah',
   'dan',
   'camilla',
+  'emcee',
   // 蓝丝绒 (3)
   'jeffrey',
   'sandy',
@@ -132,6 +138,10 @@ const FEATURED_IDS = new Set<string>([
   'baron',
   'chani',
   'gurney',
+  'leto',
+  'duncan',
+  'stilgar',
+  'irulan',
   // 史崔特先生的故事 (1)
   'alvin',
   // 内陆帝国 (1)

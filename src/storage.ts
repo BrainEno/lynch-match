@@ -21,6 +21,8 @@ export interface Settings {
   safeArea?: boolean;
   /** 降低动态效果（尊重系统 prefers-reduced-motion） */
   reduceMotion?: boolean;
+  /** 红房间深色沉浸主题（默认关闭，保留米白档案纸面风格） */
+  darkRoom?: boolean;
 }
 
 /** 一条「最近战绩」：四种玩法共用，用于分享与回看 */

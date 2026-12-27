@@ -33,12 +33,14 @@ export interface Level {
   veil: boolean;
   drift: number; // 0 = 关闭
   blackout: number; // 0 = 关闭
+  /** 红幕腐化间隔秒数（0 = 关闭）：限时内消除可净化奖励 +250 分与 +3s，超时侵蚀 −4s */
+  corrupt?: number;
   hints: number;
   shuffles: number;
   coffee: number;
 }
 
-type Opt = Partial<Pick<Level, 'walls' | 'veil' | 'drift' | 'blackout' | 'hints' | 'shuffles' | 'coffee'>>;
+type Opt = Partial<Pick<Level, 'walls' | 'veil' | 'drift' | 'blackout' | 'corrupt' | 'hints' | 'shuffles' | 'coffee'>>;
 
 const L = (
   id: number,
@@ -71,6 +73,7 @@ const L = (
   veil: !!o.veil,
   drift: o.drift ?? 0,
   blackout: o.blackout ?? 0,
+  corrupt: o.corrupt ?? 0,
   hints: o.hints ?? 3,
   shuffles: o.shuffles ?? 2,
   coffee: o.coffee ?? 1,
@@ -97,26 +100,26 @@ export const CHAPTERS: Chapter[] = [
 ];
 
 export const LEVELS: Level[] = [
-  L(1, '双峰镇的清晨', 'Good Morning, Twin Peaks', '热身：两张相同的面孔，最多拐两个弯就能相连。', 6, 4, 6, ['tp'], 'tp', 6.2, 'none', 'rect', { hints: 4, shuffles: 2, coffee: 1 }),
-  L(2, '猫头鹰洞穴', 'The Owls Are Not What They Seem', '重力登场：消除后牌向下坠落，中盘更有红幕增援。', 8, 5, 10, ['tp'], 'tp', 5.6, 'down', 'rect', { hints: 3, shuffles: 2, coffee: 1 }),
-  L(3, '红房间', 'The Red Room', '红幕与重力交织：被红幕遮住的牌需靠四周清障现身。', 8, 6, 12, ['tp'], 'tp', 5.4, 'down', 'rect', { veil: true, hints: 3 }),
+  L(1, '双峰镇的清晨', 'Good Morning, Twin Peaks', '热身：两张相同的面孔，最多拐两个弯就能相连。', 6, 4, 6, ['tp'], 'tp', 4.8, 'none', 'rect', { hints: 4, shuffles: 2, coffee: 1 }),
+  L(2, '猫头鹰洞穴', 'The Owls Are Not What They Seem', '重力登场：消除后牌向下坠落，中盘更有红幕增援。', 8, 5, 10, ['tp'], 'tp', 4.6, 'down', 'rect', { hints: 3, shuffles: 2, coffee: 1 }),
+  L(3, '红房间', 'The Red Room', '红幕与腐化交织：限时内救下红边牌可获加分与回时。', 8, 6, 12, ['tp'], 'tp', 4.5, 'down', 'rect', { veil: true, corrupt: 14, hints: 3 }),
   L(4, '蓝丝绒', 'Blue Velvet', '菱形舞台，分身会悄悄互换两张牌的位置。', 9, 7, 12, ['bv', 'tp'], 'bv', 5.2, 'none', 'diamond', { drift: 20 }),
   L(5, '公路尽头', 'Lost Highway', '黄线延伸向黑暗，牌向左滑去，灯光周期性熄灭。', 10, 6, 14, ['lh', 'eh'], 'lh', 5.2, 'left', 'rect', { blackout: 18 }),
   L(6, '沉默俱乐部', 'Club Silencio', '中央是一片虚空，四周藏着红幕迷雾。', 10, 7, 14, ['md'], 'md', 5.1, 'none', 'ring', { veil: true }),
   L(7, '天堂里一切都好', 'In Heaven, Everything Is Fine', '牌向上漂浮，分身在蒸汽中悄悄调换位置。', 10, 6, 15, ['eh', 'em'], 'eh', 5.0, 'up', 'rect', { drift: 18 }),
-  L(8, '松林迷雾', 'Fog Over the Pines', '红幕与突然停电交错，记住你揭开过的面孔。', 10, 6, 14, ['tp'], 'tp', 5.0, 'none', 'rect', { veil: true, blackout: 18 }),
+  L(8, '松林迷雾', 'Fog Over the Pines', '红幕、腐化与突然停电交错，记住你揭开过的面孔。', 10, 6, 14, ['tp'], 'tp', 5.0, 'none', 'rect', { veil: true, blackout: 18, corrupt: 12 }),
   L(9, '我心狂野', 'Wild at Heart', '十字形的公路，左右两侧向中央合拢。', 11, 7, 16, ['wh', 'lh', 'bv'], 'wh', 4.9, 'centerH', 'cross'),
   L(10, '象人', 'The Elephant Man', '立柱挡住了去路，牌向下坠落。', 10, 7, 18, ['em', 'eh', 'ss'], 'em', 4.9, 'down', 'rect', { walls: true }),
   L(11, '沙丘', 'Dune', '沙漏形的星球，上下两半向中线合拢。', 11, 7, 20, ['du'], 'du', 4.8, 'centerV', 'hourglass'),
-  L(12, '停电', 'Power Failure', '灯会突然熄灭，分身趁黑换位——记住牌的位置。', 10, 6, 15, ['ss', 'tp', 'bv'], 'ss', 4.9, 'none', 'rect', { blackout: 16, drift: 20 }),
+  L(12, '停电', 'Power Failure', '灯会突然熄灭，分身趁黑换位——连出一对即可立刻恢复照明。', 10, 6, 15, ['ss', 'tp', 'bv'], 'ss', 4.9, 'none', 'rect', { blackout: 28, drift: 20 }),
   L(13, '分身', 'Doppelgänger', '每隔一会儿，两张牌就会偷偷换位。', 10, 7, 18, ['tp'], 'tp', 6.8, 'none', 'rect', { drift: 24 }),
   L(14, '内陆帝国', 'Inland Empire', '窗洞般的棋盘，牌向右堆叠。', 11, 7, 20, ['ie', 'md'], 'ie', 6.4, 'right', 'holes'),
-  L(15, '穆赫兰道', 'Mulholland Drive', '迷雾与坠落交织：记住你看到过什么。', 12, 7, 22, ['md', 'bv'], 'md', 6.1, 'down', 'rect', { veil: true }),
+  L(15, '穆赫兰道', 'Mulholland Drive', '迷雾、腐化与坠落交织：记住你看到过什么。', 12, 7, 22, ['md', 'bv'], 'md', 6.1, 'down', 'rect', { veil: true, corrupt: 12 }),
   L(16, '黑暗之屋', 'The Black Lodge', '一分为二的世界，牌向中央合拢，又被悄悄调换。', 12, 7, 22, ['tp'], 'tp', 6, 'centerH', 'twin', { drift: 22 }),
   L(17, '与火同行', 'Fire Walk With Me', '立柱林立，牌向左奔去。', 12, 8, 24, ['tp', 'bv', 'wh'], 'wh', 5.7, 'left', 'rect', { walls: true }),
   L(18, '工业交响曲', 'Industrial Symphony No. 1', '灯在熄灭，牌在下落，工厂不会停。', 12, 8, 24, ['eh', 'lh', 'em'], 'eh', 5.5, 'down', 'frame', { blackout: 17 }),
-  L(19, '第八章', 'Part Eight', '迷雾、合拢与立柱，来自另一个时代。', 12, 8, 26, 'all', 'tp', 5.3, 'centerV', 'rect', { veil: true, walls: true }),
-  L(20, '红幕之后', 'Behind the Curtain', '阶梯状的棋盘，向上漂浮，闪烁与换位交替出现。', 13, 8, 28, 'all', 'md', 5.1, 'up', 'stairs', { drift: 20, blackout: 24 }),
+  L(19, '第八章', 'Part Eight', '迷雾、腐化、合拢与立柱，来自另一个时代。', 12, 8, 26, 'all', 'tp', 5.3, 'centerV', 'rect', { veil: true, walls: true, corrupt: 10 }),
+  L(20, '红幕之后', 'Behind the Curtain', '阶梯状的棋盘，向上漂浮，闪烁、腐化与换位交替出现。', 13, 8, 28, 'all', 'md', 5.1, 'up', 'stairs', { drift: 20, blackout: 24, corrupt: 10 }),
   L(21, '朱迪', 'Judy', '迷雾、立柱与向中央聚拢。', 13, 8, 28, 'all', 'bv', 5, 'centerH', 'rect', { veil: true, walls: true, hints: 2 }),
   L(22, '梦中之梦', 'Dream Within a Dream', '换位与停电同时发生。', 14, 8, 30, 'all', 'ie', 4.8, 'down', 'holes', { drift: 18, blackout: 20, hints: 2 }),
   L(23, '无尽的循环', 'The Great Circle', '所有的机制，轮番登场。', 14, 8, 32, 'all', 'du', 4.6, 'left', 'diamond', { veil: true, walls: true, drift: 18, hints: 2 }),

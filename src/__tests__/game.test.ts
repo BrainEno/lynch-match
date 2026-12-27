@@ -111,7 +111,7 @@ describe('规则数值', () => {
     expect(timeRefund(l, 1)).toBeCloseTo(1.5);
     expect(timeRefund(l, 6)).toBeCloseTo(Math.min(4, l.spp * 0.7));
     expect(timeRefund(l, 20)).toBeLessThanOrEqual(l.spp * 0.7 + 1e-9);
-    expect(timeRefund(LEVELS[0], 8)).toBeCloseTo(4);
+    expect(timeRefund(LEVELS[0], 8)).toBeCloseTo(Math.min(4, LEVELS[0].spp * 0.7));
   });
 
   it('道具结转：开局带入结转库，且结转数量受 BANK_CAP 限制', () => {
