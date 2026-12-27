@@ -537,7 +537,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--vermilion);
 .board.dark .tile .art { opacity: .05; filter: brightness(.2); }
 .board.dark .tile.sel .art { opacity: .65; filter: none; }
 @media (hover: hover) { .board.dark .tile:hover .art { opacity: .65; filter: none; } }
-.board.flicker .tile .art { animation: flickart .4s ease-in-out infinite; }
+.board.flicker .tile .art { animation: flickart 1.4s ease-in-out infinite; }
 @keyframes flickart { 0%, 100% { opacity: 1 } 50% { opacity: .55 } }
 
 /* 障碍墙：利落的黑白锯齿几何块 */
@@ -2419,9 +2419,9 @@ input[type=range] { accent-color: var(--vermilion); width: 120px; }
 .pact-box {
   margin: 12px 0 8px;
   padding: 10px;
-  border-radius: 9px;
-  border: 1px solid rgba(255, 210, 125, 0.22);
-  background: rgba(14, 6, 10, 0.55);
+  border-radius: 0;
+  border: 1px solid var(--rule);
+  background: var(--paper-2);
   text-align: left;
 }
 .pact-head {
@@ -2430,15 +2430,17 @@ input[type=range] { accent-color: var(--vermilion); width: 120px; }
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 8px;
-  font-size: .76rem;
-  color: rgba(245, 239, 227, 0.85);
+  font-size: .78rem;
+  font-weight: 700;
+  color: var(--ink);
 }
 .pact-mult {
-  color: #ffd27d;
+  color: var(--vermilion);
   font-size: .78rem;
 }
 .pact-hint {
-  opacity: 0.58;
+  color: var(--muted);
+  font-weight: 400;
   font-size: .72rem;
 }
 .pact-grid {
@@ -2453,32 +2455,32 @@ input[type=range] { accent-color: var(--vermilion); width: 120px; }
   align-items: flex-start;
   gap: 2px;
   padding: 7px 9px;
-  border-radius: 7px;
-  border: 1px solid rgba(245, 239, 227, 0.16);
-  background: rgba(255, 255, 255, 0.03);
-  color: #f5efe3;
+  border-radius: 0;
+  border: 1px solid var(--rule);
+  background: var(--paper-card);
+  color: var(--ink);
   cursor: pointer;
   text-align: left;
   transition: border-color .16s ease, background .16s ease, transform .12s ease;
 }
 .pact-chip:hover {
-  border-color: rgba(255, 210, 125, 0.45);
-  background: rgba(255, 210, 125, 0.07);
+  border-color: var(--rule-strong);
+  background: var(--paper);
 }
 .pact-chip.on {
-  border-color: #ffd27d;
-  background: linear-gradient(135deg, rgba(160, 24, 34, 0.45), rgba(110, 48, 18, 0.35));
-  box-shadow: 0 0 10px rgba(255, 210, 125, 0.25);
+  border-color: var(--vermilion);
+  background: rgba(196, 30, 30, 0.08);
+  box-shadow: inset 3px 0 0 var(--vermilion);
 }
 .pact-chip-name {
   font-size: .78rem;
   font-weight: 700;
-  color: #f7eedd;
+  color: var(--ink);
   padding-right: 34px;
 }
 .pact-chip-desc {
   font-size: .68rem;
-  color: rgba(245, 239, 227, 0.68);
+  color: var(--ink-2);
   line-height: 1.3;
 }
 .pact-chip-mult {
@@ -2487,7 +2489,7 @@ input[type=range] { accent-color: var(--vermilion); width: 120px; }
   right: 8px;
   font-size: .7rem;
   font-weight: 700;
-  color: #ffd27d;
+  color: var(--vermilion);
 }
 
 .won-pact-badge {
@@ -2816,10 +2818,10 @@ input[type=range] { accent-color: var(--vermilion); width: 120px; }
 .companion-perk-tag {
   margin-top: 8px;
   padding: 6px 10px;
-  border-radius: 6px;
-  background: rgba(255, 210, 125, .08);
-  border: 1px solid rgba(255, 210, 125, .28);
-  color: #f3d79b;
+  border-radius: 0;
+  background: var(--paper-2);
+  border: 1px solid var(--ochre);
+  color: var(--ink);
   font-size: .78rem;
   line-height: 1.45;
   text-align: left;
@@ -2827,9 +2829,9 @@ input[type=range] { accent-color: var(--vermilion); width: 120px; }
 .companion-box {
   margin: 10px 0 8px;
   padding: 9px 10px;
-  border-radius: 8px;
-  background: rgba(255, 210, 125, .04);
-  border: 1px solid rgba(255, 210, 125, .2);
+  border-radius: 0;
+  background: var(--paper-2);
+  border: 1px solid var(--rule);
   text-align: left;
 }
 .companion-head {
@@ -2839,12 +2841,13 @@ input[type=range] { accent-color: var(--vermilion); width: 120px; }
   gap: 8px;
   flex-wrap: wrap;
   font-size: .76rem;
+  font-weight: 700;
   letter-spacing: .04em;
-  color: rgba(255, 232, 184, .88);
+  color: var(--ink);
   margin-bottom: 7px;
 }
 .companion-active-name {
-  color: #ffd27d;
+  color: var(--vermilion);
   font-size: .76rem;
 }
 .companion-row {
@@ -2860,26 +2863,27 @@ input[type=range] { accent-color: var(--vermilion); width: 120px; }
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 8px 3px 4px;
+  padding: 3px 10px 3px 4px;
   min-height: 28px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, .16);
-  background: rgba(255, 255, 255, .04);
-  color: rgba(245, 239, 230, .86);
+  border: 1px solid var(--rule);
+  background: var(--paper-card);
+  color: var(--ink);
   font-size: .74rem;
   cursor: pointer;
   transition: border-color .15s, background .15s, color .15s;
 }
 .companion-chip:first-child {
-  padding-left: 9px;
+  padding-left: 10px;
 }
 .companion-chip:hover {
-  border-color: rgba(255, 210, 125, .5);
+  border-color: var(--rule-strong);
 }
 .companion-chip.on {
-  border-color: #ffd27d;
-  background: rgba(255, 210, 125, .16);
-  color: #fff3d6;
+  border-color: var(--vermilion);
+  background: rgba(196, 30, 30, .09);
+  color: var(--ink);
+  font-weight: 700;
 }
 .companion-chip-art {
   width: 20px;
@@ -2893,10 +2897,10 @@ input[type=range] { accent-color: var(--vermilion); width: 120px; }
   margin-top: 6px;
   font-size: .74rem;
   line-height: 1.4;
-  color: #f3d79b;
+  color: var(--ink-2);
 }
 .companion-perk-desc.muted {
-  color: rgba(245, 239, 230, .58);
+  color: var(--muted);
 }
 
 /* ── 红幕增援新涌入卡片 & 波次指示 ── */

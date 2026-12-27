@@ -539,7 +539,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           later(() => setNotice(null), 1600);
         }
         if (idleAcc.current >= HESITATION_TRIGGER_SEC) {
-          idleAcc.current = 3.5;
+          idleAcc.current = 0;
           idleWarned.current = false;
           setFlicker(false);
           setDark(true);
@@ -931,8 +931,10 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         setCorruptMap(cleaned);
       }
       idleAcc.current = 0;
+      blackAcc.current = 0;
       idleWarned.current = false;
       mistakeStreakRef.current = 0;
+      clearBlackout();
       setFlicker(false);
       setDark(false);
       const grav = effectiveGravity(level.gravity, r.pacts);

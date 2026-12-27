@@ -419,14 +419,14 @@ export function createStrategicRun(
 
 
 /* ============================== 5. 紧张度与红幕增援波次 ============================== */
-/** 犹豫警告秒数（未消除持续此时间，灯光开始闪烁预警） */
-export const HESITATION_WARN_SEC = 6.5;
+/** 犹豫警告秒数（未消除持续此时间，灯光轻柔变暗预警） */
+export const HESITATION_WARN_SEC = 12;
 /** 犹豫停电秒数（未消除持续此时间，触发暗场停电并扣时） */
-export const HESITATION_TRIGGER_SEC = 9.5;
+export const HESITATION_TRIGGER_SEC = 16;
 /** 每次犹豫停电扣除的秒数 */
 export const HESITATION_TIME_DRAIN = 3;
-/** 每次犹豫停电持续的暗场时长（毫秒） */
-export const HESITATION_DARK_MS = 3000;
+/** 每次犹豫停电持续的暗场时长（毫秒；期间连出一对即刻解除） */
+export const HESITATION_DARK_MS = 4000;
 
 /**
  * 阶梯式错误连接扣时：

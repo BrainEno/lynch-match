@@ -111,7 +111,7 @@ export const LEVELS: Level[] = [
   L(9, '我心狂野', 'Wild at Heart', '十字形的公路，左右两侧向中央合拢。', 11, 7, 16, ['wh', 'lh', 'bv'], 'wh', 4.9, 'centerH', 'cross'),
   L(10, '象人', 'The Elephant Man', '立柱挡住了去路，牌向下坠落。', 10, 7, 18, ['em', 'eh', 'ss'], 'em', 4.9, 'down', 'rect', { walls: true }),
   L(11, '沙丘', 'Dune', '沙漏形的星球，上下两半向中线合拢。', 11, 7, 20, ['du'], 'du', 4.8, 'centerV', 'hourglass'),
-  L(12, '停电', 'Power Failure', '灯会突然熄灭，分身趁黑换位——记住牌的位置。', 10, 6, 15, ['ss', 'tp', 'bv'], 'ss', 4.9, 'none', 'rect', { blackout: 16, drift: 20 }),
+  L(12, '停电', 'Power Failure', '灯会突然熄灭，分身趁黑换位——连出一对即可立刻恢复照明。', 10, 6, 15, ['ss', 'tp', 'bv'], 'ss', 4.9, 'none', 'rect', { blackout: 28, drift: 20 }),
   L(13, '分身', 'Doppelgänger', '每隔一会儿，两张牌就会偷偷换位。', 10, 7, 18, ['tp'], 'tp', 6.8, 'none', 'rect', { drift: 24 }),
   L(14, '内陆帝国', 'Inland Empire', '窗洞般的棋盘，牌向右堆叠。', 11, 7, 20, ['ie', 'md'], 'ie', 6.4, 'right', 'holes'),
   L(15, '穆赫兰道', 'Mulholland Drive', '迷雾、腐化与坠落交织：记住你看到过什么。', 12, 7, 22, ['md', 'bv'], 'md', 6.1, 'down', 'rect', { veil: true, corrupt: 12 }),
