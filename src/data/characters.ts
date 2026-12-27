@@ -84,6 +84,12 @@ export const CHARACTERS: Character[] = [
   C('albert', '阿尔伯特·罗森菲尔德', 'Albert Rosenfield', 'tp', '双峰 / 双峰：回归', 'industrial', '言辞如手术刀般刻薄的法医专家，骨子里却信奉绝对的爱与和平。'),
   C('biged', '大艾德·赫尔利', 'Big Ed Hurley', 'tp', '双峰 / 双峰：回归', 'woods', '在加油站的油污里守了一辈子承诺，终于等来窗外那句久违的告白。'),
   C('windom', '温顿·厄尔', 'Windom Earle', 'tp', '双峰', 'lodge', '陷入疯狂的前联邦探员，把整座小镇摆成了通往黑屋的国际象棋盘。'),
+  C('james', '詹姆斯·赫尔利', 'James Hurley', 'tp', '双峰 / 双峰：回归', 'roadhouse', '骑着摩托穿过松林夜色的忧郁青年，总在吉他声与逃离之间徘徊。'),
+  C('donna', '唐娜·海沃德', 'Donna Hayward', 'tp', '双峰', 'woods', '劳拉生前最亲密的挚友，戴上她的墨镜后一步步踏入小镇暗面。'),
+  C('petemartell', '皮特·马特尔', 'Pete Martell', 'tp', '双峰', 'woods', '清晨湖畔发现那具塑料布包裹遗体的老渔夫，也是小镇最暖心的棋友。'),
+  C('catherine', '凯瑟琳·马特尔', 'Catherine Martell', 'tp', '双峰', 'roadhouse', '锯木厂里心机最深的铁腕女掌门，连死里逃生都成了她反击的筹码。'),
+  C('majorbriggs', '布里格斯少校', 'Major Garland Briggs', 'tp', '双峰 / 双峰：回归', 'lodge', '执掌蓝书计划的空军少校，在森林深处的白光里看见了爱与恐惧的边界。'),
+  C('janiee', '珍妮-E·琼斯', 'Janey-E Jones', 'tp', '双峰：回归', 'mulholland', '把迷糊的道吉照顾得无微不至，却敢在公园里当面把高利贷训得服服帖帖。'),
   // 穆赫兰道
   C('betty', '贝蒂·埃尔姆斯', 'Betty Elms', 'md', '穆赫兰道', 'mulholland', '带着梦想抵达好莱坞的金发女孩，梦越亮，阴影越深。'),
   C('rita', '丽塔', 'Rita / Camilla', 'md', '穆赫兰道', 'mulholland', '在车祸之后失去名字，只剩下一个蓝色的盒子和一把钥匙。'),
@@ -96,6 +102,8 @@ export const CHARACTERS: Character[] = [
   C('oldcouple', '梦里的老夫妇', 'The Old Couple', 'md', '穆赫兰道', 'mulholland', '飞机落地时微笑着的老人，最后从门缝下钻了出来。'),
   C('dan', '丹（温基餐厅做梦人）', 'Dan from Winkie\'s', 'md', '穆赫兰道', 'sepia', '在温基餐厅颤抖着讲述同一场噩梦，只想走到墙角后面确认它不存在。'),
   C('coco', '可可·莱努瓦', 'Coco Lenoix', 'md', '穆赫兰道', 'mulholland', '手握庭院钥匙的好莱坞房东，在梦与现实的交界处投来复杂目光。'),
+  C('castigliane', '卡斯蒂利亚内兄弟', 'Luigi Castigliane', 'md', '穆赫兰道', 'mulholland', '只抿一口浓缩咖啡便吐进餐巾的幕后大佬，一句话就能改写整部电影选角。'),
+  C('camilla', '卡米拉·罗兹', 'Camilla Rhodes', 'md', '穆赫兰道', 'mulholland', '「就是这位姑娘。」——站在现实聚光灯中央的明星，也是所有嫉妒与心碎的起点。'),
   // 蓝丝绒
   C('jeffrey', '杰弗里·博蒙特', 'Jeffrey Beaumont', 'bv', '蓝丝绒', 'velvet', '在草丛里捡到一只耳朵的少年，他透过衣橱的百叶窗偷看了成年人的世界。'),
   C('dorothy', '桃乐丝·瓦伦斯', 'Dorothy Vallens', 'bv', '蓝丝绒', 'velvet', '在红灯下唱着《蓝丝绒》的歌女，蓝色的丝绒是她的伤口。'),
@@ -104,6 +112,7 @@ export const CHARACTERS: Character[] = [
   C('ben', '本', 'Ben', 'bv', '蓝丝绒', 'velvet', '用工作灯当话筒假唱的绅士，粉底下的眼神温柔得令人发寒。'),
   C('yellowman', '黄衣人', 'The Yellow Man', 'bv', '蓝丝绒', 'velvet', '明明已经中了枪，却仍直直站在客厅里的黄色西装。'),
   C('raymond', '雷蒙德', 'Raymond', 'bv', '蓝丝绒', 'velvet', '弗兰克身旁沉默冷酷的副手，深夜公路上没有一丝多余表情。'),
+  C('detwilliams', '威廉姆斯探长', 'Detective John Williams', 'bv', '蓝丝绒', 'velvet', '桑迪的刑警父亲，对兰伯顿镇表象之下的罪恶早有戒备，却低估了暗流之深。'),
   // 我心狂野
   C('sailor', '水手·瑞普利', 'Sailor Ripley', 'wh', '我心狂野', 'desert', '"这件蛇皮夹克代表我的个性，也代表我对自由的信仰。"'),
   C('lula', '露拉·福琼', 'Lula Fortune', 'wh', '我心狂野', 'desert', '把爱情当成公路的女孩，卷发里藏着火与香烟的味道。'),
@@ -111,6 +120,7 @@ export const CHARACTERS: Character[] = [
   C('marietta', '玛丽埃塔·福琼', 'Marietta Fortune', 'wh', '我心狂野', 'desert', '把整张脸涂满口红的母亲，妒忌与爱在红色里混作一团。'),
   C('witch', '邪恶女巫', 'The Wicked Witch', 'wh', '我心狂野', 'desert', '扫帚划过晚霞，从《绿野仙踪》借来的恶意在公路上追着情侣。'),
   C('johnnief', '约翰尼·法拉格', 'Johnnie Farragut', 'wh', '我心狂野', 'desert', '心怀温柔的私家侦探，在荒漠公路的追查里一脚踏进致命陷阱。'),
+  C('perdita', '佩尔迪塔·杜兰戈', 'Perdita Durango', 'wh', '我心狂野', 'desert', '在荒漠边境与亡命徒狼狈为奸的冷艳帮凶，笑着把猎物一步步送进伏击圈。'),
   // 妖夜慌踪
   C('fred', '弗雷德·麦迪逊', 'Fred Madison', 'lh', '妖夜慌踪', 'hwy', '吹着萨克斯的丈夫，在录像带里被拆成了两个人。'),
   C('renee', '蕾妮 / 爱丽丝', 'Renee / Alice', 'lh', '妖夜慌踪', 'hwy', '一半黑发、一半金发的女人，是欲望与谎言的同一个版本。'),
@@ -124,10 +134,12 @@ export const CHARACTERS: Character[] = [
   C('ladyrad', '暖气片里的女人', 'The Lady in the Radiator', 'eh', '橡皮头', 'industrial', '鼓着脸颊在暖气里唱歌，说"在天堂里一切都很好"。'),
   C('planetman', '星球上的人', 'The Man in the Planet', 'eh', '橡皮头', 'industrial', '在开裂的星球窗边拉动操纵杆，决定了这一切的运转。'),
   C('maryx', '玛丽·X', 'Mary X', 'eh', '橡皮头', 'industrial', '一头爆炸状的卷发，是整场家宴里所有焦虑的避雷针。'),
+  C('mrx', '比尔·X', 'Bill X', 'eh', '橡皮头', 'industrial', '餐桌上对着迷你烤鸡僵硬大笑的古怪岳父，三十年的水管工生涯早已麻木了手臂。'),
   // 象人
   C('merrick', '约翰·梅里克', 'John Merrick', 'em', '象人', 'sepia', '"我不是大象，我是人。"他在帽兜里拼着一座纸质的教堂。'),
   C('treves', '特雷弗斯医生', 'Dr. Frederick Treves', 'em', '象人', 'sepia', '一边愧疚、一边善良的医生，礼帽下的目光总在自责。'),
   C('bytes', '拜茨', 'Bytes', 'em', '象人', 'sepia', '喝着酒、拿着手杖的守夜人，把别人的痛苦当作门票。'),
+  C('kendal', '肯达尔夫人', 'Mrs. Madge Kendal', 'em', '象人', 'sepia', '伦敦舞台上光芒四射的名伶，用一首《罗密欧与朱丽叶》让梅里克第一次走进剧院。'),
   // 沙丘
   C('paul', '保罗·厄崔迪', 'Paul Atreides', 'du', '沙丘', 'dune', '"沉睡者必须醒来。"整片蓝色的眼睛，注视着沙漠与未来。'),
   C('baron', '哈肯能男爵', 'Baron Harkonnen', 'du', '沙丘', 'giedi', '浑身是脓疮的漂浮者，把残忍当作美食。'),
@@ -136,6 +148,8 @@ export const CHARACTERS: Character[] = [
   C('navigator', '公会领航员', 'The Guild Navigator', 'du', '沙丘', 'dune', '浸在香料气体里的胎儿般生物，靠折叠空间航行。'),
   C('mohiam', '莫希雅姆', 'Reverend Mother Mohiam', 'du', '沙丘', 'dune', '"把手伸进盒子。"高姆刺的针尖抵在你的颈间。'),
   C('sandworm', '沙虫', 'Shai-Hulud', 'du', '沙丘', 'dune', '沙漠真正的主人，同心圆的嘴里有无数闪光的牙。'),
+  C('chani', '契妮', 'Chani', 'du', '沙丘', 'dune', '屡次在保罗预知梦里现身的弗雷曼战士，陪伴他穿越厄拉科斯的烈焰与沙暴。'),
+  C('gurney', '哥尼·哈莱克', 'Gurney Halleck', 'du', '沙丘', 'dune', '左手弹巴利塞特琴、右手持战刃的厄崔迪剑术大师，至死效忠于年轻公爵。'),
   // 史崔特
   C('alvin', '阿尔文·史崔特', 'Alvin Straight', 'ss', '史崔特先生的故事', 'field', '骑着割草机穿过整个中西部，只为去看一眼自己的兄弟。'),
   C('rose', '罗丝', 'Rose Straight', 'ss', '史崔特先生的故事', 'field', '说话慢吞吞、做鸟屋的女儿，沉默里有最诚实的爱。'),
