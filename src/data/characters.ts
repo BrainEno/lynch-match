@@ -74,6 +74,16 @@ export const CHARACTERS: Character[] = [
   C('wally', '韦利·布兰多', 'Wally Brando', 'tp', '双峰：回归', 'roadhouse', '把《飞车党》穿在身上的青年，说话像在自己的电影里。'),
   C('naido', '奈朵', 'Naido', 'tp', '双峰：回归', 'lodge', '眼睛被皮肤封住的向导，却比任何人都更清楚下一扇门。'),
   C('leland', '利兰·帕尔默', 'Leland Palmer', 'tp', '双峰', 'roadhouse', '一夜白头的父亲，镜子里有另一张他不敢直视的脸。'),
+  C('shelly', '雪莉·约翰逊', 'Shelly Johnson', 'tp', '双峰 / 双峰：回归', 'roadhouse', '在双 R 餐厅的咖啡雾气里熬过黑暗婚姻，依然没放弃去爱。'),
+  C('norma', '诺玛·詹宁斯', 'Norma Jennings', 'tp', '双峰 / 双峰：回归', 'roadhouse', '双 R 餐厅真正的灵魂，用一块滚烫的樱桃派守住小镇最后的温柔。'),
+  C('bobby', '鲍比·布里格斯', 'Bobby Briggs', 'tp', '双峰 / 双峰：回归', 'woods', '曾经狂妄的坏小子，二十五年后穿上了警服，在旧档案前红了眼眶。'),
+  C('benhorne', '本杰明·霍恩', 'Benjamin Horne', 'tp', '双峰 / 双峰：回归', 'roadhouse', '大北方旅馆的操盘手，在雪茄烟雾与南北战争沙盘里寻找救赎。'),
+  C('hawk', '霍克副警长', 'Deputy Tommy "Hawk" Hill', 'tp', '双峰 / 双峰：回归', 'woods', '比任何人都懂这片森林的追踪者，他知道火光背后藏着什么。'),
+  C('lucy', '露西·莫兰', 'Lucy Moran', 'tp', '双峰 / 双峰：回归', 'woods', '警局总机台前最较真的接待员，甜甜圈与分机号都必须严丝合缝。'),
+  C('andy', '安迪·布伦南', 'Deputy Andy Brennan', 'tp', '双峰 / 双峰：回归', 'woods', '见不得悲剧的善良副警长，却在白屋的巨幕前独自承接了启示。'),
+  C('albert', '阿尔伯特·罗森菲尔德', 'Albert Rosenfield', 'tp', '双峰 / 双峰：回归', 'industrial', '言辞如手术刀般刻薄的法医专家，骨子里却信奉绝对的爱与和平。'),
+  C('biged', '大艾德·赫尔利', 'Big Ed Hurley', 'tp', '双峰 / 双峰：回归', 'woods', '在加油站的油污里守了一辈子承诺，终于等来窗外那句久违的告白。'),
+  C('windom', '温顿·厄尔', 'Windom Earle', 'tp', '双峰', 'lodge', '陷入疯狂的前联邦探员，把整座小镇摆成了通往黑屋的国际象棋盘。'),
   // 穆赫兰道
   C('betty', '贝蒂·埃尔姆斯', 'Betty Elms', 'md', '穆赫兰道', 'mulholland', '带着梦想抵达好莱坞的金发女孩，梦越亮，阴影越深。'),
   C('rita', '丽塔', 'Rita / Camilla', 'md', '穆赫兰道', 'mulholland', '在车祸之后失去名字，只剩下一个蓝色的盒子和一把钥匙。'),
@@ -84,6 +94,8 @@ export const CHARACTERS: Character[] = [
   C('roque', '罗克先生', 'Mr. Roque', 'md', '穆赫兰道', 'mulholland', '坐在轮椅上操控好莱坞的苍白老人，隔着玻璃发号施令。'),
   C('adam', '亚当·凯舍', 'Adam Kesher', 'md', '穆赫兰道', 'mulholland', '被系统一再夺走控制权的导演，墨镜与场记板是他仅剩的盔甲。'),
   C('oldcouple', '梦里的老夫妇', 'The Old Couple', 'md', '穆赫兰道', 'mulholland', '飞机落地时微笑着的老人，最后从门缝下钻了出来。'),
+  C('dan', '丹（温基餐厅做梦人）', 'Dan from Winkie\'s', 'md', '穆赫兰道', 'sepia', '在温基餐厅颤抖着讲述同一场噩梦，只想走到墙角后面确认它不存在。'),
+  C('coco', '可可·莱努瓦', 'Coco Lenoix', 'md', '穆赫兰道', 'mulholland', '手握庭院钥匙的好莱坞房东，在梦与现实的交界处投来复杂目光。'),
   // 蓝丝绒
   C('jeffrey', '杰弗里·博蒙特', 'Jeffrey Beaumont', 'bv', '蓝丝绒', 'velvet', '在草丛里捡到一只耳朵的少年，他透过衣橱的百叶窗偷看了成年人的世界。'),
   C('dorothy', '桃乐丝·瓦伦斯', 'Dorothy Vallens', 'bv', '蓝丝绒', 'velvet', '在红灯下唱着《蓝丝绒》的歌女，蓝色的丝绒是她的伤口。'),
@@ -91,18 +103,21 @@ export const CHARACTERS: Character[] = [
   C('sandy', '桑迪·威廉姆斯', 'Sandy Williams', 'bv', '蓝丝绒', 'field', '梦里白衣的光，她讲述了世界上知更鸟回来的那一天。'),
   C('ben', '本', 'Ben', 'bv', '蓝丝绒', 'velvet', '用工作灯当话筒假唱的绅士，粉底下的眼神温柔得令人发寒。'),
   C('yellowman', '黄衣人', 'The Yellow Man', 'bv', '蓝丝绒', 'velvet', '明明已经中了枪，却仍直直站在客厅里的黄色西装。'),
+  C('raymond', '雷蒙德', 'Raymond', 'bv', '蓝丝绒', 'velvet', '弗兰克身旁沉默冷酷的副手，深夜公路上没有一丝多余表情。'),
   // 我心狂野
   C('sailor', '水手·瑞普利', 'Sailor Ripley', 'wh', '我心狂野', 'desert', '"这件蛇皮夹克代表我的个性，也代表我对自由的信仰。"'),
   C('lula', '露拉·福琼', 'Lula Fortune', 'wh', '我心狂野', 'desert', '把爱情当成公路的女孩，卷发里藏着火与香烟的味道。'),
   C('bobbyperu', '鲍比·佩鲁', 'Bobby Peru', 'wh', '我心狂野', 'desert', '丝袜遮面的抢匪，烂牙笑出了整个沙漠的恶意。'),
   C('marietta', '玛丽埃塔·福琼', 'Marietta Fortune', 'wh', '我心狂野', 'desert', '把整张脸涂满口红的母亲，妒忌与爱在红色里混作一团。'),
   C('witch', '邪恶女巫', 'The Wicked Witch', 'wh', '我心狂野', 'desert', '扫帚划过晚霞，从《绿野仙踪》借来的恶意在公路上追着情侣。'),
+  C('johnnief', '约翰尼·法拉格', 'Johnnie Farragut', 'wh', '我心狂野', 'desert', '心怀温柔的私家侦探，在荒漠公路的追查里一脚踏进致命陷阱。'),
   // 妖夜慌踪
   C('fred', '弗雷德·麦迪逊', 'Fred Madison', 'lh', '妖夜慌踪', 'hwy', '吹着萨克斯的丈夫，在录像带里被拆成了两个人。'),
   C('renee', '蕾妮 / 爱丽丝', 'Renee / Alice', 'lh', '妖夜慌踪', 'hwy', '一半黑发、一半金发的女人，是欲望与谎言的同一个版本。'),
   C('mystery', '神秘人', 'The Mystery Man', 'lh', '妖夜慌踪', 'hwy', '"我现在就在你家。"他用笑容与电话同时出现在两个地点。'),
   C('pete', '皮特·戴顿', 'Pete Dayton', 'lh', '妖夜慌踪', 'hwy', '凭空从牢房里出现的年轻机修工，把黑暗修到了公路上。'),
   C('eddy', '艾迪先生', 'Mr. Eddy / Dick Laurent', 'lh', '妖夜慌踪', 'hwy', '嫌你车开得慢，就会在后视镜里把你吃掉的男人。'),
+  C('sheila', '希拉', 'Sheila', 'lh', '妖夜慌踪', 'hwy', '在霓虹公路边追问真相的恋人，却眼睁睁看着熟悉的人变成陌生影。'),
   // 橡皮头
   C('henry', '亨利·斯潘塞', 'Henry Spencer', 'eh', '橡皮头', 'industrial', '一头冲天头发、拎着包裹的男人，工业世界里最孤单的度假者。'),
   C('baby', '婴儿', 'The Baby', 'eh', '橡皮头', 'industrial', '裹着绷带的细长生物，夜里的啼哭是整个房子的背景音。'),
@@ -129,6 +144,7 @@ export const CHARACTERS: Character[] = [
   C('lostgirl', '迷失的女孩', 'The Lost Girl', 'ie', '内陆帝国', 'empire', '在旅馆里哭着看电视的女孩，电视里是一家戴着兔耳的人。'),
   C('phantom', '幻影', 'The Phantom', 'ie', '内陆帝国', 'empire', '嘴里亮着灯泡的男人，红光里是一张怎么也捉不住的脸。'),
   C('rabbit', '兔子', 'The Rabbits', 'ie', '内陆帝国 / 兔子', 'empire', '穿西装的兔头一家，笑声罐头在每一句台词后响起。'),
+  C('kingsley', '金斯利·斯图尔特', 'Kingsley Stewart', 'ie', '内陆帝国', 'empire', '执导翻拍片《高空明日》的英国导演，迟迟才说出口那个片场诅咒。'),
 ];
 
 export const CHAR_MAP: Record<string, Character> = Object.fromEntries(CHARACTERS.map((c) => [c.id, c]));

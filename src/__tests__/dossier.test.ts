@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CHARACTERS } from '../data/characters';
 import { DOSSIER_CLUES } from '../dossier/clues';
@@ -59,7 +61,7 @@ describe('一桩命案：出题逻辑', () => {
     expect(a.slice().sort()).toEqual(['a', 'b', 'c', 'd', 'e']);
   });
 
-  it('全 70 位角色均配备无性别/无画面剧透的专属案卷线索', () => {
+  it('全部角色均配备无性别/无画面剧透的专属案卷线索', () => {
     const banned = [
       '女孩', '男孩', '男人', '女人', '少女', '少年', '母亲', '父亲', '丈夫', '女儿', '老夫妇',
       '拉杆', '蛇皮夹克', '眼罩', '镜片', '萨克斯', '绷带', '扫帚', '轮椅', '木头', '原木', '手杖', '气罐', '灯泡', '兔耳',
@@ -71,6 +73,16 @@ describe('一桩命案：出题逻辑', () => {
       for (const word of banned) {
         expect(clue, `${c.id} 线索包含剧透词「${word}」`).not.toContain(word);
       }
+    }
+  });
+
+  it('全部 86 位角色均拥有对应的 public/cards/*.webp 水彩卡面文件', () => {
+    expect(CHARACTERS.length).toBe(86);
+    const cardsDir = path.resolve(process.cwd(), 'public/cards');
+    for (const c of CHARACTERS) {
+      const p = path.join(cardsDir, `${c.id}.webp`);
+      expect(fs.existsSync(p), `缺少卡面文件 public/cards/${c.id}.webp`).toBe(true);
+      expect(fs.statSync(p).size, `卡面文件为空 public/cards/${c.id}.webp`).toBeGreaterThan(1024);
     }
   });
 });
