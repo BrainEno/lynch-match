@@ -379,6 +379,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   } | null>(null);
   const [sharing, setSharing] = useState(false);
   const [inspectChar, setInspectChar] = useState<string | null>(null);
+  const lowTimeWarned = useRef(false);
   const guests = useMemo(() => guestUniverses(level, run.grid), [level, run.grid]);
   const carried = run.carried ?? EMPTY_BANK;
   const [area, setArea] = useState({ w: 900, h: 600 });
@@ -519,6 +520,16 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         }
         return;
       }
+      const nextTime = inLucid ? cur.timeLeft : cur.timeLeft - 0.25;
+      if (nextTime > 32) {
+        lowTimeWarned.current = false;
+      } else if (!inLucid && cur.totalTime > 32 && nextTime <= 30 && nextTime > 0 && !lowTimeWarned.current) {
+        lowTimeWarned.current = true;
+        audio.lowTimeVoice();
+        setNotice('还剩 30 秒！');
+        later(() => setNotice(null), 2200);
+      }
+
       const stale = performance.now() - lastMatch.current > 6000;
       setRun((r) => {
         const lucidRem = (r.lucidLeft ?? 0) > 0 ? Math.max(0, (r.lucidLeft ?? 0) - 0.25) : 0;
