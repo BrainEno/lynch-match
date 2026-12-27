@@ -4,6 +4,7 @@ import { CHAPTERS, CHAPTER_MASTERY_STARS, LEVELS } from './levels';
 import { Portrait } from './art/Sprite';
 import { SpriteCameo } from './art/SpriteCameo';
 import { SPRITE_MAP, hasSprite } from './data/sprites';
+import { getCompanionPerk } from './data/companions';
 import {
   TIERS,
   TIER_ORDER,
@@ -564,6 +565,14 @@ export function Gallery({
                         {dUnlocked ? tr.unlockedAllModes : tr.lockedRedCurtain}
                       </span>
                       <span>{SPRITE_MAP[dc.id].caption}</span>
+                      {(() => {
+                        const perk = getCompanionPerk(dc.id);
+                        return perk ? (
+                          <div className="companion-perk-tag">
+                            <b>✦ 同行者天赋 · {perk.titleZh}</b>：{perk.descZh}
+                          </div>
+                        ) : null;
+                      })()}
                       <div className="detail-cameo-actions">
                         {!dUnlocked ? (
                           dCanAfford ? (
@@ -575,19 +584,37 @@ export function Gallery({
                               {tr.ticketShortfall(TICKET_SYMBOL, dCost - profile.credits)}
                             </span>
                           )
-                        ) : curtainOpen ? (
-                          <>
-                            <button type="button" className="btn sm primary" onClick={() => setReplayKey((k) => k + 1)}>
-                              {tr.replayAction}
-                            </button>
-                            <button type="button" className="btn sm" onClick={() => setCurtainOpen(false)}>
-                              {tr.closeCurtain}
-                            </button>
-                          </>
                         ) : (
-                          <button type="button" className="btn sm primary" onClick={openCurtain}>
-                            {tr.openCurtain}
-                          </button>
+                          <>
+                            {curtainOpen ? (
+                              <>
+                                <button type="button" className="btn sm primary" onClick={() => setReplayKey((k) => k + 1)}>
+                                  {tr.replayAction}
+                                </button>
+                                <button type="button" className="btn sm" onClick={() => setCurtainOpen(false)}>
+                                  {tr.closeCurtain}
+                                </button>
+                              </>
+                            ) : (
+                              <button type="button" className="btn sm primary" onClick={openCurtain}>
+                                {tr.openCurtain}
+                              </button>
+                            )}
+                            {onProfile && (
+                              <button
+                                type="button"
+                                className={'btn sm' + (profile.companion === dc.id ? ' on' : '')}
+                                onClick={() =>
+                                  onProfile((p) => ({
+                                    ...p,
+                                    companion: p.companion === dc.id ? null : dc.id,
+                                  }))
+                                }
+                              >
+                                {profile.companion === dc.id ? '✓ 正在同行（取消）' : '✦ 设为同行者'}
+                              </button>
+                            )}
+                          </>
                         )}
                       </div>
                     </div>

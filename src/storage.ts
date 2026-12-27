@@ -62,6 +62,8 @@ export interface Save {
   credits: number;
   /** 已兑换动态雪碧图的角色 ID 列表（一处兑换，全模式播放） */
   unlockedSprites: string[];
+  /** 当前携带的红房间同行者角色 ID（须已解锁动态雪碧图，连连看主线生效） */
+  companion?: string | null;
   /** 上次每日登录签到日期（YYYY-MM-DD） */
   lastLoginDate: string;
   /** 连续登录天数 */
@@ -86,6 +88,7 @@ export const defaultSave = (): Save => ({
   tutorialSeen: [],
   credits: 0,
   unlockedSprites: [],
+  companion: null,
   lastLoginDate: '',
   loginStreak: 0,
 });
@@ -171,6 +174,13 @@ export function normalizeSave(input: unknown): Save {
   const stars = sanitizeStars(d.stars);
   const best = sanitizeBest(d.best);
   const unlocked = int(d.unlocked, base.unlocked, 1, Math.max(1, LEVELS.length));
+  const unlockedSprites = Array.isArray(d.unlockedSprites)
+    ? Array.from(new Set(d.unlockedSprites.filter((x): x is string => typeof x === 'string' && x.length > 0)))
+    : [];
+  const companion =
+    typeof d.companion === 'string' && CHAR_MAP[d.companion] && unlockedSprites.includes(d.companion)
+      ? d.companion
+      : null;
   return {
     ...base,
     v: 3,
@@ -185,9 +195,8 @@ export function normalizeSave(input: unknown): Save {
     recent: normalizeRecent(d.recent),
     tutorialSeen: Array.isArray(d.tutorialSeen) ? d.tutorialSeen.filter((x) => typeof x === 'string').slice(0, 20) : [],
     credits: int(d.credits, 0, 0, 999999),
-    unlockedSprites: Array.isArray(d.unlockedSprites)
-      ? Array.from(new Set(d.unlockedSprites.filter((x): x is string => typeof x === 'string' && x.length > 0)))
-      : [],
+    unlockedSprites,
+    companion,
     lastLoginDate: typeof d.lastLoginDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.lastLoginDate) ? d.lastLoginDate : '',
     loginStreak: int(d.loginStreak, 0, 0, 9999),
   };

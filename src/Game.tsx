@@ -4,6 +4,7 @@ import { CHAR_MAP, UNI } from './data/characters';
 import { Portrait } from './art/Sprite';
 import { SpriteCameo } from './art/SpriteCameo';
 import { SPRITE_MAP, hasSprite } from './data/sprites';
+import { getCompanionPerk, type CompanionPerk } from './data/companions';
 import {
   TICKET_SYMBOL,
   calcLinkReward,
@@ -266,6 +267,29 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   const settings = profile.settings;
   const isDaily = !!dailyKey;
   const boss = isDaily ? null : getBossConfig(level.id);
+  const companionId =
+    !isDaily && profile.companion && isSpriteUnlocked(profile.companion, profile.unlockedSprites)
+      ? profile.companion
+      : null;
+  const companionPerk = useMemo(() => getCompanionPerk(companionId), [companionId]);
+  const companionPerkRef = useRef<CompanionPerk | null>(companionPerk);
+  companionPerkRef.current = companionPerk;
+  const companionHintsRef = useRef(0);
+  const lucidTarget = companionPerk?.lucidTarget ?? LUCID_CHARGE_TARGET;
+  const effectiveComboCap = companionPerk?.comboCap ?? COMBO_CAP;
+
+  const applyCompanionToRun = useCallback((base: Run, perk: CompanionPerk | null): Run => {
+    if (!perk) return base;
+    const noShuffle = (base.pacts ?? []).includes('noShuffle');
+    const bonusTime = perk.timeBonusPct ? Math.round(base.totalTime * perk.timeBonusPct) : 0;
+    return {
+      ...base,
+      totalTime: base.totalTime + bonusTime,
+      timeLeft: base.timeLeft + bonusTime,
+      coffee: base.coffee + (perk.extraCoffee ?? 0),
+      shuffles: noShuffle ? base.shuffles : base.shuffles + (perk.extraShuffles ?? 0),
+    };
+  }, []);
 
   const [selectedPacts, setSelectedPacts] = useState<PactId[]>(() => resume?.pacts ?? []);
   const [run, setRun] = useState<Run>(() => {
@@ -751,6 +775,8 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       const maxTurns = lucidActive ? 3 : 2;
       const path = findPath(r.grid, sp, pos, maxTurns);
       if (!path) {
+        const perk = companionPerkRef.current;
+        const pen = perk?.mistakePenalty ?? MISTAKE_PENALTY;
         setShakeIds([cur, id]);
         later(() => setShakeIds([]), 380);
         setSel(null);
@@ -758,13 +784,13 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         buzz([15, 40, 15]);
         setRun((x) => ({
           ...x,
-          combo: 0,
+          combo: perk?.keepComboOnMistake ? x.combo : 0,
           causalChain: 0,
-          lucidCharge: Math.max(0, (x.lucidCharge ?? 0) - 1),
+          lucidCharge: perk?.keepLucidOnMistake ? (x.lucidCharge ?? 0) : Math.max(0, (x.lucidCharge ?? 0) - 1),
           mistakes: x.mistakes + 1,
-          timeLeft: Math.max(0, x.timeLeft - MISTAKE_PENALTY),
+          timeLeft: Math.max(0, x.timeLeft - pen),
         }));
-        setNotice(`错误连接 · −${MISTAKE_PENALTY} 秒`);
+        setNotice(`错误连接 · −${pen} 秒`);
         later(() => setNotice(null), 1200);
         return;
       }
@@ -815,8 +841,11 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       setSel(null);
       setHintIds([]);
 
+      const perk = companionPerkRef.current;
       const now = performance.now();
-      const combo = now - lastMatch.current < 6000 || lucidActive ? r.combo + 1 : 1;
+      const comboWin = perk?.comboWindowMs ?? 6000;
+      const comboCap = perk?.comboCap ?? COMBO_CAP;
+      const combo = now - lastMatch.current < comboWin || lucidActive ? r.combo + 1 : 1;
       lastMatch.current = now;
       audio.match(combo);
       buzz(combo >= 4 || isCausal ? [10, 20, 18] : 12);
@@ -840,15 +869,18 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       let causalTime = 0;
       let nextLucidCharge = r.lucidCharge ?? 0;
       let nextLucidLeft = r.lucidLeft ?? 0;
+      const targetCharge = perk?.lucidTarget ?? LUCID_CHARGE_TARGET;
 
       if (isCausal) {
         nextCausalChain = (r.causalChain ?? 0) + 1;
         causalScore = 150 * Math.min(nextCausalChain, 6);
-        causalTime = (r.pacts ?? []).includes('timeRift') ? CAUSAL_TIME_BONUS * 2 : CAUSAL_TIME_BONUS;
+        causalTime =
+          ((r.pacts ?? []).includes('timeRift') ? CAUSAL_TIME_BONUS * 2 : CAUSAL_TIME_BONUS) +
+          (perk?.extraCausalTime ?? 0);
         audio.causal(nextCausalChain);
         if (!lucidActive) {
           nextLucidCharge += 1;
-          if (nextLucidCharge >= LUCID_CHARGE_TARGET) {
+          if (nextLucidCharge >= targetCharge) {
             nextLucidCharge = 0;
             nextLucidLeft = LUCID_DURATION_SEC;
             audio.lucid();
@@ -867,6 +899,22 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         later(() => setNotice(null), 1600);
       }
 
+      const nextPairsDone = r.pairsDone + 1;
+      let bonusHint = 0;
+      if (
+        perk?.hintEveryPairs &&
+        nextPairsDone % perk.hintEveryPairs === 0 &&
+        companionHintsRef.current < 2 &&
+        !(r.pacts ?? []).includes('noHint')
+      ) {
+        companionHintsRef.current += 1;
+        bonusHint = 1;
+        if (!isCausal) {
+          setNotice(`✦ ${perk.titleZh} · 回复 +1 次提示`);
+          later(() => setNotice(null), 1500);
+        }
+      }
+
       const isNew = !profileRef.current.seen[tile.t] && !r.found.includes(tile.t);
       onProfile((p) => ({ ...p, seen: { ...p.seen, [tile.t]: (p.seen[tile.t] || 0) + 1 } }));
       if (isNew) {
@@ -875,14 +923,16 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         setToasts([{ key: k, t: tile.t }]);
         later(() => setToasts((ts) => ts.filter((x) => x.key !== k)), 2000);
       }
+      const pairGain = Math.round(100 * Math.min(combo, comboCap) * (perk?.scoreMult ?? 1));
       const next: Run = {
         ...r,
         grid,
         combo,
         maxCombo: Math.max(r.maxCombo, combo),
-        score: r.score + 100 * Math.min(combo, COMBO_CAP) + causalScore,
+        score: r.score + pairGain + causalScore,
         timeLeft: r.timeLeft + timeRefund(level, combo) + causalTime,
-        pairsDone: r.pairsDone + 1,
+        hints: r.hints + bonusHint,
+        pairsDone: nextPairsDone,
         found: isNew ? [...r.found, tile.t] : r.found,
         causalChain: nextCausalChain,
         maxCausal: Math.max(r.maxCausal ?? 0, nextCausalChain),
@@ -925,10 +975,11 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   };
   const useCoffee = () => {
     if (phase !== 'play' || run.coffee <= 0) return;
+    const sec = companionPerkRef.current?.coffeeSeconds ?? 20;
     audio.coffee();
-    setNotice('一杯好咖啡，+20 秒');
+    setNotice(`一杯好咖啡，+${sec} 秒`);
     later(() => setNotice(null), 1600);
-    setRun((r) => ({ ...r, coffee: r.coffee - 1, timeLeft: r.timeLeft + 20 }));
+    setRun((r) => ({ ...r, coffee: r.coffee - 1, timeLeft: r.timeLeft + sec }));
   };
 
   const setSize = (v: number) => onProfile((p) => ({ ...p, settings: { ...p.settings, cardSize: v, auto: false } }));
@@ -975,6 +1026,17 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
     return tile && !tile.wall && !tile.veil ? CHAR_MAP[tile.t] ?? null : null;
   }, [sel, run.grid, silentPact]);
 
+  const unlockedCompanions = useMemo(() => {
+    if (isDaily) return [];
+    return Object.keys(SPRITE_MAP).filter((id) => CHAR_MAP[id] && isSpriteUnlocked(id, profile.unlockedSprites));
+  }, [isDaily, profile.unlockedSprites]);
+
+  const previewTime = useMemo(() => {
+    const base = selectedPacts.includes('timeRift') ? Math.max(15, Math.round(run.totalTime * 0.8)) : run.totalTime;
+    const bonus = companionPerk?.timeBonusPct ? Math.round(base * companionPerk.timeBonusPct) : 0;
+    return base + bonus;
+  }, [run.totalTime, selectedPacts, companionPerk]);
+
   const visualGravityText = projectedGravityLabel(activeGravity, transposed);
   const mobilePortrait = isCompact && isPortraitScreen;
 
@@ -1010,13 +1072,13 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         )}
         <div
           className={'lucid-pill' + (lucidLeft > 0 ? ' active' : '')}
-          title={lucidLeft > 0 ? '清醒梦时刻：倒计时暂停，连线允许 3 拐弯' : '因果连锁充能（满 3 格触发清醒梦时刻）'}
+          title={lucidLeft > 0 ? '清醒梦时刻：倒计时暂停，连线允许 3 拐弯' : `因果连锁充能（满 ${lucidTarget} 格触发清醒梦时刻）`}
         >
           {lucidLeft > 0 ? (
             <span>✦ {mobilePortrait ? `${Math.ceil(lucidLeft)}s` : `清醒梦 ${Math.ceil(lucidLeft)}s`}</span>
           ) : (
-            <span className="lucid-pips" aria-label={`清醒梦充能 ${lucidCharge}/${LUCID_CHARGE_TARGET}`}>
-              {Array.from({ length: LUCID_CHARGE_TARGET }, (_, i) => (
+            <span className="lucid-pips" aria-label={`清醒梦充能 ${lucidCharge}/${lucidTarget}`}>
+              {Array.from({ length: lucidTarget }, (_, i) => (
                 <i key={i} className={i < lucidCharge ? 'on' : ''} />
               ))}
             </span>
@@ -1024,7 +1086,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         </div>
         {!mobilePortrait && run.combo > 1 && (
           <div className="combo" key={run.combo}>
-            连击 ×{Math.min(run.combo, COMBO_CAP)}
+            连击 ×{Math.min(run.combo, effectiveComboCap)}
           </div>
         )}
         <div className="stat stat-score">
@@ -1051,7 +1113,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       {mobilePortrait && phase === 'play' && (run.combo > 1 || causalChain > 0) && (
         <div className="mobile-streak-ribbon" aria-hidden="true">
           {causalChain > 0 && <span className="causal-pill">⚡ 因果 ×{causalChain}</span>}
-          {run.combo > 1 && <span className="combo">连击 ×{Math.min(run.combo, COMBO_CAP)}</span>}
+          {run.combo > 1 && <span className="combo">连击 ×{Math.min(run.combo, effectiveComboCap)}</span>}
         </div>
       )}
       {showSettings && (
@@ -1218,7 +1280,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
               {isDaily && <span className="tag bank">每日挑战</span>}
               {mechanics(level).length === 0 ? <span className="tag">经典规则</span> : mechanics(level).map((m) => <span className="tag" key={m}>{m}</span>)}
               <span className="tag">
-                限时 {fmt(selectedPacts.includes('timeRift') ? Math.max(15, Math.round(run.totalTime * 0.8)) : run.totalTime)}
+                限时 {fmt(previewTime)}
               </span>
               {guests.length > 0 && <span className="tag guest">跨宇宙客串 · {guests.map((u) => UNI[u].zh).join('、')}</span>}
               {!isDaily && carried.hints + carried.shuffles + carried.coffee > 0 && (
@@ -1230,6 +1292,55 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                 </span>
               )}
             </div>
+            {!isDaily && (
+              <div className="companion-box">
+                <div className="companion-head">
+                  <span>✦ 红房间同行者 · 典藏天赋</span>
+                  {companionPerk && companionId ? (
+                    <b className="companion-active-name">{CHAR_MAP[companionId]?.zh} · {companionPerk.titleZh}</b>
+                  ) : (
+                    <span className="pact-hint">携带已解锁的动态角色获得专属加成</span>
+                  )}
+                </div>
+                {unlockedCompanions.length > 0 ? (
+                  <>
+                    <div className="companion-row">
+                      <button
+                        type="button"
+                        className={'companion-chip' + (!companionId ? ' on' : '')}
+                        onClick={() => onProfile((p) => ({ ...p, companion: null }))}
+                      >
+                        无同行
+                      </button>
+                      {unlockedCompanions.map((id) => {
+                        const ch = CHAR_MAP[id];
+                        const on = companionId === id;
+                        return (
+                          <button
+                            type="button"
+                            key={id}
+                            className={'companion-chip' + (on ? ' on' : '')}
+                            onClick={() => onProfile((p) => ({ ...p, companion: on ? null : id }))}
+                          >
+                            <Portrait id={id} className="companion-chip-art" />
+                            <span>{ch.zh}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {companionPerk && (
+                      <div className="companion-perk-desc">
+                        ✦ {companionPerk.titleZh}：{companionPerk.descZh}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="companion-perk-desc muted">
+                    在收藏馆用 {TICKET_SYMBOL} 梦境票解锁典藏动态角色后，即可在此携其同行。
+                  </div>
+                )}
+              </div>
+            )}
             {!isDaily && (
               <div className="pact-box">
                 <div className="pact-head">
@@ -1273,9 +1384,10 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                 onClick={() => {
                   audio.unlock();
                   lastMatch.current = 0;
-                  if (!isDaily && selectedPacts.length > 0) {
+                  companionHintsRef.current = 0;
+                  if (!isDaily && (selectedPacts.length > 0 || companionPerk)) {
                     const fresh = createStrategicRun(level, profile.bank ?? EMPTY_BANK, selectedPacts, dailyGrid, false);
-                    setRun(fresh);
+                    setRun(applyCompanionToRun(fresh, companionPerk));
                   }
                   setPhase('play');
                 }}
