@@ -90,6 +90,16 @@ export const CHARACTERS: Character[] = [
   C('catherine', '凯瑟琳·马特尔', 'Catherine Martell', 'tp', '双峰', 'roadhouse', '锯木厂里心机最深的铁腕女掌门，连死里逃生都成了她反击的筹码。'),
   C('majorbriggs', '布里格斯少校', 'Major Garland Briggs', 'tp', '双峰 / 双峰：回归', 'lodge', '执掌蓝书计划的空军少校，在森林深处的白光里看见了爱与恐惧的边界。'),
   C('janiee', '珍妮-E·琼斯', 'Janey-E Jones', 'tp', '双峰：回归', 'mulholland', '把迷糊的道吉照顾得无微不至，却敢在公园里当面把高利贷训得服服帖帖。'),
+  C('annie', '安妮·布莱克本', 'Annie Blackburn', 'tp', '双峰', 'roadhouse', '在修道院与双 R 餐厅之间寻得片刻温柔，却因爱上库珀被卷进黑屋的迷雾。'),
+  C('leo', '里奥·约翰逊', 'Leo Johnson', 'tp', '双峰', 'woods', '穿梭在夜间森林里的暴戾卡车司机，红靴子踩碎了小镇平静的表象。'),
+  C('maddy', '玛蒂·弗格森', 'Maddy Ferguson', 'tp', '双峰', 'woods', '顶着一模一样的面容回到双峰，在眼镜片后悄悄替逝去的表姐追查真相。'),
+  C('ronette', '罗内特·普拉斯基', 'Ronette Pulaski', 'tp', '双峰 / 与火同行', 'woods', '穿过铁路桥幸存下来的目击者，眼底映着那晚森林里无法言说的恐惧。'),
+  C('haroldsmith', '哈罗德·史密斯', 'Harold Smith', 'tp', '双峰', 'woods', '终年足不出户的兰花守护者，替劳拉秘密藏起了那本最致命的日记。'),
+  C('jerryhorne', '杰瑞·霍恩', 'Jerry Horne', 'tp', '双峰 / 双峰：回归', 'woods', '带着法式三明治与奇思妙想晃荡全镇的弟弟，总在迷路时看见更荒诞的幻象。'),
+  C('tammy', '塔米·普雷斯顿', 'Tammy Preston', 'tp', '双峰：回归', 'industrial', '蓝玫瑰专案组最冷静敏锐的年轻探员，一笔笔记录下那些不可思议的异象。'),
+  C('richardhorne', '理查德·霍恩', 'Richard Horne', 'tp', '双峰：回归', 'roadhouse', '在公路酒吧与荒原之间肆意施暴的危险分子，冷笑里找不到一丝悔意。'),
+  C('mitchum', '米彻姆兄弟', 'The Mitchum Brothers', 'tp', '双峰：回归', 'mulholland', '拉斯维加斯赌场里脾气火爆却重情重义的兄弟，一块樱桃派就能赢下他们的忠诚。'),
+  C('bushnell', '布什内尔·马林斯', 'Bushnell Mullins', 'tp', '双峰：回归', 'mulholland', '曾经挥拳上擂台的保险公司老派老板，始终替迷糊的道吉留着那道温厚退路。'),
   // 穆赫兰道
   C('betty', '贝蒂·埃尔姆斯', 'Betty Elms', 'md', '穆赫兰道', 'mulholland', '带着梦想抵达好莱坞的金发女孩，梦越亮，阴影越深。'),
   C('rita', '丽塔', 'Rita / Camilla', 'md', '穆赫兰道', 'mulholland', '在车祸之后失去名字，只剩下一个蓝色的盒子和一把钥匙。'),
@@ -104,6 +114,8 @@ export const CHARACTERS: Character[] = [
   C('coco', '可可·莱努瓦', 'Coco Lenoix', 'md', '穆赫兰道', 'mulholland', '手握庭院钥匙的好莱坞房东，在梦与现实的交界处投来复杂目光。'),
   C('castigliane', '卡斯蒂利亚内兄弟', 'Luigi Castigliane', 'md', '穆赫兰道', 'mulholland', '只抿一口浓缩咖啡便吐进餐巾的幕后大佬，一句话就能改写整部电影选角。'),
   C('camilla', '卡米拉·罗兹', 'Camilla Rhodes', 'md', '穆赫兰道', 'mulholland', '「就是这位姑娘。」——站在现实聚光灯中央的明星，也是所有嫉妒与心碎的起点。'),
+  C('bluehaired', '蓝发女士', 'Blue-Haired Lady', 'md', '穆赫兰道', 'velvet', '沉默俱乐部包厢高处静坐的神秘观演者，只吐出一声低沉的「安静」。'),
+  C('emcee', '沉默俱乐部报幕人', 'Club Silencio Emcee', 'md', '穆赫兰道', 'velvet', '在聚光灯下宣布「没有乐队，一切都是录音」，亲手撕开整场幻梦。'),
   // 蓝丝绒
   C('jeffrey', '杰弗里·博蒙特', 'Jeffrey Beaumont', 'bv', '蓝丝绒', 'velvet', '在草丛里捡到一只耳朵的少年，他透过衣橱的百叶窗偷看了成年人的世界。'),
   C('dorothy', '桃乐丝·瓦伦斯', 'Dorothy Vallens', 'bv', '蓝丝绒', 'velvet', '在红灯下唱着《蓝丝绒》的歌女，蓝色的丝绒是她的伤口。'),
@@ -135,11 +147,13 @@ export const CHARACTERS: Character[] = [
   C('planetman', '星球上的人', 'The Man in the Planet', 'eh', '橡皮头', 'industrial', '在开裂的星球窗边拉动操纵杆，决定了这一切的运转。'),
   C('maryx', '玛丽·X', 'Mary X', 'eh', '橡皮头', 'industrial', '一头爆炸状的卷发，是整场家宴里所有焦虑的避雷针。'),
   C('mrx', '比尔·X', 'Bill X', 'eh', '橡皮头', 'industrial', '餐桌上对着迷你烤鸡僵硬大笑的古怪岳父，三十年的水管工生涯早已麻木了手臂。'),
+  C('girlhall', '走廊对面的女孩', 'Beautiful Girl Across the Hall', 'eh', '橡皮头', 'industrial', '敲响亨利房门的神秘金发邻居，把整座工业公寓拖进更深沉的夜梦。'),
   // 象人
   C('merrick', '约翰·梅里克', 'John Merrick', 'em', '象人', 'sepia', '"我不是大象，我是人。"他在帽兜里拼着一座纸质的教堂。'),
   C('treves', '特雷弗斯医生', 'Dr. Frederick Treves', 'em', '象人', 'sepia', '一边愧疚、一边善良的医生，礼帽下的目光总在自责。'),
   C('bytes', '拜茨', 'Bytes', 'em', '象人', 'sepia', '喝着酒、拿着手杖的守夜人，把别人的痛苦当作门票。'),
   C('kendal', '肯达尔夫人', 'Mrs. Madge Kendal', 'em', '象人', 'sepia', '伦敦舞台上光芒四射的名伶，用一首《罗密欧与朱丽叶》让梅里克第一次走进剧院。'),
+  C('mothershead', '莫瑟斯黑德护士长', 'Mrs. Mothershead', 'em', '象人', 'sepia', '嘴硬心软的医院护士长，严厉却真心护着梅里克的每一分尊严。'),
   // 沙丘
   C('paul', '保罗·厄崔迪', 'Paul Atreides', 'du', '沙丘', 'dune', '"沉睡者必须醒来。"整片蓝色的眼睛，注视着沙漠与未来。'),
   C('baron', '哈肯能男爵', 'Baron Harkonnen', 'du', '沙丘', 'giedi', '浑身是脓疮的漂浮者，把残忍当作美食。'),
@@ -150,15 +164,21 @@ export const CHARACTERS: Character[] = [
   C('sandworm', '沙虫', 'Shai-Hulud', 'du', '沙丘', 'dune', '沙漠真正的主人，同心圆的嘴里有无数闪光的牙。'),
   C('chani', '契妮', 'Chani', 'du', '沙丘', 'dune', '屡次在保罗预知梦里现身的弗雷曼战士，陪伴他穿越厄拉科斯的烈焰与沙暴。'),
   C('gurney', '哥尼·哈莱克', 'Gurney Halleck', 'du', '沙丘', 'dune', '左手弹巴利塞特琴、右手持战刃的厄崔迪剑术大师，至死效忠于年轻公爵。'),
+  C('leto', '雷托公爵', 'Duke Leto Atreides', 'du', '沙丘', 'dune', '明知厄拉科斯是陷阱仍率族前往的贵族领袖，在离别前写下「沉睡者必须醒来」。'),
+  C('duncan', '邓肯·艾达荷', 'Duncan Idaho', 'du', '沙丘', 'dune', '率先深入沙漠与弗雷曼人结盟的厄崔迪剑士，以性命护下年轻公爵的逃生之路。'),
+  C('stilgar', '斯蒂尔格', 'Stilgar', 'du', '沙丘', 'dune', '沉稳刚毅的弗雷曼领袖，最先在保罗身上看见了沙漠传说里的救世征兆。'),
+  C('irulan', '伊勒兰公主', 'Princess Irulan', 'du', '沙丘', 'dune', '在星际帝国的帷幕前低语开场——「开始是一个非常微妙的时刻。」'),
   // 史崔特
   C('alvin', '阿尔文·史崔特', 'Alvin Straight', 'ss', '史崔特先生的故事', 'field', '骑着割草机穿过整个中西部，只为去看一眼自己的兄弟。'),
   C('rose', '罗丝', 'Rose Straight', 'ss', '史崔特先生的故事', 'field', '说话慢吞吞、做鸟屋的女儿，沉默里有最诚实的爱。'),
+  C('lyle', '莱尔·史崔特', 'Lyle Straight', 'ss', '史崔特先生的故事', 'field', '十年未曾联络的兄长，在看见弟弟骑着割草机抵达门口时红了眼眶。'),
   // 内陆帝国
   C('nikki', '妮基·格蕾丝', 'Nikki Grace / Susan Blue', 'ie', '内陆帝国', 'empire', '角色吞噬演员，两张脸在片场与梦之间叠印。'),
   C('lostgirl', '迷失的女孩', 'The Lost Girl', 'ie', '内陆帝国', 'empire', '在旅馆里哭着看电视的女孩，电视里是一家戴着兔耳的人。'),
   C('phantom', '幻影', 'The Phantom', 'ie', '内陆帝国', 'empire', '嘴里亮着灯泡的男人，红光里是一张怎么也捉不住的脸。'),
   C('rabbit', '兔子', 'The Rabbits', 'ie', '内陆帝国 / 兔子', 'empire', '穿西装的兔头一家，笑声罐头在每一句台词后响起。'),
   C('kingsley', '金斯利·斯图尔特', 'Kingsley Stewart', 'ie', '内陆帝国', 'empire', '执导翻拍片《高空明日》的英国导演，迟迟才说出口那个片场诅咒。'),
+  C('visitor1', '1 号访客', 'Visitor #1', 'ie', '内陆帝国', 'empire', '开场敲开妮基家门的神秘波兰邻居，几句怪诞预言让现实与电影彻底重叠。'),
 ];
 
 export const CHAR_MAP: Record<string, Character> = Object.fromEntries(CHARACTERS.map((c) => [c.id, c]));
