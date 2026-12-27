@@ -31,7 +31,7 @@ export const QUIZ_MODES: ModeDef[] = [
   { id: 'classic', label: '经典', sub: '10 题 · 12 秒', desc: '10 道题，3 条命，稳稳指认。', total: 10, roundTime: 12, globalTime: 0, lives: 3 },
   { id: 'flash',   label: '闪电', sub: '60 秒快答',   desc: '60 秒内答尽可能多，3 条命，手要快。', total: 999, roundTime: 0, globalTime: 60, lives: 3 },
   { id: 'abyss',   label: '深渊', sub: '20 题 · 10 秒', desc: '20 道题，只有 2 条命，没有余裕。', total: 20, roundTime: 10, globalTime: 0, lives: 2 },
-  { id: 'silent',  label: '静默俱乐部', sub: '12 题 · 看不见脸', desc: '幕布遮住面孔：只凭台词与出处指认，12 道题、3 条命。', total: 12, roundTime: 15, globalTime: 0, lives: 3, noFace: true },
+  { id: 'silent',  label: '静默俱乐部', sub: '12 题 · 看不见脸', desc: '幕布遮住面孔：只凭档案侧写与出处指认，12 道题、3 条命。', total: 12, roundTime: 15, globalTime: 0, lives: 3, noFace: true },
   { id: 'marathon', label: '马拉松', sub: '30 题 · 8 秒', desc: '30 道题，每题 8 秒，2 条命——看你能撑到第几题。', total: 30, roundTime: 8, globalTime: 0, lives: 2 },
 ];
 
@@ -554,9 +554,9 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
 
   const kindLabel = (k: Kind) => {
     if (k === 'who') return '这是谁？';
-    if (k === 'quote') return '这句台词属于谁？';
+    if (k === 'quote') return '这份档案侧写属于谁？';
     if (k === 'work') return '这个角色出自哪部作品？';
-    return '哪句是TA的台词？';
+    return '哪份侧写属于 TA？';
   };
 
   const showPortrait = !q || (!activeMode.noFace && q.kind !== 'quote');
@@ -603,7 +603,7 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
             <p>
               {isDaily
                 ? '今天的档案已经摆在桌上。五张面孔，五个问题，只有今天这一轮。'
-                : <>红房间里有 {CHARACTERS.length} 张面孔。有人从幕后走出来，有人只留下一句台词。<br />你能认出他们是谁吗？</>}
+                : <>红房间里有 {CHARACTERS.length} 张面孔。有人从幕后走出来，有人只留下一段档案侧写。<br />你能认出他们是谁吗？</>}
             </p>
 
             {!isDaily && (
@@ -743,7 +743,7 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
                       {picked === '__timeout__' ? '时间到了。' : picked === q.answer ? '指认正确。' : '指认错误。'}
                       {wagerNote && <span className="quiz-wager-note"> {wagerNote}</span>}
                       {q.kind === 'pick-line'
-                        ? <><span className="quiz-feedback-sub"> —— {q.character.zh} 的台词是：</span><div className="quiz-feedback-line">“{q.answer}”</div></>
+                        ? <><span className="quiz-feedback-sub"> —— {q.character.zh} 的档案侧写是：</span><div className="quiz-feedback-line">“{q.answer}”</div></>
                         : <>{' '}答案：<b>{q.answer}</b><span className="quiz-feedback-sub"> —— {q.character.zh} · {q.character.work}</span></>}
                     </div>
                     <div className="quiz-next-row">

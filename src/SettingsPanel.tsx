@@ -95,6 +95,17 @@ export function SettingsPanel({ profile, onProfile, currentSize }: Props) {
           {s.reduceMotion ? tr.on : tr.off}
         </button>
       </div>
+      <div className="line">
+        <span>
+          {lang === 'en' ? 'Red Room Dark Mode' : '红房间暗色主题'}
+          <small style={{ display: 'block', opacity: 0.55, fontSize: '.68rem', letterSpacing: '.04em' }}>
+            {lang === 'en' ? 'Velvet obsidian stage & crimson glow' : '黑绒舞台与暖金暗红氛围，更沉浸的夜间模式'}
+          </small>
+        </span>
+        <button className={'btn sm' + (s.darkRoom ? ' on' : '')} onClick={() => set({ darkRoom: !s.darkRoom })}>
+          {s.darkRoom ? tr.on : tr.off}
+        </button>
+      </div>
       <h4>{tr.musicHead}</h4>
       <div className="line">
         <span>{tr.bgMusic}</span>

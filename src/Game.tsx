@@ -184,6 +184,7 @@ interface TileProps {
   fresh: boolean;
   sealReady: boolean;
   silent: boolean;
+  corruptSec?: number;
   onPick: (id: number) => void;
   onHover: (t: string | null) => void;
   onFlash: (t: string) => void;
@@ -205,6 +206,7 @@ const TileView = memo(function TileView({
   fresh,
   sealReady,
   silent,
+  corruptSec,
   onPick,
   onHover,
   onFlash,
@@ -225,6 +227,7 @@ const TileView = memo(function TileView({
     dejaShift && 'deja-shift',
     masked && 'masked',
     fresh && 'fresh',
+    corruptSec !== undefined && 'corrupt',
   ]
     .filter(Boolean)
     .join(' ');
@@ -253,6 +256,11 @@ const TileView = memo(function TileView({
       {tile.sealed && !tile.veil && (
         <span className="seal-badge" aria-hidden="true">
           {sealReady ? '✦' : '◆'}
+        </span>
+      )}
+      {corruptSec !== undefined && !tile.veil && (
+        <span className="corrupt-badge" aria-label={`红幕腐化剩余 ${Math.ceil(corruptSec)} 秒`}>
+          {Math.ceil(corruptSec)}
         </span>
       )}
     </button>
@@ -292,6 +300,11 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   const idleAcc = useRef(0);
   const idleWarned = useRef(false);
   const mistakeStreakRef = useRef(0);
+  // 红幕腐化：id -> 剩余倒计时（秒）。限时内消除救下奖励 +250 分与 +3s，超时侵蚀 −4s 并断连击
+  const [corruptMap, setCorruptMap] = useState<Record<number, number>>({});
+  const corruptMapRef = useRef<Record<number, number>>({});
+  corruptMapRef.current = corruptMap;
+  const corruptAcc = useRef(0);
   const lucidTarget = companionPerk?.lucidTarget ?? LUCID_CHARGE_TARGET;
   const effectiveComboCap = companionPerk?.comboCap ?? COMBO_CAP;
 
@@ -535,6 +548,55 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           setNotice(`红房间凝视 · 犹豫停电 −${HESITATION_TIME_DRAIN} 秒`);
           later(() => setNotice(null), 1800);
           laterBlack(() => setDark(false), HESITATION_DARK_MS);
+        }
+      }
+
+      // 红幕腐化：限时救牌制造优先级冲突（仅在非每日、非清醒梦停表期间运行）
+      if (level.corrupt && level.corrupt > 0 && !isDaily && (runRef.current.lucidLeft ?? 0) <= 0) {
+        const curMap = corruptMapRef.current;
+        const aliveIds = new Set<number>();
+        runRef.current.grid.forEach((row) => row.forEach((t) => t && !t.wall && !t.veil && aliveIds.add(t.id)));
+        const nextMap: Record<number, number> = {};
+        let expiredCount = 0;
+        let mapChanged = false;
+        for (const [k, v] of Object.entries(curMap)) {
+          const id = Number(k);
+          if (!aliveIds.has(id)) {
+            mapChanged = true;
+            continue;
+          }
+          const nv = v - 0.25;
+          if (nv <= 0) {
+            expiredCount += 1;
+            mapChanged = true;
+          } else {
+            nextMap[id] = nv;
+            mapChanged = true;
+          }
+        }
+        if (expiredCount > 0) {
+          audio.fail();
+          setRun((r) => ({ ...r, combo: 0, timeLeft: Math.max(0, r.timeLeft - 4 * expiredCount) }));
+          setNotice(`红幕侵蚀 · −${4 * expiredCount} 秒`);
+          later(() => setNotice(null), 1600);
+        }
+        corruptAcc.current += 0.25;
+        if (corruptAcc.current >= level.corrupt && Object.keys(nextMap).length < 2) {
+          corruptAcc.current = 0;
+          const clean: Tile[] = [];
+          runRef.current.grid.forEach((row) =>
+            row.forEach((t) => t && !t.wall && !t.veil && nextMap[t.id] === undefined && clean.push(t)),
+          );
+          if (clean.length > 0) {
+            const target = clean[(levelId * 7 + runRef.current.pairsDone * 3 + Math.floor(idleAcc.current * 4)) % clean.length];
+            nextMap[target.id] = 15;
+            audio.warn();
+            mapChanged = true;
+          }
+        }
+        if (mapChanged) {
+          corruptMapRef.current = nextMap;
+          setCorruptMap(nextMap);
         }
       }
 
@@ -860,6 +922,14 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       }
 
       // ---- 成功消除 ----
+      const rescuedCorrupt = (corruptMapRef.current[st.id] !== undefined ? 1 : 0) + (corruptMapRef.current[tile.id] !== undefined ? 1 : 0);
+      if (rescuedCorrupt > 0) {
+        const cleaned = { ...corruptMapRef.current };
+        delete cleaned[st.id];
+        delete cleaned[tile.id];
+        corruptMapRef.current = cleaned;
+        setCorruptMap(cleaned);
+      }
       idleAcc.current = 0;
       idleWarned.current = false;
       mistakeStreakRef.current = 0;
@@ -993,13 +1063,19 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         later(() => setToasts((ts) => ts.filter((x) => x.key !== k)), 2000);
       }
       const pairGain = Math.round(100 * Math.min(combo, comboCap) * (perk?.scoreMult ?? 1));
+      const rescueScore = rescuedCorrupt * 250;
+      const rescueTime = rescuedCorrupt * 3;
+      if (rescuedCorrupt > 0 && !isCausal) {
+        setNotice(`✦ 净化红幕 · +${rescueScore} 分 · +${rescueTime}s`);
+        later(() => setNotice(null), 1500);
+      }
       const next: Run = {
         ...r,
         grid,
         combo,
         maxCombo: Math.max(r.maxCombo, combo),
-        score: r.score + pairGain + causalScore,
-        timeLeft: r.timeLeft + timeRefund(level, combo) + causalTime + waveTimeBonus,
+        score: r.score + pairGain + causalScore + rescueScore,
+        timeLeft: r.timeLeft + timeRefund(level, combo) + causalTime + waveTimeBonus + rescueTime,
         hints: r.hints + bonusHint,
         pairsDone: nextPairsDone,
         pairsTotal: r.pairsTotal + wavePairsAdded,
@@ -1191,6 +1267,13 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           {run.combo > 1 && <span className="combo">连击 ×{Math.min(run.combo, effectiveComboCap)}</span>}
         </div>
       )}
+      {!isDaily && levelId === 1 && phase === 'play' && run.pairsDone < 3 && (
+        <div className="l1-coach" role="status">
+          {run.pairsDone === 0 && '上手提示：点两张相同的面孔（最多拐 2 个弯）即可消除；出错会扣时。'}
+          {run.pairsDone === 1 && '干得好！连续消除维持连击并回补时间。点右上角 ⚙ 设置可调音量与「红房间」暗色主题。'}
+          {run.pairsDone === 2 && '再消一对即可感受【因果连锁】——打通新通路会充能触发清醒梦停表！'}
+        </div>
+      )}
       {showSettings && (
         <div className="pop">
           <SettingsPanel profile={profile} onProfile={onProfile} currentSize={size} />
@@ -1225,6 +1308,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                 fresh={freshIds.includes(tile.id)}
                 sealReady={sealReady}
                 silent={silentPact}
+                corruptSec={corruptMap[tile.id]}
                 onPick={onPick}
                 onHover={setHover}
                 onFlash={flashName}

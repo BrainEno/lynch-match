@@ -2933,3 +2933,92 @@ input[type=range] { accent-color: var(--vermilion); width: 120px; }
   border: 1px solid rgba(255, 210, 125, .36);
   white-space: nowrap;
 }
+
+/* ---------- 红房间腐化：限时救牌（颜色 + 数字双编码，兼顾无障碍） ---------- */
+@keyframes corruptPulse {
+  0%, 100% { box-shadow: 0 0 0 2px #d91c2b, 0 0 10px rgba(217, 28, 43, .45); }
+  50% { box-shadow: 0 0 0 3px #ff4d5a, 0 0 18px rgba(255, 77, 90, .82); }
+}
+.tile.corrupt {
+  border-color: #d91c2b;
+  animation: corruptPulse 1.1s ease-in-out infinite;
+  z-index: 3;
+}
+.corrupt-badge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 4px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: .68rem;
+  font-weight: 800;
+  line-height: 1;
+  color: #fff6f2;
+  background: #c81b2a;
+  border: 1.5px solid #ffd8a8;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .45);
+  pointer-events: none;
+  z-index: 4;
+}
+.app.reduce-motion .tile.corrupt,
+.os-reduce .tile.corrupt {
+  animation: none;
+  box-shadow: 0 0 0 2px #d91c2b;
+}
+
+/* ---------- 第 1 关内联边玩边教条（不遮挡棋盘） ---------- */
+.l1-coach {
+  margin: 4px auto 0;
+  padding: 5px 12px;
+  max-width: min(94vw, 680px);
+  border-radius: 999px;
+  font-size: .78rem;
+  letter-spacing: .02em;
+  text-align: center;
+  color: var(--ink);
+  background: rgba(196, 30, 30, .09);
+  border: 1px solid rgba(196, 30, 30, .28);
+  pointer-events: none;
+}
+
+/* ---------- 红房间暗色沉浸主题（可选开关，保留默认纸面风格） ---------- */
+html.theme-red-room {
+  --paper: #120608;
+  --paper-2: #1b090c;
+  --paper-card: #220d11;
+  --cream: #f2e8dc;
+  --ink: #f2e8dc;
+  --ink-2: #cbb8a8;
+  --muted: #9c8678;
+  --rule: rgba(242, 232, 220, .18);
+  --rule-strong: #e2c9a6;
+  --accent: #d92638;
+  --glow: #ff626e;
+  --vermilion: #e03545;
+  --ochre: #e0b052;
+}
+html.theme-red-room .app-bg {
+  background-color: #120608;
+  background-image:
+    radial-gradient(ellipse at 50% 0%, rgba(155, 18, 34, .28), transparent 62%),
+    linear-gradient(to right, rgba(242, 232, 220, .03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(242, 232, 220, .03) 1px, transparent 1px);
+  background-size: 100% 100%, 40px 40px, 40px 40px;
+}
+html.theme-red-room .l1-coach {
+  color: #ffe8c8;
+  background: rgba(217, 38, 56, .18);
+  border-color: rgba(255, 190, 130, .34);
+}
+html.theme-red-room .panel,
+html.theme-red-room .pop {
+  background: rgba(24, 9, 13, .95);
+  color: #f2e8dc;
+  border-color: rgba(226, 201, 166, .35);
+}
+
