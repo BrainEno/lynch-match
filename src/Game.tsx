@@ -60,9 +60,8 @@ import {
   type PactId,
 } from './strategy';
 import { writeRun, type Save } from './storage';
-import { applyResult } from './progress';
+import { applyResult, dailyAttemptedOn, dailyDoneOn, markDailyAttempted } from './progress';
 import { addCredits, addRecent } from './storage';
-import { dailyDoneOn } from './progress';
 import { ShareCard } from './ShareCard';
 import { dailyResultShareText } from './dailyShare';
 import { dateKey } from './daily';
@@ -275,6 +274,8 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   const uni = UNI[level.theme];
   const settings = profile.settings;
   const isDaily = !!dailyKey;
+  const isTodayDaily = isDaily && dailyKey === dateKey();
+  const dailyLocked = isTodayDaily && dailyAttemptedOn(profile.progress.daily, 'link', dailyKey!);
   const boss = isDaily ? null : getBossConfig(level.id);
   const companionId =
     !isDaily && profile.companion && isSpriteUnlocked(profile.companion, profile.unlockedSprites)
@@ -1352,7 +1353,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
               </div>
             )}
             <div className="found-row" style={{ marginTop: 0 }}>
-              {isDaily && <span className="tag bank">每日挑战</span>}
+              {isDaily && <span className="tag bank">每日限定 1 次 · 限时 −15% · {TICKET_SYMBOL}+55</span>}
               {mechanics(level).length === 0 ? <span className="tag">经典规则</span> : mechanics(level).map((m) => <span className="tag" key={m}>{m}</span>)}
               <span className="tag">
                 限时 {fmt(previewTime)}
@@ -1453,31 +1454,44 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
             <small className="rules">
               消掉刚打通的新通路触发⚡因果连锁（充能 3 格进入✦清醒梦：停表 + 允许 3 拐弯）· 选中牌可预览重力与红幕变化
             </small>
+            {dailyLocked && (
+              <div className="carry-note">
+                ❖ 今日梦境资格已用尽（{dailyDoneOn(profile.progress.daily, dailyKey!) ? '已通关' : '已挑战'}），明日 00:00 刷新新棋盘。
+              </div>
+            )}
             <div className="row">
               <button className="btn" onClick={onExit}>
                 返回
               </button>
-              <button
-                className="btn primary"
-                onClick={() => {
-                  audio.unlock();
-                  lastMatch.current = 0;
-                  companionHintsRef.current = 0;
-                  wavesSpawnedRef.current = 0;
-                  setWavesSpawned(0);
-                  setFreshIds([]);
-                  idleAcc.current = 0;
-                  idleWarned.current = false;
-                  mistakeStreakRef.current = 0;
-                  if (!isDaily && (selectedPacts.length > 0 || companionPerk)) {
-                    const fresh = createStrategicRun(level, profile.bank ?? EMPTY_BANK, selectedPacts, dailyGrid, false);
-                    setRun(applyCompanionToRun(fresh, companionPerk));
-                  }
-                  setPhase('play');
-                }}
-              >
-                {selectedPacts.length > 0 ? `契约开始 (×${previewPactMult})` : '开始'}
-              </button>
+              {!dailyLocked && (
+                <button
+                  className="btn primary"
+                  onClick={() => {
+                    audio.unlock();
+                    lastMatch.current = 0;
+                    companionHintsRef.current = 0;
+                    wavesSpawnedRef.current = 0;
+                    setWavesSpawned(0);
+                    setFreshIds([]);
+                    idleAcc.current = 0;
+                    idleWarned.current = false;
+                    mistakeStreakRef.current = 0;
+                    if (isTodayDaily && dailyKey) {
+                      onProfile((p) => ({
+                        ...p,
+                        progress: { ...p.progress, daily: markDailyAttempted(p.progress.daily, 'link', dailyKey) },
+                      }));
+                    }
+                    if (!isDaily && (selectedPacts.length > 0 || companionPerk)) {
+                      const fresh = createStrategicRun(level, profile.bank ?? EMPTY_BANK, selectedPacts, dailyGrid, false);
+                      setRun(applyCompanionToRun(fresh, companionPerk));
+                    }
+                    setPhase('play');
+                  }}
+                >
+                  {selectedPacts.length > 0 ? `契约开始 (×${previewPactMult})` : isDaily ? '开始今日挑战（限定 1 次）' : '开始'}
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -1595,9 +1609,11 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
               <button className="btn" onClick={() => setSharing(true)}>
                 分享战绩
               </button>
-              <button className="btn" onClick={onRetry}>
-                再玩一次
-              </button>
+              {!isTodayDaily && (
+                <button className="btn" onClick={onRetry}>
+                  再玩一次
+                </button>
+              )}
               {!isDaily && (levelId < LEVELS.length ? (
                 <button className="btn primary" onClick={() => onNext(levelId + 1)}>
                   下一关 →
@@ -1631,14 +1647,19 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           <div className="panel">
             <div className="eyebrow">TIME'S UP</div>
             <h2>时间耗尽</h2>
-            <p>钟声停了。剩下 {run.pairsTotal - run.pairsDone} 对没有连上。<br />“我们都在梦里。”再试一次吧。</p>
+            <p>
+              钟声停了。剩下 {run.pairsTotal - run.pairsDone} 对没有连上。<br />
+              {isTodayDaily ? '今日挑战仅限一次，明日 00:00 将刷新全新棋盘。' : '“我们都在梦里。”再试一次吧。'}
+            </p>
             <div className="row">
-              <button className="btn" onClick={onExit}>
+              <button className={isTodayDaily ? 'btn primary' : 'btn'} onClick={onExit}>
                 {isDaily ? '返回' : '关卡'}
               </button>
-              <button className="btn primary" onClick={onRetry}>
-                再试一次
-              </button>
+              {!isTodayDaily && (
+                <button className="btn primary" onClick={onRetry}>
+                  再试一次
+                </button>
+              )}
             </div>
           </div>
         </div>

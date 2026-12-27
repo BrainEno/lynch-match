@@ -32,6 +32,8 @@ export interface DailyState {
   quizCleared?: string[]; // 档案指认每日完成过的日期
   memoryCleared?: string[]; // 翻牌每日完成过的日期
   dossierCleared?: string[]; // 每日案卷完成过的日期
+  /** 每日限定一次：记录各模式已经消耗过当日挑战资格的日期（无论胜负） */
+  attempted?: Partial<Record<DailyKind, string[]>>;
 }
 
 export interface QuizState {
@@ -303,6 +305,31 @@ export const dailyQuizDoneOn = (d: DailyState, today: string): boolean => (d.qui
 export const dailyDossierDoneOn = (d: DailyState, today: string): boolean => (d.dossierCleared ?? []).includes(today);
 export const dailyMemoryDoneOn = (d: DailyState, today: string): boolean => (d.memoryCleared ?? []).includes(today);
 
+/** 检查某日某模式的每日挑战资格是否已消耗（含已通关） */
+export function dailyAttemptedOn(d: DailyState, kind: DailyKind, date: string): boolean {
+  if (!isDateKey(date)) return false;
+  if ((d.attempted?.[kind] ?? []).includes(date)) return true;
+  if (kind === 'link') return (d.cleared ?? []).includes(date) || d.last === date;
+  if (kind === 'quiz') return dailyQuizDoneOn(d, date);
+  if (kind === 'memory') return dailyMemoryDoneOn(d, date);
+  return dailyDossierDoneOn(d, date);
+}
+
+/** 标记某日某模式的每日挑战已开局（每日限定一次，开局即消耗资格） */
+export function markDailyAttempted(d: DailyState, kind: DailyKind, date: string): DailyState {
+  if (!isDateKey(date)) return d;
+  const prevMap = d.attempted ?? {};
+  const list = prevMap[kind] ?? [];
+  if (list.includes(date)) return d;
+  return {
+    ...d,
+    attempted: {
+      ...prevMap,
+      [kind]: [...list, date].sort().slice(-MAX_DAILY_HISTORY),
+    },
+  };
+}
+
 /**
  * 某个模式的历史最高分。
  * 新存档带有分模式记录（bestByMode）；旧存档只有全局最高分——无法分辨它属于哪个模式，
@@ -517,6 +544,14 @@ function normalizeDaily(x: unknown): DailyState {
   if (!x || typeof x !== 'object') return emptyDaily();
   const o = x as Record<string, unknown>;
   const last = isDateKey(o.last) ? o.last : null;
+  const rawAtt = o.attempted && typeof o.attempted === 'object' ? (o.attempted as Record<string, unknown>) : null;
+  const attempted: Partial<Record<DailyKind, string[]>> = {};
+  if (rawAtt) {
+    for (const k of ['link', 'quiz', 'memory', 'dossier'] as const) {
+      const list = normalizeDateList(rawAtt[k]);
+      if (list.length) attempted[k] = list;
+    }
+  }
   return {
     streak: Math.floor(num(o.streak)),
     longest: Math.floor(num(o.longest)),
@@ -525,6 +560,7 @@ function normalizeDaily(x: unknown): DailyState {
     quizCleared: normalizeDateList(o.quizCleared),
     memoryCleared: normalizeDateList(o.memoryCleared),
     dossierCleared: normalizeDateList(o.dossierCleared),
+    ...(Object.keys(attempted).length ? { attempted } : {}),
   };
 }
 

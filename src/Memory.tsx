@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CHARACTERS, CHAR_MAP } from './data/characters';
 import { Portrait } from './art/Sprite';
 import { audio } from './audio';
-import { applyMemoryResult, applyMemoryStart, dailyMemoryDoneOn, markDailyMemory } from './progress';
+import { applyMemoryResult, applyMemoryStart, dailyAttemptedOn, dailyMemoryDoneOn, markDailyAttempted, markDailyMemory } from './progress';
 import { seededRand } from './rng';
 import type { Save } from './storage';
 import { addCredits, addRecent } from './storage';
@@ -117,8 +117,10 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
   phaseRef.current = phase;
   const lockRef = useRef(lock);
   lockRef.current = lock;
+  const isTodayDaily = isDaily && dailyKey === dateKey();
+  const dailyLocked = isTodayDaily && dailyAttemptedOn(profile.progress.daily, 'memory', dailyKey!);
   const variantRef = useRef(variant);
-  variantRef.current = isDaily ? 'classic' : variant;
+  variantRef.current = isDaily ? 'unreliable' : variant;
 
   const clearTimer = useCallback(() => {
     if (timerRef.current) { window.clearInterval(timerRef.current); timerRef.current = null; }
@@ -160,8 +162,14 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
     clearPeek();
     clearMatchToast();
     clearShiftTimer();
-    // 开局就记一局（中途离开也会计入累计局数）
-    onProfile((p) => ({ ...p, progress: applyMemoryStart(p.progress) }));
+    // 开局就记一局（中途离开也会计入累计局数）；今日每日挑战开局即消耗当日限定资格
+    onProfile((p) => ({
+      ...p,
+      progress: {
+        ...applyMemoryStart(p.progress),
+        ...(isTodayDaily && dailyKey ? { daily: markDailyAttempted(p.progress.daily, 'memory', dailyKey) } : {}),
+      },
+    }));
     const deck = buildDeck(s.pairs, deckRand());
     // Peek: show all cards face up briefly.
     setCards(deck.map((c) => ({ ...c, state: 'up' as CardState })));
@@ -184,7 +192,7 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
     phaseRef.current = 'peek';
     audio.unlock();
 
-    const peekMs = 900 + s.pairs * 90; // 4x3=1440ms ... 4x6=1980ms
+    const peekMs = isDaily ? 720 + s.pairs * 55 : 900 + s.pairs * 90; // 每日预览更短，考验瞬时记忆
     peekRef.current = window.setTimeout(() => {
       setCards((cur) => cur.map((c) => ({ ...c, state: 'down' as CardState })));
       setLock(false);
@@ -434,13 +442,21 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
                   今天的红幕已经固定。{size.sub}，同一组面孔，只属于今天。
                 </p>
                 <div className="found-row" style={{ marginTop: 0 }}>
-                  <span className="tag">每日挑战</span>
+                  <span className="tag bank">每日限定 1 次</span>
+                  <span className="tag">不可靠的记忆</span>
                   <span className="tag">{size.label}</span>
                   <span className="tag">{size.sub}</span>
                 </div>
+                {dailyLocked && (
+                  <div className="carry-note">
+                    ❖ 今日翻牌资格已用尽（{dailyMemoryDoneOn(profile.progress.daily, dailyKey!) ? '已完成' : '已挑战'}），明日 00:00 刷新新牌桌。
+                  </div>
+                )}
                 <div className="row">
                   <button className="btn" onClick={onBack}>返回</button>
-                  <button className="btn primary" onClick={() => start(size)}>开始今日翻牌</button>
+                  {!dailyLocked && (
+                    <button className="btn primary" onClick={() => start(size)}>开始今日翻牌</button>
+                  )}
                 </div>
               </>
             ) : introTab === 'book' ? (
@@ -601,7 +617,7 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
             <div className="row">
               {!isDaily && <button className="btn" onClick={backToIntro}>换个难度</button>}
               <button className="btn" onClick={() => setSharing(true)}>分享战绩</button>
-              <button className="btn" onClick={() => start(size)}>再来一次</button>
+              {!isTodayDaily && <button className="btn" onClick={() => start(size)}>再来一次</button>}
               <button className="btn primary" onClick={onBack}>返回</button>
             </div>
           </div>

@@ -23,7 +23,7 @@ import {
   shatterAllSeals,
   spawnReinforcementWave,
 } from '../strategy';
-import { applyResult, emptyProgress, normalizeProgress } from '../progress';
+import { applyResult, dailyAttemptedOn, emptyProgress, markDailyAttempted, normalizeProgress } from '../progress';
 import { sanitizeRun } from '../storage';
 
 const mk = (id: number, t: string, veil = false, sealed = false): Tile => ({
@@ -211,11 +211,24 @@ describe('V1 Strategic Overhaul — Boss Rules & Persistence', () => {
     expect(calcMistakePenalty(2, 0.5)).toBe(1.5);
   });
 
-  it('reinforcementPlan disables waves on Level 1 & Daily, scales up on later levels', () => {
+  it('reinforcementPlan disables waves on Level 1, enables 1 wave on Daily, scales up on later levels', () => {
     expect(reinforcementPlan(1, false).triggers).toEqual([]);
-    expect(reinforcementPlan(15, true).triggers).toEqual([]);
+    expect(reinforcementPlan(15, true).triggers).toHaveLength(1);
     expect(reinforcementPlan(2, false).triggers).toHaveLength(1);
     expect(reinforcementPlan(12, false).triggers).toHaveLength(2);
+  });
+
+  it('tracks one-shot daily attempts per mode and preserves them across normalization', () => {
+    const p = emptyProgress();
+    expect(dailyAttemptedOn(p.daily, 'quiz', '2026-12-27')).toBe(false);
+    const d1 = markDailyAttempted(p.daily, 'quiz', '2026-12-27');
+    const d2 = markDailyAttempted(d1, 'dossier', '2026-12-27');
+    expect(dailyAttemptedOn(d2, 'quiz', '2026-12-27')).toBe(true);
+    expect(dailyAttemptedOn(d2, 'dossier', '2026-12-27')).toBe(true);
+    expect(dailyAttemptedOn(d2, 'quiz', '2026-12-28')).toBe(false);
+    const norm = normalizeProgress({ ...p, daily: d2 });
+    expect(dailyAttemptedOn(norm.daily, 'quiz', '2026-12-27')).toBe(true);
+    expect(dailyAttemptedOn(norm.daily, 'dossier', '2026-12-27')).toBe(true);
   });
 
   it('spawnReinforcementWave adds connectable fresh pairs without breaking solvability', () => {

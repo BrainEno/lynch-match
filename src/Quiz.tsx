@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CHARACTERS, UNI, type Character } from './data/characters';
 import { Portrait } from './art/Sprite';
 import { audio } from './audio';
-import { applyQuizResult, dailyQuizDoneOn, markDailyQuiz, quizBest, quizBestStreak } from './progress';
+import { applyQuizResult, dailyAttemptedOn, dailyQuizDoneOn, markDailyAttempted, markDailyQuiz, quizBest, quizBestStreak } from './progress';
 import { addCredits, addRecent } from './storage';
 import { calcModeReward } from './data/economy';
 import { dateKey } from './daily';
@@ -137,13 +137,15 @@ export function makeQuestions(count: number, rand: () => number, mode: ModeId): 
 
 export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizProps) {
   const isDaily = !!dailyKey;
+  const isTodayDaily = isDaily && dailyKey === dateKey();
+  const dailyLocked = isTodayDaily && dailyAttemptedOn(profile.progress.daily, 'quiz', dailyKey!);
   const [mode, setMode] = useState<ModeId>('classic');
   const [isReview, setIsReview] = useState(false);
   const [reviewTotal, setReviewTotal] = useState(0);
   const activeMode: ModeDef = isReview
     ? { id: 'classic', label: '错题复盘', sub: `${reviewTotal} 题`, desc: '专攻刚才认错的档案', total: Math.max(1, reviewTotal), roundTime: 15, globalTime: 0, lives: Math.max(3, reviewTotal) }
     : isDaily
-      ? { id: 'classic', label: '每日', sub: '5 题', desc: '今日档案', total: 5, roundTime: 12, globalTime: 0, lives: 3 }
+      ? { id: 'classic', label: '每日', sub: '5 题 · 限时 8 秒', desc: '今日精英档案（限定 1 次 · 2 次失误出局）', total: 5, roundTime: 8, globalTime: 0, lives: 2 }
       : MODE_MAP[mode];
 
   const [phase, setPhase] = useState<'intro' | 'play' | 'result'>('intro');
@@ -471,6 +473,12 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
     setGlobalLeft(m.globalTime);
     phaseRef.current = 'play';
     setPhase('play');
+    if (isTodayDaily && dailyKey) {
+      onProfile((p) => ({
+        ...p,
+        progress: { ...p.progress, daily: markDailyAttempted(p.progress.daily, 'quiz', dailyKey) },
+      }));
+    }
     audio.unlock();
   };
 
@@ -626,9 +634,16 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
                 本模式最高分 {quizBest(profile.progress.quiz, isDaily ? 'daily' : mode)} · 本模式最长连对 {quizBestStreak(profile.progress.quiz, isDaily ? 'daily' : mode)}
               </p>
             )}
+            {dailyLocked && (
+              <div className="carry-note">
+                ❖ 今日指认资格已用尽（{dailyQuizDoneOn(profile.progress.daily, dailyKey!) ? '已完成' : '已挑战'}），明日 00:00 刷新新题。
+              </div>
+            )}
             <div className="row">
               <button className="btn" onClick={onBack}>返回</button>
-              <button className="btn primary" onClick={() => start(m)}>{isDaily ? '开始今日指认' : '开始指认'}</button>
+              {!dailyLocked && (
+                <button className="btn primary" onClick={() => start(m)}>{isDaily ? '开始今日指认' : '开始指认'}</button>
+              )}
             </div>
           </div>
         )}
@@ -782,7 +797,9 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
               {wrongUniqueCount > 0 && (
                 <button className="btn" onClick={startReview}>复盘错题 ({wrongUniqueCount} 题)</button>
               )}
-              <button className="btn primary" onClick={() => start()}>{isReview ? '回到正式指认' : '再来一次'}</button>
+              {!isTodayDaily && (
+                <button className="btn primary" onClick={() => start()}>{isReview ? '回到正式指认' : '再来一次'}</button>
+              )}
             </div>
           </div>
         )}

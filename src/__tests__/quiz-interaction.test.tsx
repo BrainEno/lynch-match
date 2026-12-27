@@ -2,7 +2,8 @@
 import { useState } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Quiz } from '../Quiz';
+import { Quiz, makeQuestions } from '../Quiz';
+import { seededRand } from '../rng';
 import { defaultSave } from '../storage';
 
 vi.mock('../audio', () => ({
@@ -95,23 +96,21 @@ describe('每日指认实际交互回归', () => {
   });
 
   it('连续手动推进四次后恰好到第五题；最后一题显示「查看结果」而非悬空下一题', async () => {
+    const expected = makeQuestions(5, seededRand(9132604), 'classic');
     const { container } = render(<DailyQuizHarness />);
     await startDaily(container);
     for (let question = 1; question <= 4; question++) {
-      const firstOption = container.querySelector<HTMLButtonElement>('.quiz-opt');
-      expect(firstOption).not.toBeNull();
-      fireEvent.click(firstOption!);
-      const correct = container.querySelector<HTMLButtonElement>('.quiz-opt.correct');
-      expect(correct).not.toBeNull();
-      if (correct !== firstOption) fireEvent.click(correct!);
+      const options = [...container.querySelectorAll<HTMLButtonElement>('.quiz-opt')];
+      const answerBtn = options.find((btn) => btn.textContent?.includes(expected[question - 1].answer)) ?? options[0];
+      expect(answerBtn).toBeTruthy();
+      fireEvent.click(answerBtn);
       const next = await screen.findByRole('button', { name: '下一题 →' });
       fireEvent.click(next);
       await waitFor(() => expect(screen.getByText(String(question + 1))).toBeTruthy());
     }
-    const firstOption = container.querySelector<HTMLButtonElement>('.quiz-opt');
-    fireEvent.click(firstOption!);
-    const correct = container.querySelector<HTMLButtonElement>('.quiz-opt.correct');
-    if (correct && correct !== firstOption) fireEvent.click(correct);
+    const lastOptions = [...container.querySelectorAll<HTMLButtonElement>('.quiz-opt')];
+    const lastAnswer = lastOptions.find((btn) => btn.textContent?.includes(expected[4].answer)) ?? lastOptions[0];
+    fireEvent.click(lastAnswer);
     expect(await screen.findByRole('button', { name: '查看结果' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '查看结果' }));
     expect(await screen.findByText(/档案清晰|仍有疑点|迷失在红房间/)).toBeTruthy();

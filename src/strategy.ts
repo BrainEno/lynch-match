@@ -387,7 +387,11 @@ export function createStrategicRun(
     g = applyBossSeals(g, boss.sealPairs);
   }
   const baseTime = levelTime(level);
-  const total = cleanPacts.includes('timeRift') ? Math.max(15, Math.round(baseTime * 0.8)) : baseTime;
+  const total = isDaily
+    ? Math.max(20, Math.round(baseTime * 0.85))
+    : cleanPacts.includes('timeRift')
+      ? Math.max(15, Math.round(baseTime * 0.8))
+      : baseTime;
   return {
     levelId: level.id,
     grid: g,
@@ -396,9 +400,9 @@ export function createStrategicRun(
     score: 0,
     combo: 0,
     maxCombo: 0,
-    hints: cleanPacts.includes('noHint') ? 0 : level.hints + bank.hints,
-    shuffles: cleanPacts.includes('noShuffle') ? 0 : level.shuffles + bank.shuffles,
-    coffee: level.coffee + bank.coffee,
+    hints: isDaily ? Math.min(2, level.hints) : cleanPacts.includes('noHint') ? 0 : level.hints + bank.hints,
+    shuffles: isDaily ? Math.min(1, level.shuffles) : cleanPacts.includes('noShuffle') ? 0 : level.shuffles + bank.shuffles,
+    coffee: isDaily ? Math.min(1, level.coffee) : level.coffee + bank.coffee,
     pairsDone: 0,
     pairsTotal: countTiles(g) / 2,
     mistakes: 0,
@@ -443,9 +447,10 @@ export interface ReinforcementPlan {
   pairsPerWave: number;
 }
 
-/** 根据关卡计算红幕增援波次计划（第 1 关与每日挑战不增援，保持热身与同种子公平） */
+/** 根据关卡计算红幕增援波次计划（第 1 关热身不增援；每日挑战自带 1 波精英增援） */
 export function reinforcementPlan(levelId: number, isDaily: boolean): ReinforcementPlan {
-  if (isDaily || levelId <= 1) return { triggers: [], pairsPerWave: 0 };
+  if (isDaily) return { triggers: [0.48], pairsPerWave: 3 };
+  if (levelId <= 1) return { triggers: [], pairsPerWave: 0 };
   if (levelId <= 9) return { triggers: [0.45], pairsPerWave: 3 };
   if (levelId <= 25) return { triggers: [0.55, 0.25], pairsPerWave: 4 };
   return { triggers: [0.55, 0.25], pairsPerWave: 5 };
