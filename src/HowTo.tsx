@@ -192,7 +192,7 @@ export function HowTo({
             {page.mark}
           </div>
           <h2>{en ? page.en : page.zh}</h2>
-          <div className="sub">{en ? page.zh : page.en}</div>
+          {!en && <div className="sub">{page.en}</div>}
         </div>
         <p className="howto-goal">{en ? page.goalEn : page.goalZh}</p>
         <ol className="howto-steps">

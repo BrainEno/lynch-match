@@ -1041,7 +1041,7 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
             <button
               type="button"
               className="companion-pet-avatar"
-              title={`${en ? CHAR_MAP[companionId].en : CHAR_MAP[companionId].zh}${companionPerk && !en ? ` · ${companionPerk.titleZh}` : ''}`}
+              title={`${en ? CHAR_MAP[companionId].en : CHAR_MAP[companionId].zh}${companionPerk ? ` · ${en ? companionPerk.titleEn : companionPerk.titleZh}` : ''}`}
               aria-label={en ? `Companion ${CHAR_MAP[companionId].en}` : `同行者 ${CHAR_MAP[companionId].zh}，点击互动`}
               onClick={() => {
                 audio.uiClick();

@@ -969,7 +969,7 @@ export function Expedition({
             <button
               type="button"
               className="companion-pet-avatar"
-              title={`${lang === 'en' ? CHAR_MAP[companionId].en : CHAR_MAP[companionId].zh}${companionPerk && lang !== 'en' ? ` · ${companionPerk.titleZh}` : ''}`}
+              title={`${lang === 'en' ? CHAR_MAP[companionId].en : CHAR_MAP[companionId].zh}${companionPerk ? ` · ${lang === 'en' ? companionPerk.titleEn : companionPerk.titleZh}` : ''}`}
               aria-label={
                 lang === 'en'
                   ? `Companion ${CHAR_MAP[companionId].en}`

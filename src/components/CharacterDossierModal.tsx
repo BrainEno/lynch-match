@@ -129,7 +129,7 @@ export function CharacterDossierModal({
           <div className="info">
             <div className="detail-meta-row">
               <span className={`gal-tier-pill tier-${dTier.id}`}>
-                {dTier.short} · {tierLabel(dTier.id, lang)} / {dTier.en}
+                {lang === 'en' ? `${dTier.short} · ${tierLabel(dTier.id, lang)}` : `${dTier.short} · ${tierLabel(dTier.id, lang)} / ${dTier.en}`}
               </span>
               {arch && (
                 <span className="detail-arch-pill">
@@ -141,7 +141,7 @@ export function CharacterDossierModal({
 
             <div className="work">{charWork(dc, lang)}</div>
             <h3>{lang === 'en' ? dc.en : dc.zh}</h3>
-            <div className="en">{lang === 'en' ? dc.zh : dc.en}</div>
+            {lang !== 'en' && <div className="en">{dc.en}</div>}
 
             {prof && (
               <div className="char-credits-strip">
@@ -167,7 +167,7 @@ export function CharacterDossierModal({
             {quote && (
               <div className="char-quote-box">
                 <p className="char-quote-en">“{quote.quoteEn}”</p>
-                <p className="char-quote-zh">{quote.quoteZh}</p>
+                {lang !== 'en' && <p className="char-quote-zh">{quote.quoteZh}</p>}
                 <div className="char-quote-src">
                   <span>{lang === 'en' ? quote.sceneEn : quote.sceneZh}</span>
                   <span>·</span>
@@ -283,9 +283,9 @@ export function CharacterDossierModal({
                       <>
                         <div className="skin-detail-title">
                           <b>{lang === 'en' ? activePreviewSkin.en : activePreviewSkin.name}</b>
-                          <span className="skin-era-tag">{activePreviewSkin.era}</span>
+                          <span className="skin-era-tag">{lang === 'en' ? activePreviewSkin.eraEn : activePreviewSkin.era}</span>
                         </div>
-                        <p className="skin-detail-note">{activePreviewSkin.note}</p>
+                        <p className="skin-detail-note">{lang === 'en' ? activePreviewSkin.noteEn : activePreviewSkin.note}</p>
                       </>
                     ) : (
                       <>
@@ -359,7 +359,15 @@ export function CharacterDossierModal({
                   }
                   aria-label={tr.openCurtain}
                 >
-                  <SpriteCameo id={dc.id} variant="pose" size={120} playKey={replayKey} loop paused={!dUnlocked || !curtainOpen} />
+                  <SpriteCameo
+                    id={dc.id}
+                    variant="pose"
+                    size={120}
+                    playKey={replayKey}
+                    loop
+                    paused={!dUnlocked || !curtainOpen}
+                    ariaLabel={`${lang === 'en' ? dc.en : dc.zh} · ${lang === 'en' ? SPRITE_MAP[dc.id].captionEn : SPRITE_MAP[dc.id].caption}`}
+                  />
                   <span className="red-curtain-valance" aria-hidden="true" />
                   <span className="red-curtain-panel is-left" aria-hidden="true" />
                   <span className="red-curtain-panel is-right" aria-hidden="true" />
@@ -373,12 +381,16 @@ export function CharacterDossierModal({
                   <span className="detail-cameo-eyebrow">
                     {dUnlocked ? tr.unlockedAllModes : tr.lockedRedCurtain}
                   </span>
-                  <span>{SPRITE_MAP[dc.id].caption}</span>
+                  <span>{lang === 'en' ? SPRITE_MAP[dc.id].captionEn : SPRITE_MAP[dc.id].caption}</span>
                   {(() => {
                     const perk = getCompanionPerk(dc.id);
                     return perk ? (
                       <div className="companion-perk-tag">
-                        <b>✦ 同行者天赋 · {perk.titleZh}</b>：{perk.descZh}
+                        {lang === 'en' ? (
+                          <><b>✦ Companion Perk · {perk.titleEn}</b>: {perk.descEn}</>
+                        ) : (
+                          <><b>✦ 同行者天赋 · {perk.titleZh}</b>：{perk.descZh}</>
+                        )}
                       </div>
                     ) : null;
                   })()}
@@ -420,7 +432,13 @@ export function CharacterDossierModal({
                               }))
                             }
                           >
-                            {profile.companion === dc.id ? '✓ 正在同行（取消）' : '✦ 设为同行者'}
+                            {profile.companion === dc.id
+                              ? lang === 'en'
+                                ? '✓ Companion Active (Remove)'
+                                : '✓ 正在同行（取消）'
+                              : lang === 'en'
+                                ? '✦ Set as Companion'
+                                : '✦ 设为同行者'}
                           </button>
                         )}
                       </>
