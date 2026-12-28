@@ -148,6 +148,22 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
   }, []);
   useEffect(() => () => timers.current.forEach((i) => clearTimeout(i)), []);
 
+  // 统一 Esc 快捷键：关闭分享卡或返回主菜单
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (sharing) {
+        setSharing(false);
+        return;
+      }
+      onBack();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [sharing, onBack]);
+
   const limit = mode.roundLimit;
   const finished = phase === 'done';
   const won = correct >= Math.min(4, limit);

@@ -3529,8 +3529,9 @@ html.theme-red-room .char-quote-src a {
 .expedition-screen {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding-bottom: 24px;
+  gap: 10px;
+  min-height: 100dvh;
+  padding-bottom: 16px;
 }
 
 .exp-head-title h2 {
@@ -3591,10 +3592,12 @@ html.theme-red-room .char-quote-src a {
 }
 
 .exp-play-wrap {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
 }
 
@@ -3603,11 +3606,11 @@ html.theme-red-room .char-quote-src a {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
   width: 100%;
-  max-width: 720px;
+  max-width: 860px;
 }
 
 .exp-hud-item {
-  padding: 8px 10px;
+  padding: 6px 10px;
   background: var(--paper-card);
   border: 1.5px solid var(--ink);
   display: flex;
@@ -3632,7 +3635,7 @@ html.theme-red-room .char-quote-src a {
   flex-wrap: wrap;
   gap: 6px;
   justify-content: center;
-  max-width: 720px;
+  max-width: 860px;
 }
 
 .exp-relic-chip {
@@ -3652,13 +3655,21 @@ html.theme-red-room .char-quote-src a {
   font-weight: 700;
 }
 
+.exp-stage {
+  flex: 1;
+  min-height: 240px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  padding: 2px 0;
+}
+
 .exp-board {
   position: relative;
   display: grid;
-  gap: 5px;
-  width: 100%;
-  max-width: 680px;
-  padding: 14px;
+  flex-shrink: 0;
   box-sizing: border-box;
   background: var(--paper-card);
   border: 2px solid var(--ink);
@@ -3671,7 +3682,8 @@ html.theme-red-room .char-quote-src a {
 }
 
 .exp-cell {
-  aspect-ratio: 1 / 1;
+  width: 100%;
+  height: 100%;
 }
 
 .exp-cell.is-wall {
@@ -3681,12 +3693,47 @@ html.theme-red-room .char-quote-src a {
 
 .exp-tile {
   position: relative;
-  aspect-ratio: 1 / 1;
+  width: 100%;
+  height: 100%;
   padding: 0;
   overflow: hidden;
   border: 2px solid var(--c, var(--ink));
   background: var(--paper-card);
   cursor: pointer;
+}
+
+.exp-caption {
+  min-height: 20px;
+  font-size: 12px;
+  color: var(--ink-muted);
+  text-align: center;
+  letter-spacing: 0.02em;
+}
+
+.exp-caption b {
+  color: var(--ink);
+}
+
+@media (max-width: 640px) {
+  .exp-hud {
+    gap: 5px;
+  }
+  .exp-hud-item {
+    padding: 5px 4px;
+  }
+  .exp-hud-item span {
+    font-size: 10px;
+  }
+  .exp-hud-item b {
+    font-size: 14px;
+  }
+  .exp-tools {
+    gap: 6px;
+  }
+  .exp-tools .btn {
+    padding: 5px 9px;
+    font-size: 12px;
+  }
 }
 
 .exp-tile.sel {

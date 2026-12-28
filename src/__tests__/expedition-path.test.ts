@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { projectExpeditionPath, type BoardMetrics } from '../expedition/logic';
+import { calcExpeditionBoardGeo, projectExpeditionPath, type BoardMetrics } from '../expedition/logic';
 import { findPath, type Grid, type Tile } from '../game';
 
 const METRICS: BoardMetrics = {
@@ -90,5 +90,90 @@ describe('Expedition SVG 连线坐标投影 projectExpeditionPath', () => {
     expect(pts[0].y).toBeLessThan(METRICS.h);
     expect(pts[1].x).toBeGreaterThan(METRICS.w - METRICS.padRight);
     expect(pts[1].x).toBeLessThan(METRICS.w);
+  });
+
+  it('竖屏转置模式下将逻辑 (r, c) 交换为视觉 (c, r) 并准确落在对应卡片中心', () => {
+    // 逻辑 6 行 × 10 列转置为视觉 10 行 × 6 列
+    const m: BoardMetrics = {
+      w: 360,
+      h: 600,
+      padLeft: 10,
+      padRight: 10,
+      padTop: 10,
+      padBottom: 10,
+      gapX: 4,
+      gapY: 4,
+    };
+    const pts = projectExpeditionPath(
+      [
+        [1, 1],
+        [2, 5],
+      ],
+      6,
+      10,
+      m,
+      true,
+    );
+    const cellW = (360 - 20 - 5 * 4) / 6;
+    const cellH = (600 - 20 - 9 * 4) / 10;
+    expect(pts[0].x).toBeCloseTo(10 + cellW / 2, 1);
+    expect(pts[0].y).toBeCloseTo(10 + cellH / 2, 1);
+    // 逻辑 (r=2, c=5) → 视觉 (vr=5, vc=2) → 0-based (vr=4, vc=1)
+    expect(pts[1].x).toBeCloseTo(10 + 1 * (cellW + 4) + cellW / 2, 1);
+    expect(pts[1].y).toBeCloseTo(10 + 4 * (cellH + 4) + cellH / 2, 1);
+  });
+});
+
+describe('Expedition 多屏幕自适应布局 calcExpeditionBoardGeo', () => {
+  it('桌面宽屏（1920×1080 舞台）不再受 680px 限制，卡片放大至饱满尺寸', () => {
+    const geo = calcExpeditionBoardGeo({
+      cols: 10,
+      rows: 6,
+      areaW: 1800,
+      areaH: 760,
+      orientPref: 'auto',
+      autoFit: true,
+      cardSize: 64,
+    });
+    expect(geo.transposed).toBe(false);
+    expect(geo.vCols).toBe(10);
+    expect(geo.vRows).toBe(6);
+    expect(geo.w).toBeGreaterThanOrEqual(80);
+    expect(geo.W).toBeGreaterThan(800);
+    expect(geo.W).toBeLessThanOrEqual(1800);
+    expect(geo.H).toBeLessThanOrEqual(760);
+  });
+
+  it('笔记本屏（1280×720 舞台）在可视区域内完整呈现且不溢出', () => {
+    const geo = calcExpeditionBoardGeo({
+      cols: 10,
+      rows: 6,
+      areaW: 1180,
+      areaH: 480,
+      orientPref: 'auto',
+      autoFit: true,
+      cardSize: 64,
+    });
+    expect(geo.transposed).toBe(false);
+    expect(geo.W).toBeLessThanOrEqual(1180);
+    expect(geo.H).toBeLessThanOrEqual(480);
+    expect(geo.w).toBeGreaterThanOrEqual(56);
+  });
+
+  it('手机竖屏（390×720 舞台）自动将 10×6 横盘转置为 6×10 竖盘以放大可点击面积', () => {
+    const geo = calcExpeditionBoardGeo({
+      cols: 10,
+      rows: 6,
+      areaW: 366,
+      areaH: 520,
+      orientPref: 'auto',
+      autoFit: true,
+      cardSize: 64,
+    });
+    expect(geo.transposed).toBe(true);
+    expect(geo.vCols).toBe(6);
+    expect(geo.vRows).toBe(10);
+    expect(geo.w).toBeGreaterThanOrEqual(44);
+    expect(geo.W).toBeLessThanOrEqual(366);
   });
 });
