@@ -1,3 +1,4 @@
+import type { Pt } from '../game';
 import type { Level } from '../levels';
 
 /**
@@ -384,4 +385,55 @@ export function aggregateTalismans(owned: TalismanId[]): ExpeditionModifiers {
 export function calcExpeditionTickets(nightsCleared: number, totalScore: number, mods: ExpeditionModifiers): number {
   const base = nightsCleared * 16 + (nightsCleared >= 4 ? 32 : 0) + Math.floor(totalScore / 1500);
   return Math.max(4, Math.round(base * (1 + mods.ticketBonusRate)));
+}
+
+export interface BoardMetrics {
+  w: number;
+  h: number;
+  padLeft: number;
+  padRight: number;
+  padTop: number;
+  padBottom: number;
+  gapX: number;
+  gapY: number;
+}
+
+/**
+ * 将 findPath 返回的 1-based 带外框坐标 [pr, pc]（其中 1..rows / 1..cols 对应棋盘格，
+ * 0 与 rows+1 / cols+1 对应棋盘外围通道）精确投影到 .exp-board 的 SVG 像素坐标系中。
+ * 这样连线严格从两张卡片中心出发，外圈拐弯严格走在外边距通道里，绝不遮挡或偏移到错误卡片上。
+ */
+export function projectExpeditionPath(
+  path: Pt[],
+  rows: number,
+  cols: number,
+  m: BoardMetrics,
+): Array<{ x: number; y: number }> {
+  if (!path.length || rows <= 0 || cols <= 0 || m.w <= 0 || m.h <= 0) return [];
+  const innerW = Math.max(1, m.w - m.padLeft - m.padRight);
+  const innerH = Math.max(1, m.h - m.padTop - m.padBottom);
+  const cellW = (innerW - Math.max(0, cols - 1) * m.gapX) / cols;
+  const cellH = (innerH - Math.max(0, rows - 1) * m.gapY) / rows;
+
+  return path.map(([pr, pc]) => {
+    let x: number;
+    if (pc <= 0) {
+      x = Math.max(3, m.padLeft * 0.45);
+    } else if (pc >= cols + 1) {
+      x = Math.min(m.w - 3, m.w - m.padRight * 0.45);
+    } else {
+      x = m.padLeft + (pc - 1) * (cellW + m.gapX) + cellW / 2;
+    }
+
+    let y: number;
+    if (pr <= 0) {
+      y = Math.max(3, m.padTop * 0.45);
+    } else if (pr >= rows + 1) {
+      y = Math.min(m.h - 3, m.h - m.padBottom * 0.45);
+    } else {
+      y = m.padTop + (pr - 1) * (cellH + m.gapY) + cellH / 2;
+    }
+
+    return { x: Number(x.toFixed(2)), y: Number(y.toFixed(2)) };
+  });
 }

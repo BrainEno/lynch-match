@@ -3658,7 +3658,8 @@ html.theme-red-room .char-quote-src a {
   gap: 5px;
   width: 100%;
   max-width: 680px;
-  padding: 10px;
+  padding: 14px;
+  box-sizing: border-box;
   background: var(--paper-card);
   border: 2px solid var(--ink);
   box-shadow: 5px 5px 0 var(--ink);

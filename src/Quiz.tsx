@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CHARACTERS, UNI, type Character } from './data/characters';
+import { preloadCharacterIds } from './art/preload';
 import { Portrait } from './art/Sprite';
 import { audio } from './audio';
 import { applyQuizResult, dailyAttemptedOn, dailyQuizDoneOn, markDailyAttempted, markDailyQuiz, quizBest, quizBestStreak } from './progress';
@@ -439,7 +440,7 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
     };
   }, [phase, finish, visibilityPaused]);
 
-  const start = (m: ModeDef = isDaily ? { id: 'classic', label: '每日', sub: '5 题', desc: '今日档案', total: 5, roundTime: 12, globalTime: 0, lives: 3 } : MODE_MAP[mode]) => {
+  const start = (m: ModeDef = isDaily ? { id: 'classic', label: '每日', sub: '5 题 · 限时 8 秒', desc: '今日精英档案（限定 1 次 · 2 次失误出局）', total: 5, roundTime: 8, globalTime: 0, lives: 2 } : MODE_MAP[mode]) => {
     clearTimers();
     isReviewRef.current = false;
     setIsReview(false);
@@ -449,6 +450,8 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
     // 闪电模式每题最少约 0.75 秒（答对后的停顿），60 秒内最多答 80 题；备 120 题避免题库提前用完
     const count = isDaily ? 5 : (m.id === 'flash' ? 120 : m.total);
     const qs = makeQuestions(count, rand, isDaily ? 'classic' : m.id);
+    // 提前预加载前 12 道题的立绘，避免切题时闪烁空白
+    void preloadCharacterIds(qs.slice(0, 12).map((item) => item.character.id), profile.equippedSkins);
     S.current = { score: 0, streak: 0, bestStreak: 0, lives: m.lives, correctCount: 0, wagerStreak: 0, answers: [] };
     questionsRef.current = qs;
     indexRef.current = 0;

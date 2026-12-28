@@ -22,7 +22,11 @@ export function markPortraitReady(src: string): void {
 
 /** 预加载并解码单张角色立绘（去重、失败不抛异常） */
 export function preloadSrc(src: string): Promise<void> {
-  if (typeof window === 'undefined' || typeof Image === 'undefined') {
+  if (
+    typeof window === 'undefined' ||
+    typeof Image === 'undefined' ||
+    (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent))
+  ) {
     decodedCache.add(src);
     return Promise.resolve();
   }
