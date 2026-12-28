@@ -11,6 +11,7 @@ import { calcModeReward } from './data/economy';
 import { dateKey } from './daily';
 import { ShareCard } from './ShareCard';
 import { dailyResultShareText } from './dailyShare';
+import { getLang } from './i18n';
 
 interface SizeOption {
   id: MemorySizeId;
@@ -81,6 +82,22 @@ const fmt = (s: number) => {
 };
 
 export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailySizeId }: Props) {
+  const lang = getLang(profile.settings.lang);
+  const en = lang === 'en';
+  const sizeLabel = (s: SizeOption) => {
+    if (!en) return s.label;
+    const map: Record<MemorySizeId, string> = {
+      '4x3': 'Relaxed',
+      '4x4': 'Standard',
+      '4x5': 'Advanced',
+      '4x6': 'Hard',
+      '6x4': 'Wide',
+      '6x5': 'Nightmare',
+      '6x6': 'Abyss',
+    };
+    return map[s.id];
+  };
+  const sizeSub = (s: SizeOption) => (en ? `${s.cols}×${s.rows} · ${s.pairs} pairs` : s.sub);
   const isDaily = !!dailyKey;
   const dailySize = isDaily ? (SIZES.find((s) => s.id === dailySizeId) ?? SIZES[1]) : null;
   const initialSize = dailySize ?? SIZES[1];
@@ -255,7 +272,7 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
       if (nextStreak > 0 && nextStreak % 3 === 0) {
         setFlashCharges((n) => Math.min(2, n + 1));
         audio.causal(Math.min(nextStreak, 6));
-        setMemNotice('✦ 连对 ×3 · 获得 1 次「瞬时微光」扫盘！');
+        setMemNotice(en ? '✦ Streak ×3 · Earned 1 Flash Peek!' : '✦ 连对 ×3 · 获得 1 次「瞬时微光」扫盘！');
         clearShiftTimer();
         shiftTimerRef.current = window.setTimeout(() => setMemNotice(null), 1800);
       } else {
@@ -263,7 +280,8 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
       }
       buzz([10, 20, 12]);
 
-      const name = CHAR_MAP[ca.char]?.zh ?? '';
+      const chMeta = CHAR_MAP[ca.char];
+      const name = (en ? chMeta?.en : chMeta?.zh) ?? '';
       setLastMatch(name);
       clearMatchToast();
       matchToastRef.current = window.setTimeout(() => { setLastMatch(null); matchToastRef.current = null; }, 1200);
@@ -338,7 +356,7 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
           swapped[i1] = swapped[i2];
           swapped[i2] = tmp;
           setShiftedIds([swapped[i1].id, swapped[i2].id]);
-          setMemNotice('⚡ 记忆错位 · 红房间调换了 2 张牌的位置！');
+          setMemNotice(en ? '⚡ Memory shift · The Red Room swapped 2 cards!' : '⚡ 记忆错位 · 红房间调换了 2 张牌的位置！');
           audio.shuffle();
           clearShiftTimer();
           shiftTimerRef.current = window.setTimeout(() => {
@@ -410,25 +428,25 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
   return (
     <div className="screen memory-screen" style={{ ['--accent' as string]: '#c8283a', ['--glow' as string]: '#ff5a5a' }}>
       <div className="topbar">
-        <button className="btn sm" onClick={onBack}>← 返回</button>
-        <h2>{isDaily ? '每日翻牌' : '红房间翻牌'}</h2>
+        <button className="btn sm" onClick={onBack}>← {en ? 'Back' : '返回'}</button>
+        <h2>{isDaily ? (en ? 'Daily Memory' : '每日翻牌') : (en ? 'Red Room Memory' : '红房间翻牌')}</h2>
         <div style={{ flex: 1 }} />
         {(phase === 'play' || phase === 'peek') && (
           <div className="quiz-hud">
-            {streak > 1 && <span className="causal-pill">连对 ×{streak}</span>}
+            {streak > 1 && <span className="causal-pill">{en ? `Streak ×${streak}` : `连对 ×${streak}`}</span>}
             {phase === 'play' && flashCharges > 0 && (
               <button
                 type="button"
                 className="btn sm wager-btn on"
                 onClick={useFlashPeek}
                 disabled={lock || flipped.length > 0}
-                title="消耗 1 次连对充能，短暂闪现所有未配对牌"
+                title={en ? 'Spend 1 streak charge to briefly reveal all unmatched cards' : '消耗 1 次连对充能，短暂闪现所有未配对牌'}
               >
-                ✦ 瞬时微光 ×{flashCharges}
+                {en ? `✦ Flash Peek ×${flashCharges}` : `✦ 瞬时微光 ×${flashCharges}`}
               </button>
             )}
-            <span className="stat">步数 <b>{moves}</b></span>
-            <span className="stat">配对 <b>{matchedPairs}</b>/{size.pairs}</span>
+            <span className="stat">{en ? 'Moves' : '步数'} <b>{moves}</b></span>
+            <span className="stat">{en ? 'Pairs' : '配对'} <b>{matchedPairs}</b>/{size.pairs}</span>
             <span className="stat"><b>{fmt(seconds)}</b></span>
           </div>
         )}
@@ -438,57 +456,61 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
         {phase === 'intro' && (
           <div className="panel memory-intro">
             <div className="eyebrow">{isDaily ? `DAILY MEMORY · ${dailyKey}` : 'RED ROOM · MEMORY'}</div>
-            <h2>{isDaily ? '每日翻牌' : '红房间翻牌'}</h2>
+            <h2>{isDaily ? (en ? 'Daily Memory' : '每日翻牌') : (en ? 'Red Room Memory' : '红房间翻牌')}</h2>
             {!isDaily && (
               <div className="seg memory-tabs">
                 <button className={'seg-btn' + (introTab === 'play' ? ' on' : '')} onClick={() => setIntroTab('play')}>
-                  选牌桌
+                  {en ? 'Board Sizes' : '选牌桌'}
                 </button>
                 <button className={'seg-btn' + (introTab === 'book' ? ' on' : '')} onClick={() => setIntroTab('book')}>
-                  成绩册 <span className="seg-n">{Object.keys(profile.progress.memory?.best ?? {}).length}/{SIZES.length}</span>
+                  {en ? 'Records' : '成绩册'} <span className="seg-n">{Object.keys(profile.progress.memory?.best ?? {}).length}/{SIZES.length}</span>
                 </button>
               </div>
             )}
             {isDaily ? (
               <>
                 <p>
-                  今天的红幕已经固定。{size.sub}，同一组面孔，只属于今天。
+                  {en
+                    ? `Today’s curtain is locked: ${sizeSub(size)}, the same faces for everyone.`
+                    : `今天的红幕已经固定。${size.sub}，同一组面孔，只属于今天。`}
                 </p>
                 <div className="found-row" style={{ marginTop: 0 }}>
-                  <span className="tag bank">每日限定 1 次</span>
-                  <span className="tag">不可靠的记忆</span>
-                  <span className="tag">{size.label}</span>
-                  <span className="tag">{size.sub}</span>
+                  <span className="tag bank">{en ? 'Once Daily' : '每日限定 1 次'}</span>
+                  <span className="tag">{en ? 'Unreliable Memory' : '不可靠的记忆'}</span>
+                  <span className="tag">{sizeLabel(size)}</span>
+                  <span className="tag">{sizeSub(size)}</span>
                 </div>
                 {dailyLocked && (
                   <div className="carry-note">
-                    ❖ 今日翻牌资格已用尽（{dailyMemoryDoneOn(profile.progress.daily, dailyKey!) ? '已完成' : '已挑战'}），明日 00:00 刷新新牌桌。
+                    {en
+                      ? `❖ Today’s attempt is used (${dailyMemoryDoneOn(profile.progress.daily, dailyKey!) ? 'Cleared' : 'Attempted'}). Resets at 00:00.`
+                      : `❖ 今日翻牌资格已用尽（${dailyMemoryDoneOn(profile.progress.daily, dailyKey!) ? '已完成' : '已挑战'}），明日 00:00 刷新新牌桌。`}
                   </div>
                 )}
                 <div className="row">
-                  <button className="btn" onClick={onBack}>返回</button>
+                  <button className="btn" onClick={onBack}>{en ? 'Back' : '返回'}</button>
                   {!dailyLocked && (
-                    <button className="btn primary" onClick={() => start(size)}>开始今日翻牌</button>
+                    <button className="btn primary" onClick={() => start(size)}>{en ? 'Start Daily Memory' : '开始今日翻牌'}</button>
                   )}
                 </div>
               </>
             ) : introTab === 'book' ? (
               <>
-                <p>七张牌桌的账本。每一张都记下你的最少步数、最快时间与星级。</p>
+                <p>{en ? 'Your ledger across seven board sizes: fewest moves, fastest clear, and stars.' : '七张牌桌的账本。每一张都记下你的最少步数、最快时间与星级。'}</p>
                 <div className="mem-book">
                   {SIZES.map((s) => {
                     const b = profile.progress.memory?.best?.[s.id];
                     return (
                       <div key={s.id} className={'mem-book-row' + (b ? ' ok' : '')}>
-                        <span className="mem-book-size">{s.sub}</span>
-                        <span className="mem-book-label">{s.label}</span>
+                        <span className="mem-book-size">{sizeSub(s)}</span>
+                        <span className="mem-book-label">{sizeLabel(s)}</span>
                         <span className="mem-book-best">
                           {b ? (
                             <>
-                              <b>{b.moves}</b> 步 · {fmt(b.seconds)} · <i className="mem-stars">{'★'.repeat(b.stars)}{'☆'.repeat(3 - b.stars)}</i>
+                              <b>{b.moves}</b> {en ? 'moves' : '步'} · {fmt(b.seconds)} · <i className="mem-stars">{'★'.repeat(b.stars)}{'☆'.repeat(3 - b.stars)}</i>
                             </>
                           ) : (
-                            <em>未通关</em>
+                            <em>{en ? 'Unclear' : '未通关'}</em>
                           )}
                         </span>
                       </div>
@@ -496,32 +518,38 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
                   })}
                 </div>
                 <div className="row">
-                  <button className="btn" onClick={onBack}>返回</button>
-                  <button className="btn primary" onClick={() => setIntroTab('play')}>去选牌桌</button>
+                  <button className="btn" onClick={onBack}>{en ? 'Back' : '返回'}</button>
+                  <button className="btn primary" onClick={() => setIntroTab('play')}>{en ? 'Choose Board' : '去选牌桌'}</button>
                 </div>
               </>
             ) : (
               <>
-                <p>幕布后面藏着同一张面孔的两次出现。连对 3 次可充能一次「✦ 瞬时微光」扫盘。</p>
+                <p>
+                  {en
+                    ? 'Two copies of each face hide behind the curtain. Hit a ×3 streak to charge a Flash Peek.'
+                    : '幕布后面藏着同一张面孔的两次出现。连对 3 次可充能一次「✦ 瞬时微光」扫盘。'}
+                </p>
                 <div className="seg memory-variant-seg">
                   <button
                     type="button"
                     className={'seg-btn' + (variant === 'classic' ? ' on' : '')}
                     onClick={() => setVariant('classic')}
                   >
-                    经典翻牌
+                    {en ? 'Classic' : '经典翻牌'}
                   </button>
                   <button
                     type="button"
                     className={'seg-btn' + (variant === 'unreliable' ? ' on' : '')}
                     onClick={() => setVariant('unreliable')}
                   >
-                    ⚡ 不可靠的记忆 <span className="seg-n">×1.5</span>
+                    {en ? '⚡ Unreliable Memory' : '⚡ 不可靠的记忆'} <span className="seg-n">×1.5</span>
                   </button>
                 </div>
                 {variant === 'unreliable' && (
                   <p className="memory-variant-note">
-                    连续翻错 2 次时，红房间会悄悄调换 2 张未翻开牌的位置并留下短暂残影。
+                    {en
+                      ? 'After 2 consecutive misses, the Red Room secretly swaps 2 face-down cards with a brief afterimage.'
+                      : '连续翻错 2 次时，红房间会悄悄调换 2 张未翻开牌的位置并留下短暂残影。'}
                   </p>
                 )}
                 <div className="memory-sizes">
@@ -531,8 +559,8 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
                       className={'memory-size' + (s.id === size.id ? ' on' : '')}
                       onClick={() => onSizeChange(s)}
                     >
-                      <div className="memory-size-label">{s.label}</div>
-                      <div className="memory-size-sub">{s.sub}</div>
+                      <div className="memory-size-label">{sizeLabel(s)}</div>
+                      <div className="memory-size-sub">{sizeSub(s)}</div>
                       {profile.progress.memory?.best?.[s.id] && (
                         <div className="memory-size-best">
                           {'★'.repeat(profile.progress.memory!.best[s.id].stars)}{'☆'.repeat(3 - profile.progress.memory!.best[s.id].stars)}
@@ -543,12 +571,15 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
                 </div>
                 {best && (
                   <p style={{ marginTop: 10, fontSize: '.85rem', opacity: .8 }}>
-                    当前难度最佳：{best.moves} 步 · {fmt(best.seconds)} · {'★'.repeat(best.stars)}{'☆'.repeat(3 - best.stars)}
+                    {en
+                      ? `Best here: ${best.moves} moves · ${fmt(best.seconds)} · `
+                      : `当前难度最佳：${best.moves} 步 · ${fmt(best.seconds)} · `}
+                    {'★'.repeat(best.stars)}{'☆'.repeat(3 - best.stars)}
                   </p>
                 )}
                 <div className="row">
-                  <button className="btn" onClick={onBack}>返回</button>
-                  <button className="btn primary" onClick={() => start(size)}>开始翻牌</button>
+                  <button className="btn" onClick={onBack}>{en ? 'Back' : '返回'}</button>
+                  <button className="btn primary" onClick={() => start(size)}>{en ? 'Start Memory' : '开始翻牌'}</button>
                 </div>
               </>
             )}
@@ -557,7 +588,11 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
 
         {(phase === 'play' || phase === 'peek') && (
           <div className="memory-stage" onClick={phase === 'peek' ? skipPeek : undefined}>
-            {phase === 'peek' && <button className="memory-peek-banner" onClick={skipPeek}>记住这些面孔… 点一下开始</button>}
+            {phase === 'peek' && (
+              <button className="memory-peek-banner" onClick={skipPeek}>
+                {en ? 'Memorize the faces… Tap to start' : '记住这些面孔… 点一下开始'}
+              </button>
+            )}
             <div className="memory-board-wrap">
               <div
                 className="memory-board"
@@ -574,7 +609,7 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
                       key={c.id}
                       className={'mcard' + (up ? ' up' : '') + (matched ? ' matched' : '') + (shifted ? ' shifted' : '')}
                       onClick={() => onFlip(i)}
-                      aria-label={up ? CHAR_MAP[c.char]?.zh : '翻开卡片'}
+                      aria-label={up ? (en ? CHAR_MAP[c.char]?.en : CHAR_MAP[c.char]?.zh) : (en ? 'Flip card' : '翻开卡片')}
                       disabled={c.state === 'matched' || phase === 'peek' || flashActive}
                     >
                       <div className="mcard-inner">
@@ -594,10 +629,12 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
               {memNotice ? (
                 <span className="memory-shift-notice">{memNotice}</span>
               ) : lastMatch ? (
-                <span className="memory-match-name">配对成功：{lastMatch}</span>
+                <span className="memory-match-name">{en ? `Matched: ${lastMatch}` : `配对成功：${lastMatch}`}</span>
               ) : (
                 <span className="eyebrow">
-                  {variantRef.current === 'unreliable' ? '不可靠的记忆已开启 · 留心牌位变化' : '记住面孔。红幕会再合上。'}
+                  {variantRef.current === 'unreliable'
+                    ? en ? 'Unreliable Memory active · watch for shifting cards' : '不可靠的记忆已开启 · 留心牌位变化'
+                    : en ? 'Memorize the faces before the curtain closes.' : '记住面孔。红幕会再合上。'}
                 </span>
               )}
             </div>
@@ -607,43 +644,50 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
         {phase === 'won' && result && (
           <div className="panel memory-result">
             <div className="eyebrow">{isDaily ? 'DAILY MEMORY COMPLETE' : 'MEMORY COMPLETE'}</div>
-            <h2>{isDaily ? '今日幕布落下' : '幕布落下'}</h2>
+            <h2>{isDaily ? (en ? 'Today’s Curtain Falls' : '今日幕布落下') : (en ? 'Curtain Closed' : '幕布落下')}</h2>
             <div className="bigstar stars">
               {[1, 2, 3].map((i) => (
                 <span key={i} className={i <= result.stars ? '' : 'off'}>★</span>
               ))}
             </div>
             <p>
-              用了 <b style={{ color: 'var(--vermilion)', fontSize: '1.2em' }}>{result.moves}</b> 步 · {fmt(result.seconds)}
+              {en ? 'Cleared in ' : '用了 '}<b style={{ color: 'var(--vermilion)', fontSize: '1.2em' }}>{result.moves}</b>{en ? ' moves · ' : ' 步 · '}{fmt(result.seconds)}
               <br />
               <span style={{ fontSize: '.85em', opacity: 0.8 }}>
-                {result.pairs} 对全部配对完成
+                {en ? `All ${result.pairs} pairs matched` : `${result.pairs} 对全部配对完成`}
               </span>
             </p>
             {isDaily ? (
-              <div className="carry-note">今日翻牌已记录。明天会换一张新的红幕。</div>
+              <div className="carry-note">{en ? 'Daily Memory logged. A new curtain drops tomorrow.' : '今日翻牌已记录。明天会换一张新的红幕。'}</div>
             ) : best && (
               <div className="carry-note">
-                最佳：{best.moves} 步 · {fmt(best.seconds)} · {'★'.repeat(best.stars)}{'☆'.repeat(3 - best.stars)}
+                {en
+                  ? `Best: ${best.moves} moves · ${fmt(best.seconds)} · `
+                  : `最佳：${best.moves} 步 · ${fmt(best.seconds)} · `}
+                {'★'.repeat(best.stars)}{'☆'.repeat(3 - best.stars)}
               </div>
             )}
             <div className="row">
-              {!isDaily && <button className="btn" onClick={backToIntro}>换个难度</button>}
-              <button className="btn" onClick={() => setSharing(true)}>分享战绩</button>
-              {!isTodayDaily && <button className="btn" onClick={() => start(size)}>再来一次</button>}
-              <button className="btn primary" onClick={onBack}>返回</button>
+              {!isDaily && <button className="btn" onClick={backToIntro}>{en ? 'Change Size' : '换个难度'}</button>}
+              <button className="btn" onClick={() => setSharing(true)}>{en ? 'Share Card' : '分享战绩'}</button>
+              {!isTodayDaily && <button className="btn" onClick={() => start(size)}>{en ? 'Play Again' : '再来一次'}</button>}
+              <button className="btn primary" onClick={onBack}>{en ? 'Back' : '返回'}</button>
             </div>
           </div>
         )}
       </div>
       {sharing && result && (
         <ShareCard
+          lang={lang}
           info={{
             kind: 'memory',
-            title: isDaily ? '每日翻牌' : `红房间翻牌 · ${size.label}`,
-            subtitle: size.sub,
+            title: isDaily ? (en ? 'Daily Memory' : '每日翻牌') : `${en ? 'Memory' : '红房间翻牌'} · ${sizeLabel(size)}`,
+            subtitle: sizeSub(size),
             stars: result.stars,
-            lines: [`${result.pairs} 对全部配对`, `${result.moves} 步 · ${fmt(result.seconds)}`],
+            lines: [
+              en ? `All ${result.pairs} pairs matched` : `${result.pairs} 对全部配对`,
+              en ? `${result.moves} moves · ${fmt(result.seconds)}` : `${result.moves} 步 · ${fmt(result.seconds)}`,
+            ],
             date: dailyKey ?? dateKey(),
             shareText: isDaily ? dailyResultShareText({ date: dailyKey ?? dateKey(), mode: 'memory', score: Math.max(0, 1000 - result.moves * 10) }) : undefined,
           }}

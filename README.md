@@ -1,5 +1,7 @@
 <div align="center">
 
+[English](./README.en.md) | **简体中文**
+
 # 红房间连连看 · The Red Room Link
 
 **一座受大卫·林奇电影美学启发的离线益智与推理合集**  

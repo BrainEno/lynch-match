@@ -270,7 +270,7 @@ export function TitleScreen({
             <h4 className="settings-subhead">
               {tr.saveDataHead}
             </h4>
-            <SaveTools profile={profile} onImport={(next) => onProfile(() => next)} />
+            <SaveTools profile={profile} lang={lang} onImport={(next) => onProfile(() => next)} />
             <div className="row">
               <button
                 className="btn sm"
@@ -288,7 +288,7 @@ export function TitleScreen({
           </div>
         </div>
       )}
-      {showHow && <HowTo onClose={() => setShowHow(false)} />}
+      {showHow && <HowTo lang={lang} onClose={() => setShowHow(false)} />}
     </div>
   );
 }
