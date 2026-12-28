@@ -667,27 +667,67 @@ export class AudioEngine {
     for (let i = 0; i < 6; i++) this.tone('square', i % 2 ? 330 : 220, t + i * 0.12, 0.1, 0.035, 0.3);
   }
 
-  /** 倒计时进入 30 秒时的红房间电影感提示音（深沉低音涌动 + 玻璃颤音小九度钟鸣，摒弃合成人声） */
-  lowTimeCue() {
+  /** 倒计时关键节点（30s / 10s / 5s）清脆游戏提示铃声：干声突出、金属泛音清晰，不被背景音乐淹没 */
+  milestoneBell(sec: 30 | 10 | 5) {
     if (this.sfxVol <= 0.001) return;
     this.unlock();
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    // 1) Badalamenti 式深沉低音涌动（A1 -> E2）
-    this.tone('sine', 55, t, 1.35, 0.16, 0.72, 82.41);
-    this.tone('triangle', 110, t + 0.04, 1.1, 0.06, 0.78, 123.47);
-    // 2) 克制的双音玻璃/电颤琴钟鸣（E5 -> F5 紧张小二度，带长混响尾音）
-    this.tone('sine', 659.25, t + 0.06, 0.72, 0.095, 0.88);
-    this.tone('triangle', 1318.5, t + 0.06, 0.38, 0.032, 0.85);
-    this.tone('sine', 698.46, t + 0.24, 0.95, 0.085, 0.92);
-    // 3) 极轻的模拟钟摆双轻敲
-    this.tone('triangle', 260, t, 0.045, 0.06, 0.2, 170);
-    this.tone('triangle', 220, t + 0.18, 0.055, 0.05, 0.22, 150);
+    const strike = (freq: number, at: number, dur: number, vol: number) => {
+      this.tone('sine', freq, at, dur, vol, 0.34);
+      this.tone('triangle', freq * 2, at, dur * 0.65, vol * 0.42, 0.38);
+      this.tone('sine', freq * 2.756, at, dur * 0.4, vol * 0.2, 0.42);
+    };
+    if (sec === 30) {
+      // 清亮双铃：叮—咚（游戏常见倒计时提醒铃）
+      strike(783.99, t, 0.62, 0.24);
+      strike(1046.5, t + 0.16, 0.85, 0.26);
+    } else if (sec === 10) {
+      // 紧迫双连高铃
+      strike(880, t, 0.48, 0.25);
+      strike(1174.66, t + 0.13, 0.52, 0.26);
+      strike(1318.51, t + 0.26, 0.72, 0.24);
+    } else {
+      // 最后 5 秒急促三连高铃
+      strike(1046.5, t, 0.38, 0.26);
+      strike(1318.51, t + 0.11, 0.4, 0.27);
+      strike(1567.98, t + 0.22, 0.68, 0.28);
+    }
   }
 
-  /** 兼容旧调用签名：直接触发电影感 30 秒提示音，不再使用合成人声 */
+  /** 倒计时进入 30 秒提示音 */
+  lowTimeCue() {
+    this.milestoneBell(30);
+  }
+
+  /** 兼容旧调用签名：直接触发 30 秒提示铃声，不再使用合成人声 */
   lowTimeVoice(_text?: string, _lang?: 'zh' | 'en') {
-    this.lowTimeCue();
+    this.milestoneBell(30);
+  }
+
+  /** 限时腐化牌成功净化：明亮上扬的金色奖赏钟琴琶音 */
+  rescue() {
+    if (this.sfxVol <= 0.001) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51];
+    notes.forEach((f, i) => {
+      const at = t + i * 0.055;
+      this.tone('sine', f, at, 0.58, 0.2, 0.45);
+      this.tone('triangle', f * 2, at, 0.34, 0.08, 0.5);
+    });
+  }
+
+  /** 限时腐化牌超时惩罚：沉重下行警报重击 */
+  corruptExpire() {
+    if (this.sfxVol <= 0.001) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.tone('sawtooth', 185, t, 0.32, 0.18, 0.32, 98);
+    this.tone('square', 92.5, t + 0.06, 0.42, 0.14, 0.28, 55);
+    this.tone('triangle', 277.18, t, 0.18, 0.12, 0.3, 146.83);
   }
 
   /** 最后 10 秒逐秒模拟钟摆 + 泛音脉冲（最后 5 秒与 3 秒逐级收紧） */
@@ -721,7 +761,15 @@ export class AudioEngine {
   win() {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    [164.8, 196, 246.9, 293.7, 370, 494, 587.3, 740].forEach((f, i) => this.tone('triangle', f, t + i * 0.22, 3, 0.1, 0.9));
+    [261.63, 329.63, 392, 523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      const at = t + i * 0.11;
+      this.tone('triangle', f, at, 1.8, 0.14, 0.65);
+      if (i >= 3) this.tone('sine', f * 2, at, 0.9, 0.07, 0.7);
+    });
+    // 终章明亮和弦定音
+    [523.25, 659.25, 783.99, 1046.5].forEach((f) => {
+      this.tone('sine', f, t + 0.78, 2.2, 0.11, 0.75);
+    });
   }
 
   /** 因果连锁音效：清澈上升的五度/九度泛音钟声 */

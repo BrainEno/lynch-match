@@ -749,4 +749,12 @@ export const CHARACTER_QUOTES: Record<string, CharacterQuote> = {
     sourceUrl: 'https://en.wikiquote.org/wiki/Inland_Empire_(film)',
     sourceLabel: 'Wikiquote',
   },
+  goodwitch: {
+    quoteEn: 'If you’re truly wild at heart, you’ll fight for your dreams. Don’t turn away from love, Sailor.',
+    quoteZh: '如果你内心真的狂野，就去为梦想而战。别背弃爱，水手。',
+    sceneZh: '《我心狂野》（1990），公路尽头气泡降临劝醒水手',
+    sceneEn: 'Wild at Heart (1990), final vision on the road',
+    sourceUrl: 'https://en.wikiquote.org/wiki/Wild_at_Heart_(film)',
+    sourceLabel: 'Wikiquote',
+  },
 };

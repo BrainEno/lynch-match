@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { LEVELS, type Level } from './levels';
 import { CHAR_MAP, UNI } from './data/characters';
 import { CharacterDossierModal } from './components/CharacterDossierModal';
@@ -6,6 +6,7 @@ import { Portrait } from './art/Sprite';
 import { SpriteCameo } from './art/SpriteCameo';
 import { SPRITE_MAP, hasSprite } from './data/sprites';
 import { getCompanionPerk, type CompanionPerk } from './data/companions';
+import { getSkinsForChar } from './data/skins';
 import {
   TICKET_SYMBOL,
   calcLinkReward,
@@ -259,9 +260,14 @@ const TileView = memo(function TileView({
           {sealReady ? '✦' : '◆'}
         </span>
       )}
+      {warn && !tile.veil && corruptSec === undefined && (
+        <span className="swap-badge" aria-label="即将换位">
+          ⇄
+        </span>
+      )}
       {corruptSec !== undefined && !tile.veil && (
         <span className="corrupt-badge" aria-label={`红幕腐化剩余 ${Math.ceil(corruptSec)} 秒`}>
-          {Math.ceil(corruptSec)}
+          ⏳{Math.ceil(corruptSec)}
         </span>
       )}
     </button>
@@ -358,7 +364,15 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   }, []);
   useEffect(() => () => window.clearTimeout(flashTimer.current), []);
   const [notice, setNotice] = useState<string | null>(null);
-  const [timeCueFlash, setTimeCueFlash] = useState(false);
+  const [noticeTone, setNoticeTone] = useState<'default' | 'reward' | 'penalty'>('default');
+  const [rescueFlash, setRescueFlash] = useState(false);
+  const [penaltyFlash, setPenaltyFlash] = useState(false);
+  const [timeMilestone, setTimeMilestone] = useState<30 | 10 | 5 | null>(null);
+  const [timeMilestoneKey, setTimeMilestoneKey] = useState(0);
+  const [petBubble, setPetBubble] = useState<string | null>(null);
+  const [petMood, setPetMood] = useState<'idle' | 'happy' | 'alert'>('idle');
+  const [petCollapsed, setPetCollapsed] = useState(false);
+  const petTimer = useRef<number | undefined>(undefined);
   const [toasts, setToasts] = useState<{ key: number; t: string }[]>([]);
   const [dark, setDark] = useState(false);
   const [flicker, setFlicker] = useState(false);
@@ -379,7 +393,19 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   } | null>(null);
   const [sharing, setSharing] = useState(false);
   const [inspectChar, setInspectChar] = useState<string | null>(null);
-  const lowTimeWarned = useRef(false);
+  const warned30 = useRef(false);
+  const warned10 = useRef(false);
+  const warned5 = useRef(false);
+  const petSay = useCallback((msg: string, mood: 'idle' | 'happy' | 'alert' = 'idle', ms = 2600) => {
+    setPetBubble(msg);
+    setPetMood(mood);
+    window.clearTimeout(petTimer.current);
+    petTimer.current = window.setTimeout(() => {
+      setPetBubble(null);
+      setPetMood('idle');
+    }, ms);
+  }, []);
+  useEffect(() => () => window.clearTimeout(petTimer.current), []);
   const guests = useMemo(() => guestUniverses(level, run.grid), [level, run.grid]);
   const carried = run.carried ?? EMPTY_BANK;
   const [area, setArea] = useState({ w: 900, h: 600 });
@@ -521,19 +547,31 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         return;
       }
       const nextTime = inLucid ? cur.timeLeft : cur.timeLeft - 0.25;
-      if (nextTime > 32) {
-        lowTimeWarned.current = false;
-      } else if (!inLucid && cur.totalTime > 32 && nextTime <= 30 && nextTime > 0 && !lowTimeWarned.current) {
-        lowTimeWarned.current = true;
-        audio.lowTimeCue();
-        setTimeCueFlash(true);
-        later(() => setTimeCueFlash(false), 2400);
-      }
-      if (!inLucid && nextTime > 0 && nextTime <= 10) {
-        const prevSec = Math.ceil(cur.timeLeft);
-        const nextSec = Math.ceil(nextTime);
-        if (nextSec < prevSec && nextSec >= 1) {
-          audio.countdownTick(nextSec);
+      if (nextTime > 32) warned30.current = false;
+      if (nextTime > 12) warned10.current = false;
+      if (nextTime > 7) warned5.current = false;
+      if (!inLucid && nextTime > 0) {
+        let milestone: 30 | 10 | 5 | null = null;
+        if (cur.totalTime > 32 && nextTime <= 30 && nextTime > 10 && !warned30.current) {
+          warned30.current = true;
+          milestone = 30;
+        } else if (nextTime <= 10 && nextTime > 5 && !warned10.current) {
+          warned10.current = true;
+          milestone = 10;
+        } else if (nextTime <= 5 && !warned5.current) {
+          warned5.current = true;
+          milestone = 5;
+        }
+        if (milestone !== null) {
+          audio.milestoneBell(milestone);
+          setTimeMilestone(milestone);
+          setTimeMilestoneKey((k) => k + 1);
+          later(() => setTimeMilestone(null), 1450);
+          petSay(
+            milestone === 30 ? '还剩 30 秒，稳住节奏！' : milestone === 10 ? '最后 10 秒，集中精神！' : '最后 5 秒，全力冲刺！',
+            'alert',
+            2200,
+          );
         }
       }
 
@@ -596,10 +634,17 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           }
         }
         if (expiredCount > 0) {
-          audio.fail();
-          setRun((r) => ({ ...r, combo: 0, timeLeft: Math.max(0, r.timeLeft - 4 * expiredCount) }));
-          setNotice(`红幕侵蚀 · −${4 * expiredCount} 秒`);
-          later(() => setNotice(null), 1600);
+          audio.corruptExpire();
+          setPenaltyFlash(true);
+          later(() => setPenaltyFlash(false), 650);
+          setRun((r) => ({ ...r, combo: 0, timeLeft: Math.max(0, r.timeLeft - 5 * expiredCount) }));
+          setNoticeTone('penalty');
+          setNotice(`⚠ 红幕腐化超时 · −${5 * expiredCount} 秒 · 连击中断`);
+          later(() => {
+            setNotice(null);
+            setNoticeTone('default');
+          }, 2200);
+          petSay('红幕腐化超时了！优先消除红金倒计时牌！', 'alert', 2400);
         }
         corruptAcc.current += 0.25;
         if (corruptAcc.current >= level.corrupt && Object.keys(nextMap).length < 2) {
@@ -1086,11 +1131,23 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         later(() => setToasts((ts) => ts.filter((x) => x.key !== k)), 2000);
       }
       const pairGain = Math.round(100 * Math.min(combo, comboCap) * (perk?.scoreMult ?? 1));
-      const rescueScore = rescuedCorrupt * 250;
-      const rescueTime = rescuedCorrupt * 3;
-      if (rescuedCorrupt > 0 && !isCausal) {
-        setNotice(`✦ 净化红幕 · +${rescueScore} 分 · +${rescueTime}s`);
-        later(() => setNotice(null), 1500);
+      const rescueScore = rescuedCorrupt * 300;
+      const rescueTime = rescuedCorrupt * 5;
+      if (rescuedCorrupt > 0) {
+        audio.rescue();
+        setRescueFlash(true);
+        later(() => setRescueFlash(false), 720);
+        setNoticeTone('reward');
+        setNotice(`✦ 限时净化成功！+${rescueScore} 分 · +${rescueTime} 秒`);
+        later(() => {
+          setNotice(null);
+          setNoticeTone('default');
+        }, 2200);
+        petSay(`太棒了！限时净化 +${rescueTime} 秒！`, 'happy', 2400);
+      } else if (bonusHint > 0) {
+        petSay(`同行天赋触发 · 提示 +1！`, 'happy', 2200);
+      } else if (combo >= 4 && combo % 2 === 0) {
+        petSay(`漂亮！连击 ×${Math.min(combo, comboCap)}！`, 'happy', 1800);
       }
       const next: Run = {
         ...r,
@@ -1271,10 +1328,11 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         </div>
         {(() => {
           const timeUrgency = lucidLeft > 0 ? 'frozen' : run.timeLeft <= 10 ? 'crit' : run.timeLeft <= 30 ? 'warn' : 'normal';
+          const milestoneCls = timeMilestone ? ` cue-milestone cue-m${timeMilestone}` : '';
           return (
-            <div className={`stat stat-time is-${timeUrgency}${timeCueFlash ? ' cue-30' : ''}`}>
+            <div className={`stat stat-time is-${timeUrgency}${milestoneCls}`}>
               <b
-                key={timeUrgency === 'crit' ? `c-${Math.ceil(run.timeLeft)}` : timeUrgency}
+                key={timeMilestone ? `m-${timeMilestoneKey}` : 'steady'}
                 className={
                   lucidLeft > 0
                     ? 'time-frozen'
@@ -1290,10 +1348,28 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
             </div>
           );
         })()}
-        <button className="btn sm" onClick={() => setShowSettings((s) => !s)} aria-label="设置">
+        <button
+          className="btn sm"
+          onClick={() => {
+            audio.uiClick();
+            setShowSettings((s) => {
+              const next = !s;
+              if (next && phase === 'play') setPhase('pause');
+              return next;
+            });
+          }}
+          aria-label="设置"
+        >
           <span className="hud-gear">⚙</span><span className="hud-gear-label"> 设置</span>
         </button>
-        <button className="btn sm" onClick={() => setPhase((p) => (p === 'play' ? 'pause' : p))} disabled={phase !== 'play'}>
+        <button
+          className="btn sm"
+          onClick={() => {
+            audio.uiClick();
+            setPhase((p) => (p === 'play' ? 'pause' : p));
+          }}
+          disabled={phase !== 'play'}
+        >
           ❚❚
         </button>
       </div>
@@ -1317,16 +1393,32 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       )}
       {showSettings && (
         <div className="pop">
+          <div className="pop-head">
+            <span>游戏设置{phase === 'pause' ? '（已自动暂停）' : ''}</span>
+            <button type="button" className="btn sm" onClick={() => { audio.uiClick(); setShowSettings(false); }}>
+              完成
+            </button>
+          </div>
           <SettingsPanel profile={profile} onProfile={onProfile} currentSize={size} />
         </div>
       )}
       {dark && <div className="darkbanner">— 停 电 —</div>}
       {lucidLeft > 0 && <div className="lucidbanner">✦ 清 醒 梦 · 时间静止 · 允许 3 拐弯 ({Math.ceil(lucidLeft)}s)</div>}
-      {notice && <div className="notice">{notice}</div>}
+      {notice && <div className={`notice${noticeTone !== 'default' ? ` is-${noticeTone}` : ''}`}>{notice}</div>}
 
       <div className="board-area" ref={areaRef}>
         <div
-          className={['board', phase !== 'play' && 'hide', dark && 'dark', flicker && 'flicker', lucidLeft > 0 && 'lucid'].filter(Boolean).join(' ')}
+          className={[
+            'board',
+            phase !== 'play' && 'hide',
+            dark && 'dark',
+            flicker && 'flicker',
+            lucidLeft > 0 && 'lucid',
+            rescueFlash && 'rescue-flash',
+            penaltyFlash && 'penalty-flash',
+          ]
+            .filter(Boolean)
+            .join(' ')}
           style={{ width: G.W, height: G.H }}
         >
           {cells.map(({ tile, r, c }) => {
@@ -1560,6 +1652,53 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                         ✦ {companionPerk.titleZh}：{companionPerk.descZh}
                       </div>
                     )}
+                    {companionId && (() => {
+                      const skins = getSkinsForChar(companionId);
+                      if (skins.length === 0) return null;
+                      const eqSkin = profile.equippedSkins?.[companionId] ?? null;
+                      return (
+                        <div className="companion-skin-row">
+                          <span className="companion-skin-label">同行皮肤</span>
+                          <button
+                            type="button"
+                            className={'companion-skin-chip' + (!eqSkin ? ' on' : '')}
+                            onClick={() => {
+                              audio.uiClick();
+                              onProfile((p) => {
+                                const nextEq = { ...(p.equippedSkins ?? {}) };
+                                delete nextEq[companionId];
+                                return { ...p, equippedSkins: nextEq };
+                              });
+                            }}
+                          >
+                            原版立绘
+                          </button>
+                          {skins.map((sk) => {
+                            const owned = (profile.unlockedSkins ?? []).includes(sk.id);
+                            const active = eqSkin === sk.id;
+                            return (
+                              <button
+                                key={sk.id}
+                                type="button"
+                                className={'companion-skin-chip' + (active ? ' on' : '') + (!owned ? ' locked' : '')}
+                                disabled={!owned}
+                                title={owned ? `${sk.name} · ${sk.era}` : `需在档案管理解锁（${sk.cost} 梦境票）`}
+                                onClick={() => {
+                                  if (!owned) return;
+                                  audio.uiClick();
+                                  onProfile((p) => ({
+                                    ...p,
+                                    equippedSkins: { ...(p.equippedSkins ?? {}), [companionId]: sk.id },
+                                  }));
+                                }}
+                              >
+                                {!owned ? '🔒 ' : ''}{sk.name}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
                   </>
                 ) : (
                   <div className="companion-perk-desc muted">
@@ -1644,12 +1783,60 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           </div>
         </div>
       )}
+      {phase === 'play' && companionId && CHAR_MAP[companionId] && (
+        <div className={`companion-pet mood-${petMood}${petCollapsed ? ' collapsed' : ''}`} aria-live="polite">
+          {!petCollapsed && petBubble && (
+            <div className={`companion-bubble mood-${petMood}`}>
+              {petBubble}
+            </div>
+          )}
+          <div className="companion-pet-body">
+            <button
+              type="button"
+              className="companion-pet-avatar"
+              title={`${CHAR_MAP[companionId].zh}${companionPerk ? ` · ${companionPerk.titleZh}` : ''}（点击互动）`}
+              aria-label={`同行者 ${CHAR_MAP[companionId].zh}，点击互动`}
+              onClick={() => {
+                audio.uiClick();
+                if (petCollapsed) {
+                  setPetCollapsed(false);
+                }
+                const ch = CHAR_MAP[companionId];
+                const lines = [
+                  companionPerk ? `${companionPerk.titleZh}生效中！` : `${ch.zh}正在一旁陪伴你。`,
+                  ch.line.length > 34 ? ch.line.slice(0, 32) + '…' : ch.line,
+                  '稳住呼吸，红幕的线索就在眼前。',
+                  '优先清理带 ⏳ 的红金腐化牌，能拿双倍惊喜！',
+                ];
+                const pick = lines[Math.floor(Math.random() * lines.length)];
+                petSay(pick, 'happy', 2800);
+              }}
+            >
+              <Portrait id={companionId} className="art" />
+              <span className="companion-pet-tag">{CHAR_MAP[companionId].zh}</span>
+            </button>
+            <button
+              type="button"
+              className="companion-pet-toggle"
+              aria-label={petCollapsed ? '展开同行者' : '收起同行者'}
+              title={petCollapsed ? '展开同行者' : '收起同行者'}
+              onClick={() => {
+                audio.uiClick();
+                setPetCollapsed((c) => !c);
+              }}
+            >
+              {petCollapsed ? '✦' : '−'}
+            </button>
+          </div>
+        </div>
+      )}
+
       {phase === 'pause' && (
         <div className="overlay">
           <div className="panel">
             <div className="eyebrow">PAUSED</div>
             <h2>{resume && run.pairsDone === resume.pairsDone && run.timeLeft === resume.timeLeft ? '继续上次的游戏' : '暂停'}</h2>
-            <p>画面被红幕遮住了。准备好之后，继续。</p>
+            <p>画面被红幕遮住了。你可以先调整设置，准备好后再继续。</p>
             <div className="row">
               <button className="btn" onClick={onExit}>
                 {isDaily ? '离开' : '保存并离开'}
@@ -1657,7 +1844,17 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
               <button
                 className="btn"
                 onClick={() => {
+                  audio.uiClick();
+                  setShowSettings((s) => !s);
+                }}
+              >
+                ⚙ 游戏设置
+              </button>
+              <button
+                className="btn"
+                onClick={() => {
                   discard.current = true;
+                  setShowSettings(false);
                   if (!isDaily) writeRun(null);
                   onRetry();
                 }}
@@ -1668,6 +1865,8 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                 className="btn primary"
                 onClick={() => {
                   audio.unlock();
+                  audio.uiClick();
+                  setShowSettings(false);
                   setPhase('play');
                 }}
               >
@@ -1678,13 +1877,20 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         </div>
       )}
       {phase === 'won' && result && (
-        <div className="overlay">
-          <div className="panel">
-            <div className="eyebrow">{isDaily ? 'DAILY CASE COMPLETE' : 'COMPLETE'}</div>
-            <h2>{isDaily ? '今日梦境已破' : '过关'}</h2>
-            <div className="bigstar stars">
+        <div className="overlay overlay-won">
+          <div className="panel panel-won">
+            <div className="won-confetti" aria-hidden="true">
+              {Array.from({ length: 12 }).map((_, idx) => (
+                <i key={idx} style={{ '--ci': idx } as CSSProperties} />
+              ))}
+            </div>
+            <div className="eyebrow">{isDaily ? 'DAILY CASE COMPLETE' : result.stars === 3 ? 'PERFECT CLEAR · 三星达成' : 'STAGE CLEAR'}</div>
+            <h2 className="won-title">
+              {isDaily ? '今日梦境已破！' : result.stars === 3 ? '完美破局！' : result.stars === 2 ? '漂亮过关！' : '惊险通关！'}
+            </h2>
+            <div className="bigstar stars won-stars">
               {[1, 2, 3].map((i) => (
-                <span key={i} className={i <= result.stars ? '' : 'off'}>
+                <span key={i} className={i <= result.stars ? 'lit' : 'off'} style={{ '--star-i': i } as CSSProperties}>
                   ★
                 </span>
               ))}
@@ -1809,28 +2015,47 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           allowRedeem={false}
         />
       )}
-      {phase === 'lost' && (
-        <div className="overlay">
-          <div className="panel">
-            <div className="eyebrow">TIME'S UP</div>
-            <h2>时间耗尽</h2>
-            <p>
-              钟声停了。剩下 {run.pairsTotal - run.pairsDone} 对没有连上。<br />
-              {isTodayDaily ? '今日挑战仅限一次，明日 00:00 将刷新全新棋盘。' : '“我们都在梦里。”再试一次吧。'}
-            </p>
-            <div className="row">
-              <button className={isTodayDaily ? 'btn primary' : 'btn'} onClick={onExit}>
-                {isDaily ? '返回' : '关卡'}
-              </button>
-              {!isTodayDaily && (
-                <button className="btn primary" onClick={onRetry}>
-                  再试一次
+      {phase === 'lost' && (() => {
+        const remPairs = Math.max(0, run.pairsTotal - run.pairsDone);
+        const pctDone = Math.min(99, Math.round((run.pairsDone / Math.max(1, run.pairsTotal)) * 100));
+        const soClose = remPairs <= 3 || pctDone >= 75;
+        return (
+          <div className="overlay overlay-lost">
+            <div className="panel panel-lost">
+              <div className="eyebrow">{soClose ? 'SO CLOSE · 功亏一篑' : "TIME'S UP · 红幕闭合"}</div>
+              <h2 className="lost-title">{soClose ? `只差最后 ${remPairs} 对！` : '时间耗尽'}</h2>
+              <div className="lost-progress-wrap" aria-label={`本关进度 ${pctDone}%`}>
+                <div className="lost-progress-meta">
+                  <span>已完成 <b>{pctDone}%</b></span>
+                  <span>仅差 <b>{remPairs}</b> 对</span>
+                </div>
+                <div className="lost-progress-bar">
+                  <i style={{ width: `${pctDone}%` }} />
+                </div>
+              </div>
+              <p className="lost-copy">
+                {isTodayDaily
+                  ? '今日挑战仅限一次，明日 00:00 将刷新全新棋盘。'
+                  : remPairs <= 3
+                    ? '红幕几乎已经为你拉开——趁现在手感正热，立刻再冲一次把这关拿下！'
+                    : pctDone >= 65
+                      ? `你已经清理了 ${pctDone}% 的棋盘，离过关只差临门一脚。`
+                      : '“我们都在梦里。”记住刚才的牌面分布，换个起手节奏再来一局！'}
+              </p>
+              <div className="row">
+                <button className={isTodayDaily ? 'btn primary' : 'btn'} onClick={onExit}>
+                  {isDaily ? '返回' : '关卡'}
                 </button>
-              )}
+                {!isTodayDaily && (
+                  <button className="btn primary retry-cta" onClick={onRetry}>
+                    ↻ 立即再试一次
+                  </button>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }
