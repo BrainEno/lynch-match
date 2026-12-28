@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Game from './Game.tsx';
 import { Gallery, LevelSelect, TitleScreen } from './Screens';
 import { Quiz } from './Quiz';
@@ -145,17 +145,48 @@ export default function App() {
     return () => mq.removeEventListener?.('change', apply);
   }, []);
 
-  // 首次交互后启动音频
+  // iOS Safari / 移动端完整音频解锁与后台恢复：
+  // 1. 监听 touchstart / touchend / pointerdown / click / keydown（不能用 once:true，防止首次 pointerdown 被 iOS 忽略或切后台进入 interrupted 状态后无法恢复）
+  // 2. 在用户手势同步调用栈内直接 unlock() + 按设置 start()，避免 React 异步 useEffect 脱离 iOS 手势上下文
+  const musicEnabledRef = useRef(profile.settings.music);
+  musicEnabledRef.current = profile.settings.music;
+  const interactedRef = useRef(interacted);
+  interactedRef.current = interacted;
+
   useEffect(() => {
-    const h = () => {
-      audio.unlock();
-      setInteracted(true);
+    const onGesture = () => {
+      const wasNeeded = audio.needsUnlock();
+      if (wasNeeded) audio.unlock();
+      if (!interactedRef.current) {
+        interactedRef.current = true;
+        setInteracted(true);
+        if (musicEnabledRef.current) {
+          void audio.start();
+        }
+      } else if (wasNeeded && musicEnabledRef.current && !audio.musicOn) {
+        void audio.start();
+      }
     };
-    window.addEventListener('pointerdown', h, { once: true });
-    window.addEventListener('keydown', h, { once: true });
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && interactedRef.current) {
+        audio.unlock();
+      }
+    };
+    window.addEventListener('touchstart', onGesture, { capture: true, passive: true });
+    window.addEventListener('touchend', onGesture, { capture: true, passive: true });
+    window.addEventListener('pointerdown', onGesture, { capture: true, passive: true });
+    window.addEventListener('click', onGesture, { capture: true });
+    window.addEventListener('keydown', onGesture, { capture: true });
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('pageshow', onVisible);
     return () => {
-      window.removeEventListener('pointerdown', h);
-      window.removeEventListener('keydown', h);
+      window.removeEventListener('touchstart', onGesture, true);
+      window.removeEventListener('touchend', onGesture, true);
+      window.removeEventListener('pointerdown', onGesture, true);
+      window.removeEventListener('click', onGesture, true);
+      window.removeEventListener('keydown', onGesture, true);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('pageshow', onVisible);
     };
   }, []);
 

@@ -132,12 +132,75 @@ export class AudioEngine {
   private musicVol = 0.6;
   private sfxVol = 0.7;
   musicOn = false;
+  private silentUnlocked = false;
+  private htmlAudioUnlocked = false;
+
+  /**
+   * iOS 17+ Safari 支持 navigator.audioSession：
+   * 设为 'playback' 可将 Web Audio 路由到媒体播放通道，避免 iPhone 侧边静音键把游戏背景音与音效全部静音。
+   */
+  private configureAudioSession() {
+    try {
+      const nav = navigator as unknown as { audioSession?: { type: string } };
+      if (nav.audioSession && nav.audioSession.type !== 'playback') {
+        nav.audioSession.type = 'playback';
+      }
+    } catch {
+      /* 非 iOS Safari 或旧版不支持 audioSession，静默跳过 */
+    }
+  }
+
+  /**
+   * iOS WebKit 经典同步解锁：在用户手势调用栈内立即播放一个 1 采样静音缓冲区，
+   * 强制唤醒硬件音频管线；对于无 audioSession API 的旧版 iOS，再额外触发一次极短静音 <audio> 切至媒体通道。
+   */
+  private playSilentUnlock(ctx: AudioContext) {
+    if (this.silentUnlocked && (ctx.state as string) === 'running') return;
+    try {
+      const buf = ctx.createBuffer(1, 1, ctx.sampleRate || 22050);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      src.start(0);
+      this.silentUnlocked = true;
+    } catch {
+      /* 静默忽略 */
+    }
+    if (!this.htmlAudioUnlocked && typeof Audio !== 'undefined' && !('audioSession' in navigator)) {
+      this.htmlAudioUnlocked = true;
+      try {
+        // 44-byte minimal 1-sample silent PCM WAV (8kHz 8-bit mono)
+        const el = new Audio('data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA');
+        el.setAttribute('playsinline', '');
+        const p = el.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch {
+        /* 静默忽略 */
+      }
+    }
+  }
+
+  /** 当前 AudioContext 是否尚未创建或处于 suspended / interrupted（iOS 特有状态） */
+  needsUnlock(): boolean {
+    return !this.ctx || (this.ctx.state as string) !== 'running';
+  }
 
   private init() {
+    this.configureAudioSession();
     if (this.ctx) return;
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return;
     const ctx = new AC();
     this.ctx = ctx;
+    ctx.addEventListener?.('statechange', () => {
+      if ((ctx.state as string) === 'running' && this.musicOn) {
+        if (this.nextTime < ctx.currentTime) {
+          this.nextTime = ctx.currentTime + 0.08;
+        }
+        this.musicBus.gain.cancelScheduledValues(ctx.currentTime);
+        this.musicBus.gain.setTargetAtTime(this.musicVol, ctx.currentTime, 0.35);
+      }
+    });
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -14;
     comp.ratio.value = 3;
@@ -520,9 +583,13 @@ export class AudioEngine {
 
   private tick = () => {
     const ctx = this.ctx;
-    if (!ctx || !this.musicOn) return;
+    if (!ctx || !this.musicOn || (ctx.state as string) !== 'running') return;
     const T = TRACKS[this.trackIdx];
     const spb = 60 / T.bpm;
+    // 防止从 iOS 后台切回时 nextTime 落后过多导致瞬间爆出一堆音符
+    if (this.nextTime < ctx.currentTime - 0.5) {
+      this.nextTime = ctx.currentTime + 0.08;
+    }
     while (this.nextTime < ctx.currentTime + 1.0) {
       this.schedBeat(this.beat, this.nextTime);
       this.nextTime += spb;
@@ -532,16 +599,26 @@ export class AudioEngine {
 
   /* ---------------- 控制 ---------------- */
   async start() {
-    this.init();
-    const ctx = this.ctx!;
-    if (ctx.state === 'suspended') await ctx.resume();
+    this.unlock();
+    const ctx = this.ctx;
+    if (!ctx) return;
     this.musicOn = true;
     this.musicBus.gain.cancelScheduledValues(ctx.currentTime);
-    this.musicBus.gain.setTargetAtTime(this.musicVol, ctx.currentTime, 1.2);
+    this.musicBus.gain.setTargetAtTime(this.musicVol, ctx.currentTime, 0.8);
     if (this.timer === null) {
       this.nextTime = ctx.currentTime + 0.15;
       this.beat = 0;
       this.timer = window.setInterval(this.tick, 250);
+    }
+    if ((ctx.state as string) !== 'running') {
+      try {
+        await ctx.resume();
+      } catch {
+        /* 等待下一次用户手势继续 unlock */
+      }
+    }
+    if ((ctx.state as string) === 'running' && this.musicOn) {
+      this.nextTime = Math.max(this.nextTime, ctx.currentTime + 0.08);
       this.tick();
     }
   }
@@ -575,8 +652,18 @@ export class AudioEngine {
   }
 
   unlock() {
+    this.configureAudioSession();
     this.init();
-    if (this.ctx && this.ctx.state === 'suspended') void this.ctx.resume();
+    const ctx = this.ctx;
+    if (!ctx) return;
+    if ((ctx.state as string) !== 'running') {
+      this.playSilentUnlock(ctx);
+      void ctx.resume().catch(() => {
+        /* 某些非手势调用（如 pageshow）在 iOS 上可能被拒，下一次触摸会再次尝试 */
+      });
+    } else if (this.musicOn && this.nextTime < ctx.currentTime - 0.5) {
+      this.nextTime = ctx.currentTime + 0.08;
+    }
   }
 
   /* ---------------- 音效 ---------------- */
@@ -614,6 +701,7 @@ export class AudioEngine {
   }
 
   match(combo: number) {
+    this.unlock();
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     const base = 330 * Math.pow(2, (Math.min(combo, 8) * 2) / 12);
@@ -636,6 +724,7 @@ export class AudioEngine {
   }
 
   fail() {
+    this.unlock();
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     this.tone('sawtooth', 95, t, 0.3, 0.12, 0.3, 70);
@@ -643,6 +732,7 @@ export class AudioEngine {
   }
 
   shuffle() {
+    this.unlock();
     if (!this.ctx) return;
     const ctx = this.ctx;
     const t = ctx.currentTime;
