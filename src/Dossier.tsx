@@ -19,6 +19,7 @@ import type { Save } from './storage';
 import { addCredits, addRecent } from './storage';
 import { ShareCard } from './ShareCard';
 import { dailyResultShareText } from './dailyShare';
+import { charLine, charWork } from './data/lines.en';
 import { getLang } from './i18n';
 
 /**
@@ -162,7 +163,7 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
   }, [mode.roundLimit]);
 
   const nextRound = useCallback(() => {
-    const r = buildRound(randRef.current, usedRef.current);
+    const r = buildRound(randRef.current, usedRef.current, lang);
     if (!r) {
       finish();
       return;
@@ -173,7 +174,7 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
     setConfident(false);
     setRoundClock(mode.roundClock);
     lockRef.current = false;
-  }, [finish, mode.roundClock]);
+  }, [finish, mode.roundClock, lang]);
 
   /** 记一轮结束（答对 / 答错 / 超时），然后换下一轮或收工 */
   const advance = useCallback(
@@ -505,12 +506,12 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
               <div className="dossier-reveal-body">
                 <div className="dossier-reveal-head">
                   <strong>{en ? CHAR_MAP[round.answer].en : CHAR_MAP[round.answer].zh}</strong>
-                  <span className="dossier-reveal-work">{CHAR_MAP[round.answer].work}</span>
+                  <span className="dossier-reveal-work">{charWork(CHAR_MAP[round.answer], lang)}</span>
                   <button className="btn sm primary" onClick={skipReveal}>
                     {en ? 'Next →' : '下一轮 →'}
                   </button>
                 </div>
-                <p className="dossier-reveal-line">“{CHAR_MAP[round.answer].line}”</p>
+                <p className="dossier-reveal-line">“{charLine(CHAR_MAP[round.answer], lang)}”</p>
                 {reveal.ok && hasSprite(round.answer) && (
                   isSpriteUnlocked(round.answer, profile.unlockedSprites) ? (
                     <div

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CHARACTERS, UNI, type Character } from './data/characters';
+import { charLine, charWork, workTitleEn } from './data/lines.en';
 import { preloadCharacterIds } from './art/preload';
 import { Portrait } from './art/Sprite';
 import { audio } from './audio';
@@ -135,6 +136,21 @@ export function makeQuestions(count: number, rand: () => number, mode: ModeId): 
     out.push(makeQuestion(ch, kind, rand));
   }
   return out;
+}
+
+const NAME_TO_EN = new Map(CHARACTERS.map((c) => [c.zh, c.en]));
+const LINE_TO_EN = new Map(CHARACTERS.map((c) => [c.line, charLine(c, 'en')]));
+
+function displayQuizOpt(kind: Kind, opt: string, en: boolean): string {
+  if (!en) return opt;
+  if (kind === 'work') {
+    return opt
+      .split('/')
+      .map((part) => workTitleEn(part.trim()))
+      .join(' / ');
+  }
+  if (kind === 'pick-line') return LINE_TO_EN.get(opt) ?? opt;
+  return NAME_TO_EN.get(opt) ?? opt;
 }
 
 export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizProps) {
@@ -730,17 +746,17 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
               </div>
 
               <div className="quiz-question">
-                {showQuote && <blockquote className="quiz-quote">“{q.character.line}”</blockquote>}
+                {showQuote && <blockquote className="quiz-quote">“{charLine(q.character, lang)}”</blockquote>}
                 {showNameHint && (
                   <div className="quiz-namehint">
-                    <div className="quiz-namehint-zh">{q.character.zh}</div>
-                    <div className="quiz-namehint-en">{q.character.en}</div>
+                    <div className="quiz-namehint-zh">{en ? q.character.en : q.character.zh}</div>
+                    <div className="quiz-namehint-en">{en ? q.character.zh : q.character.en}</div>
                   </div>
                 )}
                 {showWorkHint && (
                   <div className="quiz-namehint">
                     <div className="quiz-namehint-en" style={{ fontSize: '.95rem', opacity: .72 }}>
-                      {UNI[q.character.u].zh} · {q.character.work}
+                      {en ? UNI[q.character.u].en : UNI[q.character.u].zh} · {charWork(q.character, lang)}
                     </div>
                   </div>
                 )}
@@ -763,7 +779,7 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
                         disabled={picked !== null || isEliminated}
                         onClick={() => commitAnswer(opt)}
                       >
-                        {opt}
+                        {displayQuizOpt(q.kind, opt, en)}
                       </button>
                     );
                   })}
@@ -808,8 +824,8 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
                           : (en ? 'Incorrect.' : '指认错误。')}
                       {wagerNote && <span className="quiz-wager-note"> {wagerNote}</span>}
                       {q.kind === 'pick-line'
-                        ? <><span className="quiz-feedback-sub"> — {en ? `${q.character.en}:` : `${q.character.zh} 的档案侧写是：`}</span><div className="quiz-feedback-line">“{q.answer}”</div></>
-                        : <>{' '}{en ? 'Answer: ' : '答案：'}<b>{q.answer}</b><span className="quiz-feedback-sub"> — {en ? q.character.en : q.character.zh} · {q.character.work}</span></>}
+                        ? <><span className="quiz-feedback-sub"> — {en ? `${q.character.en}:` : `${q.character.zh} 的档案侧写是：`}</span><div className="quiz-feedback-line">“{charLine(q.character, lang)}”</div></>
+                        : <>{' '}{en ? 'Answer: ' : '答案：'}<b>{displayQuizOpt(q.kind, q.answer, en)}</b><span className="quiz-feedback-sub"> — {en ? q.character.en : q.character.zh} · {charWork(q.character, lang)}</span></>}
                     </div>
                     <div className="quiz-next-row">
                       <span className="quiz-next-hint">{en ? 'Advancing automatically' : '即将自动进入下一题'}</span>
@@ -865,7 +881,7 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
                     <span className="quiz-review-name">{en ? a.q.character.en : a.q.character.zh}</span>
                     <span className="quiz-review-sub">
                       {a.q.kind === 'work'
-                        ? a.q.character.work
+                        ? charWork(a.q.character, lang)
                         : a.q.kind === 'pick-line'
                           ? (en ? 'Line check' : '台词辨认')
                           : (en ? a.q.character.zh : a.q.character.en)}

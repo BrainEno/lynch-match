@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Portrait } from './art/Sprite';
 import { CharacterDossierModal } from './components/CharacterDossierModal';
 import { CHAR_MAP, UNI } from './data/characters';
+import { charWork } from './data/lines.en';
 import { evaluateStoryTapes, STORY_TAPES, type StoryTape } from './data/storyTapes';
 import { getLang } from './i18n';
 import { markTapeRead, type Save } from './storage';
@@ -151,7 +152,7 @@ export function StoryTapes({
                   <div className="tape-related-info">
                     <div className="eyebrow">{lang === 'en' ? 'ASSOCIATED FILE' : '关联人物档案'}</div>
                     <b>{lang === 'en' ? relChar.en : relChar.zh}</b>
-                    <span>{relChar.work}</span>
+                    <span>{charWork(relChar, lang)}</span>
                   </div>
                   <button
                     type="button"
