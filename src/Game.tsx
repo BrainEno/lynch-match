@@ -15,6 +15,7 @@ import {
   nextRedeemTarget,
 } from './data/economy';
 import { audio } from './audio';
+import { getLang, t } from './i18n';
 import {
   BANK_CAP,
   COMBO_CAP,
@@ -106,6 +107,15 @@ const GRAV: Record<string, string> = {
   centerH: '左右合拢',
   centerV: '上下合拢',
 };
+const GRAV_EN: Record<string, string> = {
+  none: '',
+  down: 'Gravity ↓',
+  up: 'Gravity ↑',
+  left: 'Gravity ←',
+  right: 'Gravity →',
+  centerH: 'Pull H',
+  centerV: 'Pull V',
+};
 const SHAPE: Record<string, string> = {
   diamond: '菱形',
   ring: '回字',
@@ -120,15 +130,33 @@ const SHAPE: Record<string, string> = {
   arch: '拱门',
   spiral: '回旋',
 };
+const SHAPE_EN: Record<string, string> = {
+  diamond: 'Diamond',
+  ring: 'Ring',
+  cross: 'Cross',
+  hourglass: 'Hourglass',
+  holes: 'Holes',
+  twin: 'Twin',
+  stairs: 'Stairs',
+  frame: 'Frame',
+  wings: 'Wings',
+  pyramid: 'Pyramid',
+  arch: 'Arch',
+  spiral: 'Spiral',
+};
 
-export const mechanics = (l: Level) => {
+export const mechanics = (l: Level, lang: 'zh' | 'en' = 'zh') => {
+  const en = lang === 'en';
   const t: string[] = [];
-  if (GRAV[l.gravity]) t.push(GRAV[l.gravity]);
-  if (SHAPE[l.shape]) t.push(SHAPE[l.shape]);
-  if (l.veil) t.push('红幕迷雾');
-  if (l.walls) t.push('立柱');
-  if (l.drift) t.push('分身换位');
-  if (l.blackout) t.push('突然停电');
+  const g = en ? GRAV_EN[l.gravity] : GRAV[l.gravity];
+  const s = en ? SHAPE_EN[l.shape] : SHAPE[l.shape];
+  if (g) t.push(g);
+  if (s) t.push(s);
+  if (l.veil) t.push(en ? 'Red Veil' : '红幕迷雾');
+  if (l.walls) t.push(en ? 'Walls' : '立柱');
+  if (l.drift) t.push(en ? 'Swap' : '分身换位');
+  if (l.blackout) t.push(en ? 'Blackout' : '突然停电');
+  if (l.corrupt) t.push(en ? 'Corruption' : '红幕腐化');
   return t;
 };
 
@@ -289,6 +317,9 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   const level = LEVELS[levelId - 1];
   const uni = UNI[level.theme];
   const settings = profile.settings;
+  const lang = getLang(settings.lang);
+  const en = lang === 'en';
+  const tr = t(lang);
   const isDaily = !!dailyKey;
   const isTodayDaily = isDaily && dailyKey === dateKey();
   const dailyLocked = isTodayDaily && dailyAttemptedOn(profile.progress.daily, 'link', dailyKey!);
@@ -1290,39 +1321,39 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       style={{ ['--accent' as string]: uni.color, ['--glow' as string]: uni.glow }}
     >
       <div className="hud">
-        <button className="btn sm hud-back" onClick={onExit} aria-label="返回">
-          <span className="hud-back-full">← 离开</span>
+        <button className="btn sm hud-back" onClick={onExit} aria-label={tr.back}>
+          <span className="hud-back-full">{tr.leave}</span>
           <span className="hud-back-short">←</span>
         </button>
         <div className="lvname">
-          <span className="lvname-id">{isDaily ? '每日挑战' : `第 ${level.id} 关`}</span>
+          <span className="lvname-id">{isDaily ? (en ? 'Daily' : '每日挑战') : (en ? `Lv.${level.id}` : `第 ${level.id} 关`)}</span>
           <span className="lvname-sep"> · </span>
-          <span className="lvname-zh">{level.zh}</span>
+          <span className="lvname-zh">{en ? level.en : level.zh}</span>
         </div>
         {transposed && visualGravityText && (
-          <span className="hud-grav-badge" title="竖屏布局下的视觉重力方向">
+          <span className="hud-grav-badge" title={en ? 'Visual gravity direction in portrait' : '竖屏布局下的视觉重力方向'}>
             {visualGravityText}
           </span>
         )}
         {!mobilePortrait && wavePlan.triggers.length > 0 && wavesSpawned < wavePlan.triggers.length && (
-          <span className="hud-wave-badge" title={`还有 ${wavePlan.triggers.length - wavesSpawned} 波红幕增援新角色即将涌入`}>
-            增援 {wavePlan.triggers.length - wavesSpawned}
+          <span className="hud-wave-badge" title={en ? `${wavePlan.triggers.length - wavesSpawned} reinforcement wave(s) remaining` : `还有 ${wavePlan.triggers.length - wavesSpawned} 波红幕增援新角色即将涌入`}>
+            {en ? `Waves ${wavePlan.triggers.length - wavesSpawned}` : `增援 ${wavePlan.triggers.length - wavesSpawned}`}
           </span>
         )}
         <div className="hud-spacer" />
         {!mobilePortrait && causalChain > 0 && (
           <div className="causal-pill" key={`c-${causalChain}`}>
-            ⚡ 因果 ×{causalChain}
+            {en ? `⚡ Chain ×${causalChain}` : `⚡ 因果 ×${causalChain}`}
           </div>
         )}
         <div
           className={'lucid-pill' + (lucidLeft > 0 ? ' active' : '')}
-          title={lucidLeft > 0 ? '清醒梦时刻：倒计时暂停，连线允许 3 拐弯' : `因果连锁充能（满 ${lucidTarget} 格触发清醒梦时刻）`}
+          title={lucidLeft > 0 ? (en ? 'Lucid Moment: timer frozen, 3-turn links allowed' : '清醒梦时刻：倒计时暂停，连线允许 3 拐弯') : (en ? `Causal charge (${lucidTarget} to trigger Lucid Moment)` : `因果连锁充能（满 ${lucidTarget} 格触发清醒梦时刻）`)}
         >
           {lucidLeft > 0 ? (
-            <span>✦ {mobilePortrait ? `${Math.ceil(lucidLeft)}s` : `清醒梦 ${Math.ceil(lucidLeft)}s`}</span>
+            <span>✦ {mobilePortrait ? `${Math.ceil(lucidLeft)}s` : (en ? `Lucid ${Math.ceil(lucidLeft)}s` : `清醒梦 ${Math.ceil(lucidLeft)}s`)}</span>
           ) : (
-            <span className="lucid-pips" aria-label={`清醒梦充能 ${lucidCharge}/${lucidTarget}`}>
+            <span className="lucid-pips" aria-label={en ? `Lucid charge ${lucidCharge}/${lucidTarget}` : `清醒梦充能 ${lucidCharge}/${lucidTarget}`}>
               {Array.from({ length: lucidTarget }, (_, i) => (
                 <i key={i} className={i < lucidCharge ? 'on' : ''} />
               ))}
@@ -1331,14 +1362,14 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         </div>
         {!mobilePortrait && run.combo > 1 && (
           <div className="combo" key={run.combo}>
-            连击 ×{Math.min(run.combo, effectiveComboCap)}
+            {en ? `Combo ×${Math.min(run.combo, effectiveComboCap)}` : `连击 ×${Math.min(run.combo, effectiveComboCap)}`}
           </div>
         )}
         <div className="stat stat-score">
-          <span className="stat-label">得分 </span><b>{run.score}</b>
+          <span className="stat-label">{en ? 'Score ' : '得分 '}</span><b>{run.score}</b>
         </div>
         <div className="stat stat-pairs">
-          <span className="stat-label">剩余 </span><b>{run.pairsTotal - run.pairsDone}</b><span className="stat-label"> 对</span>
+          <span className="stat-label">{en ? 'Left ' : '剩余 '}</span><b>{run.pairsTotal - run.pairsDone}</b><span className="stat-label">{en ? '' : ' 对'}</span>
         </div>
         {(() => {
           const timeUrgency = lucidLeft > 0 ? 'frozen' : run.timeLeft <= 10 ? 'crit' : run.timeLeft <= 30 ? 'warn' : 'normal';
@@ -1495,13 +1526,13 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
 
       <div className="dock">
         <button className="btn sm" onClick={useHint} disabled={phase !== 'play' || run.hints <= 0}>
-          提示<span className="n">{run.hints}</span>
+          {en ? 'Hint' : '提示'}<span className="n">{run.hints}</span>
         </button>
         <button className="btn sm" onClick={useShuffle} disabled={phase !== 'play' || run.shuffles <= 0}>
-          洗牌<span className="n">{run.shuffles}</span>
+          {en ? 'Shuffle' : '洗牌'}<span className="n">{run.shuffles}</span>
         </button>
         <button className="btn sm" onClick={useCoffee} disabled={phase !== 'play' || run.coffee <= 0}>
-          ☕<span className="dock-coffee-label"> 好咖啡</span><span className="n">{run.coffee}</span>
+          ☕<span className="dock-coffee-label">{en ? ' Coffee' : ' 好咖啡'}</span><span className="n">{run.coffee}</span>
         </button>
         {cols > rows && (isCompact || orientPref !== 'auto') && (
           <button
@@ -1511,9 +1542,9 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
               audio.uiClick();
               setOrientPref(transposed ? 'landscape' : 'portrait');
             }}
-            title={transposed ? '切换回横版棋盘' : '切换为竖屏全屏铺满棋盘'}
+            title={transposed ? (en ? 'Switch to landscape board' : '切换回横版棋盘') : (en ? 'Switch to portrait board' : '切换为竖屏全屏铺满棋盘')}
           >
-            {transposed ? '⇄ 竖屏' : '⇄ 横屏'}
+            {transposed ? (en ? '⇄ Portrait' : '⇄ 竖屏') : (en ? '⇄ Landscape' : '⇄ 横屏')}
           </button>
         )}
         {mobilePortrait && (
@@ -1534,9 +1565,9 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                 };
               });
             }}
-            title={settings.auto ? '切换大牌模式（58px+ 宽间距防误触，可滑动棋盘）' : '切回整屏自适应'}
+            title={settings.auto ? (en ? 'Large card mode (58px+)' : '切换大牌模式（58px+ 宽间距防误触，可滑动棋盘）') : (en ? 'Auto-fit screen' : '切回整屏自适应')}
           >
-            {settings.auto ? '🔍 大牌' : '⊡ 适屏'}
+            {settings.auto ? (en ? '🔍 Large' : '🔍 大牌') : (en ? '⊡ Fit' : '⊡ 适屏')}
           </button>
         )}
         {mobilePortrait && selChar && (
@@ -1544,25 +1575,25 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
             type="button"
             className="dock-sel-pill"
             onClick={() => setSel(null)}
-            title="点击取消选中"
+            title={en ? 'Tap to deselect' : '点击取消选中'}
           >
             <Portrait id={selChar.id} className="dock-sel-art" />
-            <span className="dock-sel-name">{selChar.zh}</span>
+            <span className="dock-sel-name">{en ? selChar.en : selChar.zh}</span>
             <span className="dock-sel-x" aria-hidden="true">×</span>
           </button>
         )}
         <div className="hovername">
           {silentPact ? (
-            <span className="hover-hint">静默俱乐部 · 角色名已隐藏</span>
+            <span className="hover-hint">{en ? 'Silencio · Names hidden' : '静默俱乐部 · 角色名已隐藏'}</span>
           ) : hoverChar ? (
-            `${hoverChar.zh} · ${hoverChar.en}`
+            en ? hoverChar.en : `${hoverChar.zh} · ${hoverChar.en}`
           ) : (
-            <span className="hover-hint">点按卡片查看角色名</span>
+            <span className="hover-hint">{en ? 'Hover or tap a card for name' : '点按卡片查看角色名'}</span>
           )}
         </div>
         <div className="sizer">
-          <span className="sizer-label">卡片</span>
-          <input type="range" min={24} max={110} value={size} onChange={(e) => setSize(+e.target.value)} aria-label="卡片大小" />
+          <span className="sizer-label">{en ? 'Size' : '卡片'}</span>
+          <input type="range" min={24} max={110} value={size} onChange={(e) => setSize(+e.target.value)} aria-label={en ? 'Card size' : '卡片大小'} />
           <span className="sizer-val">{size}</span>
           <button
             className="btn sm"
@@ -1574,7 +1605,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
             }
             style={settings.auto ? { borderColor: uni.glow } : undefined}
           >
-            自适应
+            {en ? 'Auto' : '自适应'}
           </button>
         </div>
       </div>
@@ -1584,8 +1615,8 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           <div className="toast" key={t.key} style={{ borderColor: UNI[CHAR_MAP[t.t].u].glow }}>
             <Portrait id={t.t} className="art" />
             <div>
-              <small>已收录 NEW</small>
-              {CHAR_MAP[t.t].zh}
+              <small>{en ? 'COLLECTED · NEW' : '已收录 NEW'}</small>
+              {en ? CHAR_MAP[t.t].en : CHAR_MAP[t.t].zh}
             </div>
           </div>
         ))}
@@ -1597,42 +1628,42 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
             <div className="eyebrow">
               {isDaily ? `DAILY CASE · ${dailyKey}` : boss ? `BOSS STAGE · LEVEL ${String(level.id).padStart(2, '0')}` : `LEVEL ${String(level.id).padStart(2, '0')} / ${LEVELS.length}`}
             </div>
-            <h2>{isDaily ? `今日梦境：${level.zh}` : level.zh}</h2>
-            <div className="sub">{level.en}</div>
-            <p>{level.blurb}</p>
+            <h2>{isDaily ? (en ? `Daily Dream: ${level.en}` : `今日梦境：${level.zh}`) : (en ? level.en : level.zh)}</h2>
+            <div className="sub">{en ? UNI[level.theme].en : level.en}</div>
+            {!en && <p>{level.blurb}</p>}
             {boss && (
               <div className="boss-banner">
-                <strong>❖ 终章规则 · {boss.titleZh}</strong>
-                <span>{boss.descZh}</span>
+                <strong>❖ {en ? `Boss Rule · ${boss.titleEn}` : `终章规则 · ${boss.titleZh}`}</strong>
+                <span>{en ? boss.descEn : boss.descZh}</span>
               </div>
             )}
             <div className="found-row" style={{ marginTop: 0 }}>
-              {isDaily && <span className="tag bank">每日限定 1 次 · 限时 −15% · {TICKET_SYMBOL}+55</span>}
-              {mechanics(level).length === 0 ? <span className="tag">经典规则</span> : mechanics(level).map((m) => <span className="tag" key={m}>{m}</span>)}
+              {isDaily && <span className="tag bank">{en ? `Once daily · −15% time · ${TICKET_SYMBOL}+55` : `每日限定 1 次 · 限时 −15% · ${TICKET_SYMBOL}+55`}</span>}
+              {mechanics(level, lang).length === 0 ? <span className="tag">{en ? 'Classic Rules' : '经典规则'}</span> : mechanics(level, lang).map((m) => <span className="tag" key={m}>{m}</span>)}
               <span className="tag">
-                限时 {fmt(previewTime)}
+                {en ? `Time ${fmt(previewTime)}` : `限时 ${fmt(previewTime)}`}
               </span>
               {wavePlan.triggers.length > 0 && (
-                <span className="tag guest">红幕增援 ×{wavePlan.triggers.length}</span>
+                <span className="tag guest">{en ? `Waves ×${wavePlan.triggers.length}` : `红幕增援 ×${wavePlan.triggers.length}`}</span>
               )}
-              {guests.length > 0 && <span className="tag guest">跨宇宙客串 · {guests.map((u) => UNI[u].zh).join('、')}</span>}
+              {guests.length > 0 && <span className="tag guest">{en ? `Guests · ${guests.map((u) => UNI[u].en).join(', ')}` : `跨宇宙客串 · ${guests.map((u) => UNI[u].zh).join('、')}`}</span>}
               {!isDaily && carried.hints + carried.shuffles + carried.coffee > 0 && (
                 <span className="tag bank">
-                  结转
-                  {carried.hints > 0 && ` 提示+${carried.hints}`}
-                  {carried.shuffles > 0 && ` 洗牌+${carried.shuffles}`}
-                  {carried.coffee > 0 && ` 咖啡+${carried.coffee}`}
+                  {en ? 'Carryover' : '结转'}
+                  {carried.hints > 0 && (en ? ` Hint+${carried.hints}` : ` 提示+${carried.hints}`)}
+                  {carried.shuffles > 0 && (en ? ` Shuffle+${carried.shuffles}` : ` 洗牌+${carried.shuffles}`)}
+                  {carried.coffee > 0 && (en ? ` Coffee+${carried.coffee}` : ` 咖啡+${carried.coffee}`)}
                 </span>
               )}
             </div>
             {!isDaily && (
               <div className="companion-box">
                 <div className="companion-head">
-                  <span>✦ 红房间同行者 · 典藏天赋</span>
+                  <span>{en ? '✦ Red Room Companion · Iconic Perk' : '✦ 红房间同行者 · 典藏天赋'}</span>
                   {companionPerk && companionId ? (
-                    <b className="companion-active-name">{CHAR_MAP[companionId]?.zh} · {companionPerk.titleZh}</b>
+                    <b className="companion-active-name">{en ? `${CHAR_MAP[companionId]?.en} · ${companionPerk.titleEn}` : `${CHAR_MAP[companionId]?.zh} · ${companionPerk.titleZh}`}</b>
                   ) : (
-                    <span className="pact-hint">携带已解锁的动态角色获得专属加成</span>
+                    <span className="pact-hint">{en ? 'Bring an unlocked animated character for a bonus' : '携带已解锁的动态角色获得专属加成'}</span>
                   )}
                 </div>
                 {unlockedCompanions.length > 0 ? (
@@ -1643,7 +1674,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                         className={'companion-chip' + (!companionId ? ' on' : '')}
                         onClick={() => onProfile((p) => ({ ...p, companion: null }))}
                       >
-                        无同行
+                        {en ? 'None' : '无同行'}
                       </button>
                       {unlockedCompanions.map((id) => {
                         const ch = CHAR_MAP[id];
@@ -1656,14 +1687,14 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                             onClick={() => onProfile((p) => ({ ...p, companion: on ? null : id }))}
                           >
                             <Portrait id={id} className="companion-chip-art" />
-                            <span>{ch.zh}</span>
+                            <span>{en ? ch.en : ch.zh}</span>
                           </button>
                         );
                       })}
                     </div>
                     {companionPerk && (
                       <div className="companion-perk-desc">
-                        ✦ {companionPerk.titleZh}：{companionPerk.descZh}
+                        ✦ {en ? `${companionPerk.titleEn}: ${companionPerk.descEn}` : `${companionPerk.titleZh}：${companionPerk.descZh}`}
                       </div>
                     )}
                     {companionId && (() => {
@@ -1672,7 +1703,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                       const eqSkin = profile.equippedSkins?.[companionId] ?? null;
                       return (
                         <div className="companion-skin-row">
-                          <span className="companion-skin-label">同行皮肤</span>
+                          <span className="companion-skin-label">{en ? 'Skin' : '同行皮肤'}</span>
                           <button
                             type="button"
                             className={'companion-skin-chip' + (!eqSkin ? ' on' : '')}
@@ -1685,7 +1716,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                               });
                             }}
                           >
-                            原版立绘
+                            {en ? 'Default' : '原版立绘'}
                           </button>
                           {skins.map((sk) => {
                             const owned = (profile.unlockedSkins ?? []).includes(sk.id);
@@ -1696,7 +1727,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                                 type="button"
                                 className={'companion-skin-chip' + (active ? ' on' : '') + (!owned ? ' locked' : '')}
                                 disabled={!owned}
-                                title={owned ? `${sk.name} · ${sk.era}` : `需在档案管理解锁（${sk.cost} 梦境票）`}
+                                title={owned ? (en ? sk.en : `${sk.name} · ${sk.era}`) : (en ? `Unlock in Gallery (${sk.cost} tickets)` : `需在档案管理解锁（${sk.cost} 梦境票）`)}
                                 onClick={() => {
                                   if (!owned) return;
                                   audio.uiClick();
@@ -1706,7 +1737,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                                   }));
                                 }}
                               >
-                                {!owned ? '🔒 ' : ''}{sk.name}
+                                {!owned ? '🔒 ' : ''}{en ? sk.en : sk.name}
                               </button>
                             );
                           })}
@@ -1716,7 +1747,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                   </>
                 ) : (
                   <div className="companion-perk-desc muted">
-                    在收藏馆用 {TICKET_SYMBOL} 梦境票解锁典藏动态角色后，即可在此携其同行。
+                    {en ? `Unlock an Iconic animated character in the Gallery with ${TICKET_SYMBOL} tickets to bring them along.` : `在收藏馆用 ${TICKET_SYMBOL} 梦境票解锁典藏动态角色后，即可在此携其同行。`}
                   </div>
                 )}
               </div>
@@ -1724,13 +1755,13 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
             {!isDaily && (
               <div className="pact-box">
                 <div className="pact-head">
-                  <span>梦境契约 · 可选加难</span>
+                  <span>{en ? 'Dream Pacts · Optional Challenges' : '梦境契约 · 可选加难'}</span>
                   {selectedPacts.length > 0 ? (
                     <b className="pact-mult">
-                      得分 ×{previewPactMult} · {TICKET_SYMBOL} +{Math.round((previewTicketMult - 1) * 100)}%
+                      {en ? `Score ×${previewPactMult} · ${TICKET_SYMBOL} +${Math.round((previewTicketMult - 1) * 100)}%` : `得分 ×${previewPactMult} · ${TICKET_SYMBOL} +${Math.round((previewTicketMult - 1) * 100)}%`}
                     </b>
                   ) : (
-                    <span className="pact-hint">勾选叠加倍率，普通通关可不选</span>
+                    <span className="pact-hint">{en ? 'Toggle to stack score multipliers' : '勾选叠加倍率，普通通关可不选'}</span>
                   )}
                 </div>
                 <div className="pact-grid">
@@ -1743,8 +1774,8 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                         className={'pact-chip' + (on ? ' on' : '')}
                         onClick={() => togglePact(p.id)}
                       >
-                        <span className="pact-chip-name">{p.zh}</span>
-                        <span className="pact-chip-desc">{p.descZh}</span>
+                        <span className="pact-chip-name">{en ? p.en : p.zh}</span>
+                        <span className="pact-chip-desc">{en ? p.descEn : p.descZh}</span>
                         <span className="pact-chip-mult">×{p.scoreMult}</span>
                       </button>
                     );
@@ -1753,16 +1784,20 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
               </div>
             )}
             <small className="rules">
-              消掉刚打通的新通路触发⚡因果连锁（充能 3 格进入✦清醒梦：停表 + 允许 3 拐弯）· 选中牌可预览重力与红幕变化
+              {en
+                ? 'Clear newly opened paths to trigger ⚡ Causal Chain (3 charges → ✦ Lucid Moment: freeze timer + 3-turn links) · Select a card to preview gravity & veil'
+                : '消掉刚打通的新通路触发⚡因果连锁（充能 3 格进入✦清醒梦：停表 + 允许 3 拐弯）· 选中牌可预览重力与红幕变化'}
             </small>
             {dailyLocked && (
               <div className="carry-note">
-                ❖ 今日梦境资格已用尽（{dailyDoneOn(profile.progress.daily, dailyKey!) ? '已通关' : '已挑战'}），明日 00:00 刷新新棋盘。
+                {en
+                  ? `❖ Daily Dream already attempted (${dailyDoneOn(profile.progress.daily, dailyKey!) ? 'Cleared' : 'Attempted'}). Resets at 00:00.`
+                  : `❖ 今日梦境资格已用尽（${dailyDoneOn(profile.progress.daily, dailyKey!) ? '已通关' : '已挑战'}），明日 00:00 刷新新棋盘。`}
               </div>
             )}
             <div className="row">
               <button className="btn" onClick={onExit}>
-                返回
+                {en ? 'Back' : '返回'}
               </button>
               {!dailyLocked && (
                 <button
@@ -1802,12 +1837,12 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                   }}
                 >
                   {startingGame
-                    ? '牌面就绪中…'
+                    ? (en ? 'Loading board…' : '牌面就绪中…')
                     : selectedPacts.length > 0
-                      ? `契约开始 (×${previewPactMult})`
+                      ? (en ? `Start Pact (×${previewPactMult})` : `契约开始 (×${previewPactMult})`)
                       : isDaily
-                        ? '开始今日挑战（限定 1 次）'
-                        : '开始'}
+                        ? (en ? 'Start Daily (1 try)' : '开始今日挑战（限定 1 次）')
+                        : (en ? 'Start' : '开始')}
                 </button>
               )}
             </div>
@@ -1825,32 +1860,38 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
             <button
               type="button"
               className="companion-pet-avatar"
-              title={`${CHAR_MAP[companionId].zh}${companionPerk ? ` · ${companionPerk.titleZh}` : ''}（点击互动）`}
-              aria-label={`同行者 ${CHAR_MAP[companionId].zh}，点击互动`}
+              title={en ? `${CHAR_MAP[companionId].en}${companionPerk ? ` · ${companionPerk.titleEn}` : ''} (tap to interact)` : `${CHAR_MAP[companionId].zh}${companionPerk ? ` · ${companionPerk.titleZh}` : ''}（点击互动）`}
+              aria-label={en ? `Companion ${CHAR_MAP[companionId].en}, tap to interact` : `同行者 ${CHAR_MAP[companionId].zh}，点击互动`}
               onClick={() => {
                 audio.uiClick();
                 if (petCollapsed) {
                   setPetCollapsed(false);
                 }
                 const ch = CHAR_MAP[companionId];
-                const lines = [
-                  companionPerk ? `${companionPerk.titleZh}生效中！` : `${ch.zh}正在一旁陪伴你。`,
-                  ch.line.length > 34 ? ch.line.slice(0, 32) + '…' : ch.line,
-                  '稳住呼吸，红幕的线索就在眼前。',
-                  '优先清理带 ⏳ 的红金腐化牌，能拿双倍惊喜！',
-                ];
+                const lines = en
+                  ? [
+                      companionPerk ? `${companionPerk.titleEn} active!` : `${ch.en} is right beside you.`,
+                      'Steady your breath — the clue is right behind the curtain.',
+                      'Prioritize the ⏳ crimson-gold cards for bonus score & time!',
+                    ]
+                  : [
+                      companionPerk ? `${companionPerk.titleZh}生效中！` : `${ch.zh}正在一旁陪伴你。`,
+                      ch.line.length > 34 ? ch.line.slice(0, 32) + '…' : ch.line,
+                      '稳住呼吸，红幕的线索就在眼前。',
+                      '优先清理带 ⏳ 的红金腐化牌，能拿双倍惊喜！',
+                    ];
                 const pick = lines[Math.floor(Math.random() * lines.length)];
                 petSay(pick, 'happy', 2800);
               }}
             >
               <Portrait id={companionId} className="art" />
-              <span className="companion-pet-tag">{CHAR_MAP[companionId].zh}</span>
+              <span className="companion-pet-tag">{en ? CHAR_MAP[companionId].en : CHAR_MAP[companionId].zh}</span>
             </button>
             <button
               type="button"
               className="companion-pet-toggle"
-              aria-label={petCollapsed ? '展开同行者' : '收起同行者'}
-              title={petCollapsed ? '展开同行者' : '收起同行者'}
+              aria-label={petCollapsed ? (en ? 'Expand companion' : '展开同行者') : (en ? 'Collapse companion' : '收起同行者')}
+              title={petCollapsed ? (en ? 'Expand companion' : '展开同行者') : (en ? 'Collapse companion' : '收起同行者')}
               onClick={() => {
                 audio.uiClick();
                 setPetCollapsed((c) => !c);
@@ -1866,11 +1907,11 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         <div className="overlay">
           <div className="panel">
             <div className="eyebrow">PAUSED</div>
-            <h2>{resume && run.pairsDone === resume.pairsDone && run.timeLeft === resume.timeLeft ? '继续上次的游戏' : '暂停'}</h2>
-            <p>画面被红幕遮住了。你可以先调整设置，准备好后再继续。</p>
+            <h2>{resume && run.pairsDone === resume.pairsDone && run.timeLeft === resume.timeLeft ? tr.pausedResume : tr.pausedTitle}</h2>
+            <p>{tr.pausedDesc}</p>
             <div className="row">
               <button className="btn" onClick={onExit}>
-                {isDaily ? '离开' : '保存并离开'}
+                {isDaily ? (en ? 'Leave' : '离开') : tr.saveAndLeave}
               </button>
               <button
                 className="btn"
@@ -1879,7 +1920,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                   setShowSettings((s) => !s);
                 }}
               >
-                ⚙ 游戏设置
+                ⚙ {tr.settingsTitle}
               </button>
               <button
                 className="btn"
@@ -1890,7 +1931,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                   onRetry();
                 }}
               >
-                重新开始本关
+                {tr.restartLevel}
               </button>
               <button
                 className="btn primary"
@@ -1901,7 +1942,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                   setPhase('play');
                 }}
               >
-                继续
+                {tr.resume}
               </button>
             </div>
           </div>
@@ -1915,9 +1956,9 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                 <i key={idx} style={{ '--ci': idx } as CSSProperties} />
               ))}
             </div>
-            <div className="eyebrow">{isDaily ? 'DAILY CASE COMPLETE' : result.stars === 3 ? 'PERFECT CLEAR · 三星达成' : 'STAGE CLEAR'}</div>
+            <div className="eyebrow">{isDaily ? 'DAILY CASE COMPLETE' : result.stars === 3 ? (en ? 'PERFECT CLEAR · 3 STARS' : 'PERFECT CLEAR · 三星达成') : 'STAGE CLEAR'}</div>
             <h2 className="won-title">
-              {isDaily ? '今日梦境已破！' : result.stars === 3 ? '完美破局！' : result.stars === 2 ? '漂亮过关！' : '惊险通关！'}
+              {isDaily ? tr.dailyCleared : result.stars === 3 ? (en ? 'Perfect Clear!' : '完美破局！') : result.stars === 2 ? (en ? 'Well Played!' : '漂亮过关！') : (en ? 'Close Call Clear!' : '惊险通关！')}
             </h2>
             <div className="bigstar stars won-stars">
               {[1, 2, 3].map((i) => (
@@ -1927,23 +1968,26 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
               ))}
             </div>
             <p>
-              得分 <b style={{ color: 'var(--vermilion)', fontSize: '1.3em' }}>{result.score}</b>
-              {result.pactMult > 1 && <span className="won-pact-badge">契约 ×{result.pactMult}</span>}
+              {en ? 'Score ' : '得分 '}<b style={{ color: 'var(--vermilion)', fontSize: '1.3em' }}>{result.score}</b>
+              {result.pactMult > 1 && <span className="won-pact-badge">{en ? `Pact ×${result.pactMult}` : `契约 ×${result.pactMult}`}</span>}
               <br />
               <span style={{ fontSize: '.85em', opacity: 0.8 }}>
-                时间奖励 +{result.bonus} · 最高连击 ×{Math.min(run.maxCombo, effectiveComboCap)}
-                {result.maxCausal > 0 ? ` · 因果连锁 ×${result.maxCausal}` : ''} · 失误 {run.mistakes} 次
+                {en
+                  ? `Time Bonus +${result.bonus} · Max Combo ×${Math.min(run.maxCombo, effectiveComboCap)}${result.maxCausal > 0 ? ` · Chain ×${result.maxCausal}` : ''} · Mistakes ${run.mistakes}`
+                  : `时间奖励 +${result.bonus} · 最高连击 ×${Math.min(run.maxCombo, effectiveComboCap)}${result.maxCausal > 0 ? ` · 因果连锁 ×${result.maxCausal}` : ''} · 失误 ${run.mistakes} 次`}
               </span>
             </p>
             {isDaily ? (
               <div className="carry-note">
-                今日挑战已记录。明天会出现新的梦境。
+                {en ? 'Daily Dream recorded. A new board arrives tomorrow.' : '今日挑战已记录。明天会出现新的梦境。'}
               </div>
             ) : (
               <div className="carry-note">
                 {result.carry.hints + result.carry.shuffles + result.carry.coffee > 0
-                  ? `下一关结转：提示 ${result.carry.hints} · 洗牌 ${result.carry.shuffles} · 咖啡 ${result.carry.coffee}`
-                  : '本关道具已用完，下一关不结转'}
+                  ? (en
+                      ? `Carryover: Hints ${result.carry.hints} · Shuffles ${result.carry.shuffles} · Coffee ${result.carry.coffee}`
+                      : `下一关结转：提示 ${result.carry.hints} · 洗牌 ${result.carry.shuffles} · 咖啡 ${result.carry.coffee}`)
+                  : (en ? 'All items used — no carryover.' : '本关道具已用完，下一关不结转')}
               </div>
             )}
             {result.creditsEarned > 0 && (() => {
@@ -1953,7 +1997,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                   <div className="settle-ticket-gain">
                     <span className="ticket-mark">{TICKET_SYMBOL}</span>
                     <b>+{result.creditsEarned}</b>
-                    <span className="settle-ticket-bal">当前 {profile.credits}</span>
+                    <span className="settle-ticket-bal">{tr.settleCurrent(profile.credits)}</span>
                   </div>
                   {target && (
                     <div className="settle-ticket-goal">
@@ -1962,8 +2006,8 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                       </div>
                       <span>
                         {target.missing === 0
-                          ? `可前往收藏馆兑换「${target.zh}」红幕演出`
-                          : `距离兑换「${target.zh}」红幕演出还差 ${TICKET_SYMBOL} ${target.missing}`}
+                          ? tr.settleReady(en ? (CHAR_MAP[target.id]?.en ?? target.zh) : target.zh)
+                          : tr.settleNeed(en ? (CHAR_MAP[target.id]?.en ?? target.zh) : target.zh, TICKET_SYMBOL, target.missing)}
                       </span>
                     </div>
                   )}
@@ -1971,13 +2015,13 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
               );
             })()}
             {result.cameoId && hasSprite(result.cameoId) && (
-              <div className="game-won-cameo" aria-label={`${CHAR_MAP[result.cameoId]?.zh ?? result.cameoId} 亮相庆祝`}>
+              <div className="game-won-cameo" aria-label={en ? `${CHAR_MAP[result.cameoId]?.en ?? result.cameoId} celebration` : `${CHAR_MAP[result.cameoId]?.zh ?? result.cameoId} 亮相庆祝`}>
                 <SpriteCameo id={result.cameoId} variant={SPRITE_MAP[result.cameoId].motion} size={86} loop />
               </div>
             )}
             {result.found.length > 0 && (
               <>
-                <div className="eyebrow">本关新收录的角色</div>
+                <div className="eyebrow">{tr.newChars}</div>
                 <div className="found-row">
                   {result.found.map((t) => (
                     <button
@@ -1985,36 +2029,36 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                       className="mini mini-btn"
                       key={t}
                       style={{ borderColor: UNI[CHAR_MAP[t].u].color }}
-                      title={`${CHAR_MAP[t].zh} · 点击查看档案与经典台词`}
-                      aria-label={`查看 ${CHAR_MAP[t].zh} 的档案`}
+                      title={en ? `${CHAR_MAP[t].en} · View dossier` : `${CHAR_MAP[t].zh} · 点击查看档案与经典台词`}
+                      aria-label={en ? `View ${CHAR_MAP[t].en}` : `查看 ${CHAR_MAP[t].zh} 的档案`}
                       onClick={() => setInspectChar(t)}
                     >
                       <Portrait id={t} className="art" />
                     </button>
                   ))}
                 </div>
-                <div className="found-hint">点击头像查看作品出处与经典台词</div>
+                <div className="found-hint">{en ? 'Tap portrait for film origin & quote' : '点击头像查看作品出处与经典台词'}</div>
               </>
             )}
             <div className="row">
               <button className="btn" onClick={onExit}>
-                {isDaily ? '返回' : '关卡'}
+                {isDaily ? (en ? 'Back' : '返回') : (en ? 'Levels' : '关卡')}
               </button>
               <button className="btn" onClick={() => setSharing(true)}>
-                分享战绩
+                {tr.shareResult}
               </button>
               {!isTodayDaily && (
                 <button className="btn" onClick={onRetry}>
-                  再玩一次
+                  {tr.playAgain}
                 </button>
               )}
               {!isDaily && (levelId < LEVELS.length ? (
                 <button className="btn primary" onClick={() => onNext(levelId + 1)}>
-                  下一关 →
+                  {tr.nextLevel}
                 </button>
               ) : (
                 <button className="btn primary" onClick={onExit}>
-                  通关 · 返回
+                  {tr.allClearBack}
                 </button>
               ))}
             </div>
@@ -2025,11 +2069,13 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         <ShareCard
           info={{
             kind: 'link',
-            title: isDaily ? `今日梦境 · ${level.zh}` : `第 ${levelId} 关 · ${level.zh}`,
-            subtitle: level.en,
+            title: isDaily ? (en ? `Daily Dream · ${level.en}` : `今日梦境 · ${level.zh}`) : (en ? `Level ${levelId} · ${level.en}` : `第 ${levelId} 关 · ${level.zh}`),
+            subtitle: en ? UNI[level.theme].en : level.en,
             score: result.score,
             stars: result.stars,
-            lines: [`剩余 ${Math.round(result.timeLeft)} 秒 · 最高连击 ×${Math.min(result.combo, COMBO_CAP)}`, `失误 ${result.mistakes} 次`],
+            lines: en
+              ? [`${Math.round(result.timeLeft)}s left · Max Combo ×${Math.min(result.combo, COMBO_CAP)}`, `${result.mistakes} mistakes`]
+              : [`剩余 ${Math.round(result.timeLeft)} 秒 · 最高连击 ×${Math.min(result.combo, COMBO_CAP)}`, `失误 ${result.mistakes} 次`],
             date: dailyKey ?? dateKey(),
             shareText: isDaily ? dailyResultShareText({ date: dailyKey ?? dateKey(), mode: 'link', score: result.score }) : undefined,
           }}
@@ -2053,12 +2099,12 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         return (
           <div className="overlay overlay-lost">
             <div className="panel panel-lost">
-              <div className="eyebrow">{soClose ? 'SO CLOSE · 功亏一篑' : "TIME'S UP · 红幕闭合"}</div>
-              <h2 className="lost-title">{soClose ? `只差最后 ${remPairs} 对！` : '时间耗尽'}</h2>
-              <div className="lost-progress-wrap" aria-label={`本关进度 ${pctDone}%`}>
+              <div className="eyebrow">{soClose ? (en ? 'SO CLOSE' : 'SO CLOSE · 功亏一篑') : (en ? "TIME'S UP · CURTAIN CLOSED" : "TIME'S UP · 红幕闭合")}</div>
+              <h2 className="lost-title">{soClose ? (en ? `Only ${remPairs} pair${remPairs > 1 ? 's' : ''} left!` : `只差最后 ${remPairs} 对！`) : tr.timeUp}</h2>
+              <div className="lost-progress-wrap" aria-label={en ? `Progress ${pctDone}%` : `本关进度 ${pctDone}%`}>
                 <div className="lost-progress-meta">
-                  <span>已完成 <b>{pctDone}%</b></span>
-                  <span>仅差 <b>{remPairs}</b> 对</span>
+                  <span>{en ? 'Cleared ' : '已完成 '}<b>{pctDone}%</b></span>
+                  <span>{en ? '' : '仅差 '}<b>{remPairs}</b>{en ? ' pairs left' : ' 对'}</span>
                 </div>
                 <div className="lost-progress-bar">
                   <i style={{ width: `${pctDone}%` }} />
@@ -2066,20 +2112,20 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
               </div>
               <p className="lost-copy">
                 {isTodayDaily
-                  ? '今日挑战仅限一次，明日 00:00 将刷新全新棋盘。'
+                  ? (en ? 'Daily Dream allows one attempt. A fresh board arrives at 00:00.' : '今日挑战仅限一次，明日 00:00 将刷新全新棋盘。')
                   : remPairs <= 3
-                    ? '红幕几乎已经为你拉开——趁现在手感正热，立刻再冲一次把这关拿下！'
+                    ? (en ? 'The curtain was almost open — strike while the iron is hot and claim it!' : '红幕几乎已经为你拉开——趁现在手感正热，立刻再冲一次把这关拿下！')
                     : pctDone >= 65
-                      ? `你已经清理了 ${pctDone}% 的棋盘，离过关只差临门一脚。`
-                      : '“我们都在梦里。”记住刚才的牌面分布，换个起手节奏再来一局！'}
+                      ? (en ? `You cleared ${pctDone}% of the board — just one more push!` : `你已经清理了 ${pctDone}% 的棋盘，离过关只差临门一脚。`)
+                      : (en ? '“We are like the dreamer who dreams.” Remember the layout and try again!' : '“我们都在梦里。”记住刚才的牌面分布，换个起手节奏再来一局！')}
               </p>
               <div className="row">
                 <button className={isTodayDaily ? 'btn primary' : 'btn'} onClick={onExit}>
-                  {isDaily ? '返回' : '关卡'}
+                  {isDaily ? (en ? 'Back' : '返回') : (en ? 'Levels' : '关卡')}
                 </button>
                 {!isTodayDaily && (
                   <button className="btn primary retry-cta" onClick={onRetry}>
-                    ↻ 立即再试一次
+                    ↻ {tr.tryAgain}
                   </button>
                 )}
               </div>

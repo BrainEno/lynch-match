@@ -13,7 +13,12 @@ import { defaultSave } from '../storage';
 import { LEVELS } from '../levels';
 
 const noop = () => {};
-const p = defaultSave();
+const zhSave = () => {
+  const s = defaultSave();
+  s.settings.lang = 'zh';
+  return s;
+};
+const p = zhSave();
 
 describe('smoke render（服务端渲染，验证组件树不会抛错）', () => {
   it('主菜单：四种玩法入口与每日行都在', () => {
@@ -52,11 +57,31 @@ describe('smoke render（服务端渲染，验证组件树不会抛错）', () =
   });
 
   it('关卡选择在解锁全部关卡后列出 50 关，新形状标签齐全', () => {
-    const all = defaultSave();
+    const all = zhSave();
     all.unlocked = LEVELS.length;
     const html = renderToString(h(LevelSelect, { profile: all, onBack: noop, onPlay: noop }));
     for (const l of LEVELS) expect(html).toContain(l.zh);
     for (const tag of ['双翼', '金字塔', '拱门', '回旋']) expect(html).toContain(tag);
     expect(html).toContain('150'); // 星星总数 = 50 关 × 3
+  });
+
+  it('英文模式下主菜单与关卡选择页不包含任何中文字符', () => {
+    const en = defaultSave();
+    en.settings.lang = 'en';
+    en.unlocked = LEVELS.length;
+    const cjk = /[\u4e00-\u9fff]/;
+    const titleHtml = renderToString(
+      h(TitleScreen, {
+        profile: en, onProfile: noop, savedRun: null, interacted: false,
+        onContinue: noop, onStart: noop, onDaily: noop, onQuiz: noop, onQuizDaily: noop,
+        onMemory: noop, onMemoryDaily: noop, onDossier: noop, onDossierDaily: noop,
+        onExpedition: noop, onTapes: noop,
+        onCase: noop, onGallery: noop, onJournal: noop, onReset: noop,
+      }),
+    );
+    expect(cjk.test(titleHtml)).toBe(false);
+    const levelsHtml = renderToString(h(LevelSelect, { profile: en, onBack: noop, onPlay: noop }));
+    expect(cjk.test(levelsHtml)).toBe(false);
+    for (const l of LEVELS) expect(levelsHtml).toContain(l.en.replace(/&/g, '&amp;'));
   });
 });

@@ -4,6 +4,16 @@ export function getLang(lang?: string): Lang {
   return lang === 'en' ? 'en' : 'zh';
 }
 
+export function detectBrowserLang(): Lang {
+  if (typeof navigator === 'undefined') return 'zh';
+  const prefs = [
+    ...(Array.isArray(navigator.languages) ? navigator.languages : []),
+    navigator.language,
+  ].filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
+  if (prefs.length === 0) return 'zh';
+  return prefs[0].trim().toLowerCase().startsWith('zh') ? 'zh' : 'en';
+}
+
 export const I18N = {
   zh: {
     // ── Common ──
@@ -180,7 +190,7 @@ export const I18N = {
     // ── Title ──
     eyebrow: (n: number) => `A Lynchian Puzzle Collection · No. ${n}`,
     title: 'THE RED ROOM',
-    titleEn: '红房间',
+    titleEn: 'LYNCH MATCH',
     titleLead: (n: number) => `${n} faces, four puzzle modes, and one crooked bolt of lightning.`,
     continueGame: (lv: number) => `Continue · Level ${lv}`,
     startLink: 'Play · Link',

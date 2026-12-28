@@ -103,10 +103,10 @@ export function TitleScreen({
   const levelCleared = Object.values(profile.progress.levels ?? {}).filter((r) => r.clears > 0).length;
   const dossierBest = profile.progress.dossier?.bestScore ?? 0;
   const dossierDailyDone = dailyDossierDoneOn(profile.progress.daily, today);
-  const dailies = dailyDoneSummary(profile.progress, today);
   const canRedeemNow = canAffordAnyLockedSprite(profile.credits, profile.seen, profile.unlockedSprites);
   const lang = getLang(profile.settings.lang);
   const tr = t(lang);
+  const dailies = dailyDoneSummary(profile.progress, today, lang);
   return (
     <div className="screen title-screen" style={{ ['--accent' as string]: '#c41e1e', ['--glow' as string]: '#c41e1e' }}>
       <button type="button" className="title-ticket-pill" onClick={onGallery} title={tr.ticketBalanceTip}>
@@ -329,12 +329,12 @@ export function LevelSelect({
               <header className="chapter-head">
                 <div>
                   <div className="eyebrow">{chapter.subtitle} · {String(chapter.firstLevel).padStart(2, '0')}–{String(chapter.lastLevel).padStart(2, '0')}</div>
-                  <h3>{chapter.title}</h3>
-                  <p>{chapter.focus}</p>
+                  <h3>{lang === 'en' ? chapter.titleEn : chapter.title}</h3>
+                  <p>{lang === 'en' ? chapter.focusEn : chapter.focus}</p>
                 </div>
                 <div className="chapter-progress">
-                  <b>{cleared}/{chapterLevels.length}</b> 通关
-                  <span className={mastered ? 'chapter-mastered' : ''}>★ {stars}/{chapterLevels.length * 3} · {mastered ? '章节精通' : `精通目标 ${CHAPTER_MASTERY_STARS} 星`}</span>
+                  <b>{cleared}/{chapterLevels.length}</b> {tr.cleared}
+                  <span className={mastered ? 'chapter-mastered' : ''}>★ {stars}/{chapterLevels.length * 3} · {mastered ? tr.mastered : tr.masterGoal(CHAPTER_MASTERY_STARS)}</span>
                 </div>
               </header>
               <div className="lv-grid">
@@ -342,7 +342,7 @@ export function LevelSelect({
                   const locked = l.id > profile.unlocked;
                   const st = profile.stars[l.id] || 0;
                   const u = UNI[l.theme];
-                  const mech = mechanics(l);
+                  const mech = mechanics(l, lang);
                   const bossCfg = getBossConfig(l.id);
                   const bestPact = profile.progress.levels[l.id]?.bestPactMult ?? 0;
                   return (
@@ -354,22 +354,22 @@ export function LevelSelect({
                       onClick={() => onPlay(l.id)}
                     >
                       <span className="no">{String(l.id).padStart(2, '0')}</span>
-                      <h3>{locked ? '？？？' : l.zh}</h3>
-                      <div className="en">{locked ? 'Locked' : l.en}</div>
+                      <h3>{locked ? (lang === 'en' ? '???' : '？？？') : (lang === 'en' ? l.en : l.zh)}</h3>
+                      <div className="en">{locked ? (lang === 'en' ? 'Locked' : 'Locked') : (lang === 'en' ? UNI[l.theme].en : l.en)}</div>
                       <div className="tags">
-                        {!locked && bossCfg && <span className="tag boss-tag">❖ BOSS · {bossCfg.titleZh}</span>}
-                        {!locked && bestPact > 1 && <span className="tag pact-tag">契约 ×{bestPact}</span>}
+                        {!locked && bossCfg && <span className="tag boss-tag">❖ BOSS · {lang === 'en' ? bossCfg.titleEn : bossCfg.titleZh}</span>}
+                        {!locked && bestPact > 1 && <span className="tag pact-tag">{lang === 'en' ? `Pact ×${bestPact}` : `契约 ×${bestPact}`}</span>}
                         {!locked && <span className="tag">{l.cols}×{l.rows}</span>}
                         {!locked && mech.map((m) => <span className="tag" key={m}>{m}</span>)}
-                        {!locked && guestCount(l) > 0 && <span className="tag guest">含跨宇宙客串 {guestCount(l)} 位</span>}
+                        {!locked && guestCount(l) > 0 && <span className="tag guest">{tr.guestTag(guestCount(l))}</span>}
                       </div>
                       <div className="stars lv-stars-row">
                         {locked ? (
-                          <span className="lv-locked-note">通关上一关解锁</span>
+                          <span className="lv-locked-note">{tr.unlockPrev}</span>
                         ) : (
                           [1, 2, 3].map((i) => <span key={i} className={i <= st ? '' : 'off'}>★</span>)
                         )}
-                        {!locked && profile.best[l.id] ? <span className="lv-best-note">最高 {profile.best[l.id]}</span> : null}
+                        {!locked && profile.best[l.id] ? <span className="lv-best-note">{tr.bestScore(profile.best[l.id])}</span> : null}
                       </div>
                     </button>
                   );
@@ -545,8 +545,8 @@ export function Gallery({
                       <div className="exp-codex-top">
                         <span className="exp-codex-mark" aria-hidden="true">{unlocked ? tl.mark : '?'}</span>
                         <div className="exp-codex-titles">
-                          <strong>{unlocked ? (en ? tl.titleEn : tl.titleZh) : '？？？'}</strong>
-                          <span>{unlocked ? (en ? tl.titleZh : tl.titleEn) : (en ? 'Undiscovered Relic' : '未收录遗物')}</span>
+                          <strong>{unlocked ? (en ? tl.titleEn : tl.titleZh) : (en ? '???' : '？？？')}</strong>
+                          <span>{unlocked ? (en ? '' : tl.titleEn) : (en ? 'Undiscovered Relic' : '未收录遗物')}</span>
                         </div>
                         {unlocked && picks > 0 && (
                           <span className="exp-codex-picks">
@@ -740,8 +740,8 @@ export function Gallery({
                     <Portrait id={c.id} className="art" />
                   </div>
                   <div className="cap">
-                    {got ? (lang === 'en' ? c.en : c.zh) : '？？？'}
-                    <i>{got ? (lang === 'en' ? c.zh : c.en) : `${lang === 'en' ? UNI[c.u].en : UNI[c.u].zh} · ${universeLevelLabel(UNIVERSE_FIRST_LEVEL[c.u], lang)}`}</i>
+                    {got ? (lang === 'en' ? c.en : c.zh) : (lang === 'en' ? '???' : '？？？')}
+                    <i>{got ? (lang === 'en' ? UNI[c.u].en : c.en) : `${lang === 'en' ? UNI[c.u].en : UNI[c.u].zh} · ${universeLevelLabel(UNIVERSE_FIRST_LEVEL[c.u], lang)}`}</i>
                   </div>
                 </button>
               );
