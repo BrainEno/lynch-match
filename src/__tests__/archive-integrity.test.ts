@@ -9,7 +9,8 @@ import {
 import { CHARACTER_QUOTES } from '../data/quotes';
 import { evaluateStoryTapes, STORY_TAPES } from '../data/storyTapes';
 import { DOSSIER_CLUES } from '../dossier/clues';
-import { defaultSave, markTapeRead, normalizeSave, recordExpeditionResult } from '../storage';
+import { buildMemoryDeck, cardsMatch, rushSecondsFor, targetGroupsFor } from '../Memory';
+import { defaultSave, markTapeRead, normalizeSave, recordExpeditionRelic, recordExpeditionResult } from '../storage';
 
 describe('archive-integrity: 136 角色完整百科与台词考证校验', () => {
   it('全部 136 位角色均有对应的 CHARACTER_PROFILES 与 DOSSIER_CLUES', () => {
@@ -93,5 +94,69 @@ describe('archive-integrity: 136 角色完整百科与台词考证校验', () =>
     expect(norm.settings.darkRoom).toBe(true);
     expect(norm.readTapes).toEqual(['tape-01', 'tape-02']);
     expect(norm.expeditionBest).toEqual({ bestNight: 4, wins: 2, bestScore: 18500, runs: 5 });
+  });
+
+  it('recordExpeditionRelic 与 recordExpeditionResult 正确维护遗物图鉴、拾取次数与历史战绩', () => {
+    let s = defaultSave();
+    s = recordExpeditionRelic(s, 'thermos');
+    s = recordExpeditionRelic(s, 'blue_key');
+    s = recordExpeditionRelic(s, 'thermos');
+    s = recordExpeditionResult(s, {
+      nightReached: 4,
+      won: true,
+      score: 14200,
+      relics: ['thermos', 'blue_key'],
+      date: '2026-12-28',
+    });
+
+    expect(s.expeditionBest?.relicsSeen).toEqual(['thermos', 'blue_key']);
+    expect(s.expeditionBest?.relicCounts).toEqual({ thermos: 2, blue_key: 1 });
+    expect(s.expeditionBest?.history).toHaveLength(1);
+    expect(s.expeditionBest?.history?.[0]).toMatchObject({
+      date: '2026-12-28',
+      nightReached: 4,
+      won: true,
+      score: 14200,
+      relics: ['thermos', 'blue_key'],
+    });
+
+    const roundtrip = normalizeSave(JSON.parse(JSON.stringify(s)));
+    expect(roundtrip.expeditionBest?.relicsSeen).toEqual(['thermos', 'blue_key']);
+    expect(roundtrip.expeditionBest?.relicCounts).toEqual({ thermos: 2, blue_key: 1 });
+    expect(roundtrip.expeditionBest?.history).toHaveLength(1);
+  });
+
+  it('翻牌扩展玩法：作品羁绊保证每宇宙偶数张可解，三连重影保证每种角色严格 3 张', () => {
+    const size = { cols: 4, rows: 4, pairs: 8 };
+    const bondsDeck = buildMemoryDeck(size, 'bonds');
+    expect(bondsDeck).toHaveLength(16);
+    const byUni: Record<string, number> = {};
+    for (const c of bondsDeck) {
+      const u = CHAR_MAP[c.char]?.u;
+      expect(u).toBeTruthy();
+      byUni[u!] = (byUni[u!] ?? 0) + 1;
+    }
+    for (const count of Object.values(byUni)) {
+      expect(count % 2).toBe(0);
+    }
+    // 同宇宙任意两位不同角色在 bonds 模式下可配对
+    const first = bondsDeck[0];
+    const partner = bondsDeck.find((c) => c.id !== first.id && CHAR_MAP[c.char]?.u === CHAR_MAP[first.char]?.u);
+    expect(partner).toBeTruthy();
+    expect(cardsMatch(first, partner!, 'bonds')).toBe(true);
+
+    // 三连重影模式
+    const trioGroups = targetGroupsFor(size, 'trio');
+    expect(trioGroups).toBe(5); // floor(16/3) = 5
+    const trioDeck = buildMemoryDeck(size, 'trio');
+    expect(trioDeck).toHaveLength(15);
+    const byChar: Record<string, number> = {};
+    for (const c of trioDeck) byChar[c.char] = (byChar[c.char] ?? 0) + 1;
+    for (const count of Object.values(byChar)) {
+      expect(count).toBe(3);
+    }
+
+    // 限时黑咖啡初始秒数随牌桌规模递增
+    expect(rushSecondsFor(12)).toBeGreaterThan(rushSecondsFor(6));
   });
 });

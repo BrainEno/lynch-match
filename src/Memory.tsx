@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CHARACTERS, CHAR_MAP } from './data/characters';
+import { CHARACTERS, CHAR_MAP, UNI } from './data/characters';
 import { preloadCharacterIds, preloadWithTimeout } from './art/preload';
 import { Portrait } from './art/Sprite';
 import { audio } from './audio';
@@ -12,6 +12,64 @@ import { dateKey } from './daily';
 import { ShareCard } from './ShareCard';
 import { dailyResultShareText } from './dailyShare';
 import { getLang } from './i18n';
+import { charLine } from './data/lines.en';
+import { getCompanionPerk } from './data/companions';
+
+export type MemoryVariant = 'classic' | 'unreliable' | 'rush' | 'bonds' | 'trio';
+
+interface VariantMeta {
+  id: MemoryVariant;
+  mult: number;
+  zh: string;
+  en: string;
+  descZh: string;
+  descEn: string;
+}
+
+export const MEMORY_VARIANTS: VariantMeta[] = [
+  {
+    id: 'classic',
+    mult: 1.0,
+    zh: '经典翻牌',
+    en: 'Classic',
+    descZh: '翻开两张相同的面孔配对。连对 3 次可充能一次「✦ 瞬时微光」扫盘。',
+    descEn: 'Match two identical faces behind the curtain. Hit a ×3 streak to charge a Flash Peek.',
+  },
+  {
+    id: 'unreliable',
+    mult: 1.5,
+    zh: '⚡ 不可靠的记忆',
+    en: '⚡ Unreliable',
+    descZh: '连续翻错 2 次时，红房间会悄悄调换 2 张未翻开牌的位置并留下短暂残影。',
+    descEn: 'After 2 consecutive misses, the Red Room secretly swaps 2 face-down cards with a brief afterimage.',
+  },
+  {
+    id: 'rush',
+    mult: 1.6,
+    zh: '☕ 限时黑咖啡',
+    en: '☕ Coffee Rush',
+    descZh: '倒计时竞速模式！配对成功 +3 秒（×3 连对 +6 秒），翻错 -2 秒，归零即幕布合上。',
+    descEn: 'Countdown sprint! Each match restores +3s (+6s on ×3 streak), misses cost -2s.',
+  },
+  {
+    id: 'bonds',
+    mult: 1.4,
+    zh: '◈ 作品羁绊',
+    en: '◈ Twin Bonds',
+    descZh: '不再找同一张脸，而是配对「来自同一部林奇宇宙」的任意两位角色！翻开后卡框会透出作品色。',
+    descEn: 'Match any two different characters from the same Lynch universe! Card borders reveal universe colors.',
+  },
+  {
+    id: 'trio',
+    mult: 1.8,
+    zh: '✦ 三连重影',
+    en: '✦ Triple Echo',
+    descZh: '每组藏有 3 张相同面孔，需连续翻出 3 张才算消除！第 2 张配对错误会立刻合牌不浪费步数。',
+    descEn: 'Find 3 copies of each face in a row! Mismatching on the 2nd flip resets immediately.',
+  },
+];
+
+export const rushSecondsFor = (pairs: number): number => Math.round(pairs * 4.5 + 14);
 
 interface SizeOption {
   id: MemorySizeId;
@@ -36,7 +94,7 @@ const SIZES: SizeOption[] = [
 
 type CardState = 'down' | 'up' | 'matched';
 
-interface MCard {
+export interface MCard {
   id: number;
   char: string;
   state: CardState;
@@ -64,15 +122,79 @@ function shuffle<T>(arr: T[], rand: () => number = Math.random): T[] {
   return a;
 }
 
-function buildDeck(pairs: number, rand: () => number = Math.random): MCard[] {
-  const chars = shuffle(CHARACTERS, rand).slice(0, pairs).map((c) => c.id);
-  const deck = shuffle([...chars, ...chars], rand).map((char, i) => ({ id: i, char, state: 'down' as CardState }));
-  return deck;
+export function targetGroupsFor(size: { cols: number; rows: number; pairs: number }, variant: MemoryVariant): number {
+  if (variant === 'trio') return Math.max(2, Math.floor((size.cols * size.rows) / 3));
+  return size.pairs;
 }
 
-function calcStars(moves: number, pairs: number): number {
-  if (moves <= Math.ceil(pairs * 1.6)) return 3;
-  if (moves <= Math.ceil(pairs * 2.2)) return 2;
+export function buildMemoryDeck(
+  size: { cols: number; rows: number; pairs: number },
+  variant: MemoryVariant,
+  rand: () => number = Math.random,
+): MCard[] {
+  if (variant === 'trio') {
+    const groups = targetGroupsFor(size, 'trio');
+    const chars = shuffle(CHARACTERS, rand).slice(0, groups).map((c) => c.id);
+    return shuffle([...chars, ...chars, ...chars], rand).map((char, i) => ({
+      id: i,
+      char,
+      state: 'down' as CardState,
+    }));
+  }
+  if (variant === 'bonds') {
+    // 按林奇作品宇宙分组，每个宇宙总是成对抽取不同角色，保证牌桌 100% 可完全两两配对
+    const byUni = new Map<string, string[]>();
+    for (const c of CHARACTERS) {
+      const arr = byUni.get(c.u) ?? [];
+      arr.push(c.id);
+      byUni.set(c.u, arr);
+    }
+    const pools = shuffle(
+      Array.from(byUni.values())
+        .map((ids) => shuffle(ids, rand))
+        .filter((ids) => ids.length >= 2),
+      rand,
+    );
+    const chosen: string[] = [];
+    const targetPairs = size.pairs;
+    let cursor = 0;
+    let guard = 0;
+    while (chosen.length < targetPairs * 2 && guard < 200) {
+      guard += 1;
+      const pool = pools[cursor % pools.length];
+      cursor += 1;
+      if (pool.length >= 2) {
+        chosen.push(pool.pop()!, pool.pop()!);
+      }
+      if (pools.every((p) => p.length < 2)) break;
+    }
+    return shuffle(chosen, rand).map((char, i) => ({
+      id: i,
+      char,
+      state: 'down' as CardState,
+    }));
+  }
+  const chars = shuffle(CHARACTERS, rand).slice(0, size.pairs).map((c) => c.id);
+  return shuffle([...chars, ...chars], rand).map((char, i) => ({
+    id: i,
+    char,
+    state: 'down' as CardState,
+  }));
+}
+
+export function cardsMatch(a: MCard, b: MCard, variant: MemoryVariant): boolean {
+  if (a.id === b.id) return false;
+  if (variant === 'bonds') {
+    const ua = CHAR_MAP[a.char]?.u;
+    const ub = CHAR_MAP[b.char]?.u;
+    return Boolean(ua && ub && ua === ub);
+  }
+  return a.char === b.char;
+}
+
+function calcStars(moves: number, groups: number): number {
+  if (moves <= Math.ceil(groups * 1.6)) return 3;
+  if (moves <= Math.ceil(groups * 2.2)) return 2;
   return 1;
 }
 
@@ -104,14 +226,21 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
   const deckRand = () => (isDaily && dailySeed != null ? seededRand(dailySeed) : Math.random);
 
   const [size, setSize] = useState<SizeOption>(initialSize);
-  /** 规则变体：classic（经典） / unreliable（不可靠的记忆：连续翻错 2 次会悄悄互换 2 张未翻开的牌并留下残影） */
-  const [variant, setVariant] = useState<'classic' | 'unreliable'>('classic');
-  const [phase, setPhase] = useState<'intro' | 'peek' | 'play' | 'won'>('intro');
-  const [cards, setCards] = useState<MCard[]>(() => buildDeck(initialSize.pairs, deckRand()));
+  /** 规则变体：classic / unreliable / rush / bonds / trio */
+  const [variant, setVariant] = useState<MemoryVariant>('classic');
+  const activeVariant: MemoryVariant = isDaily ? 'unreliable' : variant;
+  const activeVariantMeta = MEMORY_VARIANTS.find((v) => v.id === activeVariant) ?? MEMORY_VARIANTS[0];
+  const targetGroups = targetGroupsFor(size, activeVariant);
+  const groupSize = activeVariant === 'trio' ? 3 : 2;
+
+  const [phase, setPhase] = useState<'intro' | 'peek' | 'play' | 'won' | 'lost'>('intro');
+  const [cards, setCards] = useState<MCard[]>(() => buildMemoryDeck(initialSize, isDaily ? 'unreliable' : 'classic', deckRand()));
   const [flipped, setFlipped] = useState<number[]>([]);
   const [moves, setMoves] = useState(0);
   const [matchedPairs, setMatchedPairs] = useState(0);
   const [seconds, setSeconds] = useState(0);
+  const [timeLeft, setTimeLeft] = useState(() => rushSecondsFor(initialSize.pairs));
+  const [timerPulse, setTimerPulse] = useState(false);
   const [lock, setLock] = useState(false);
   const [streak, setStreak] = useState(0);
   const [bestStreak, setBestStreak] = useState(0);
@@ -120,25 +249,60 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
   const [flashActive, setFlashActive] = useState(false);
   const [shiftedIds, setShiftedIds] = useState<number[]>([]);
   const [memNotice, setMemNotice] = useState<string | null>(null);
-  const [result, setResult] = useState<{ stars: number; moves: number; seconds: number; pairs: number; bestStreak: number; unreliable: boolean } | null>(null);
+  const [result, setResult] = useState<{
+    stars: number;
+    moves: number;
+    seconds: number;
+    pairs: number;
+    bestStreak: number;
+    variant: MemoryVariant;
+    won: boolean;
+    matched: number;
+  } | null>(null);
   const [lastMatch, setLastMatch] = useState<string | null>(null);
   /** intro 页的两个页签：选牌桌 / 看成绩册 */
   const [introTab, setIntroTab] = useState<'play' | 'book'>('play');
   const [sharing, setSharing] = useState(false);
+  const [petBubble, setPetBubble] = useState<string | null>(null);
+  const [petMood, setPetMood] = useState<'idle' | 'happy' | 'urgent'>('idle');
+  const [petCollapsed, setPetCollapsed] = useState(false);
+
+  const companionId = profile.companion && CHAR_MAP[profile.companion] ? profile.companion : null;
+  const companionPerk = companionId ? getCompanionPerk(companionId) : null;
 
   const timerRef = useRef<number | null>(null);
   const flipBackRef = useRef<number | null>(null);
   const peekRef = useRef<number | null>(null);
   const matchToastRef = useRef<number | null>(null);
   const shiftTimerRef = useRef<number | null>(null);
+  const petTimerRef = useRef<number | null>(null);
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const lockRef = useRef(lock);
   lockRef.current = lock;
+  const movesRef = useRef(moves);
+  movesRef.current = moves;
+  const matchedRef = useRef(matchedPairs);
+  matchedRef.current = matchedPairs;
+  const bestStreakRef = useRef(bestStreak);
+  bestStreakRef.current = bestStreak;
+  const secondsRef = useRef(seconds);
+  secondsRef.current = seconds;
   const isTodayDaily = isDaily && dailyKey === dateKey();
   const dailyLocked = isTodayDaily && dailyAttemptedOn(profile.progress.daily, 'memory', dailyKey!);
-  const variantRef = useRef(variant);
-  variantRef.current = isDaily ? 'unreliable' : variant;
+  const variantRef = useRef<MemoryVariant>(activeVariant);
+  variantRef.current = activeVariant;
+
+  const sayPet = useCallback((msg: string, mood: 'idle' | 'happy' | 'urgent' = 'idle', ms = 2400) => {
+    setPetBubble(msg);
+    setPetMood(mood);
+    if (petTimerRef.current) window.clearTimeout(petTimerRef.current);
+    petTimerRef.current = window.setTimeout(() => {
+      setPetBubble(null);
+      setPetMood('idle');
+      petTimerRef.current = null;
+    }, ms);
+  }, []);
 
   const clearTimer = useCallback(() => {
     if (timerRef.current) { window.clearInterval(timerRef.current); timerRef.current = null; }
@@ -156,23 +320,55 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
     if (shiftTimerRef.current) { window.clearTimeout(shiftTimerRef.current); shiftTimerRef.current = null; }
   }, []);
 
-  useEffect(() => () => { clearTimer(); clearFlipBack(); clearPeek(); clearMatchToast(); clearShiftTimer(); }, [clearTimer, clearFlipBack, clearPeek, clearMatchToast, clearShiftTimer]);
+  useEffect(() => () => {
+    clearTimer();
+    clearFlipBack();
+    clearPeek();
+    clearMatchToast();
+    clearShiftTimer();
+    if (petTimerRef.current) window.clearTimeout(petTimerRef.current);
+  }, [clearTimer, clearFlipBack, clearPeek, clearMatchToast, clearShiftTimer]);
 
-  // 统一 Esc 快捷键：关闭分享卡或返回主菜单
+  /** 主动技：消耗 1 次「瞬时微光」，让所有未配对牌短暂闪现 850ms */
+  const useFlashPeek = useCallback(() => {
+    if (phaseRef.current !== 'play' || lockRef.current || flashCharges <= 0 || flipped.length > 0) return;
+    setFlashCharges((n) => n - 1);
+    setFlashActive(true);
+    setLock(true);
+    lockRef.current = true;
+    audio.lucid();
+    clearPeek();
+    peekRef.current = window.setTimeout(() => {
+      setFlashActive(false);
+      setLock(false);
+      lockRef.current = false;
+      peekRef.current = null;
+    }, 850);
+  }, [clearPeek, flashCharges, flipped.length]);
+
+  // 统一快捷键：Esc 关闭分享卡或返回主菜单，F / Space 触发「瞬时微光」扫盘
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (sharing) {
-        setSharing(false);
+      if (e.key === 'Escape') {
+        if (sharing) {
+          setSharing(false);
+          return;
+        }
+        onBack();
         return;
       }
-      onBack();
+      if ((e.key === 'f' || e.key === 'F' || e.key === ' ') && phaseRef.current === 'play') {
+        if (flashCharges > 0 && flipped.length === 0 && !lockRef.current) {
+          e.preventDefault();
+          useFlashPeek();
+        }
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sharing, onBack]);
+  }, [sharing, onBack, flashCharges, flipped.length, useFlashPeek]);
 
   // 介绍页就提前预热初始牌桌的角色立绘，点开始后立即可见
   useEffect(() => {
@@ -183,9 +379,49 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
 
   useEffect(() => {
     if (phase !== 'play') { clearTimer(); return; }
-    timerRef.current = window.setInterval(() => setSeconds((s) => s + 1), 1000);
+    timerRef.current = window.setInterval(() => {
+      setSeconds((s) => s + 1);
+      if (variantRef.current === 'rush') {
+        setTimeLeft((prev) => {
+          const next = prev - 1;
+          if (next === 15 || next === 10 || next === 5) {
+            audio.countdownTick(next);
+            setTimerPulse(true);
+            window.setTimeout(() => setTimerPulse(false), 750);
+            if (companionId) {
+              sayPet(
+                en ? `Only ${next}s left — focus!` : `还剩 ${next} 秒，稳住节奏！`,
+                'urgent',
+                2200,
+              );
+            }
+          }
+          if (next <= 0) {
+            clearTimer();
+            clearFlipBack();
+            setLock(true);
+            lockRef.current = true;
+            setResult({
+              stars: 0,
+              moves: movesRef.current,
+              seconds: secondsRef.current + 1,
+              pairs: targetGroupsFor(size, 'rush'),
+              bestStreak: bestStreakRef.current,
+              variant: 'rush',
+              won: false,
+              matched: matchedRef.current,
+            });
+            setPhase('lost');
+            phaseRef.current = 'lost';
+            audio.lose();
+            return 0;
+          }
+          return next;
+        });
+      }
+    }, 1000);
     return () => clearTimer();
-  }, [phase, clearTimer]);
+  }, [phase, clearTimer, clearFlipBack, companionId, en, sayPet, size]);
 
   const skipPeek = useCallback(() => {
     if (phaseRef.current !== 'peek') return;
@@ -197,13 +433,14 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
     phaseRef.current = 'play';
   }, [clearPeek]);
 
-  const start = useCallback(async (s: SizeOption = size) => {
+  const start = useCallback(async (s: SizeOption = size, v: MemoryVariant = activeVariant) => {
     clearTimer();
     clearFlipBack();
     clearPeek();
     clearMatchToast();
     clearShiftTimer();
-    const deck = buildDeck(s.pairs, deckRand());
+    const runVariant: MemoryVariant = isDaily ? 'unreliable' : v;
+    const deck = buildMemoryDeck(s, runVariant, deckRand());
     // 先把本局全部角色立绘解码到缓存再开启预览，避免短暂的记忆预览期被图片加载吃掉
     await preloadWithTimeout(
       preloadCharacterIds(deck.map((c) => c.char), profile.equippedSkins),
@@ -223,6 +460,8 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
     setMoves(0);
     setMatchedPairs(0);
     setSeconds(0);
+    setTimeLeft(rushSecondsFor(s.pairs));
+    setTimerPulse(false);
     setStreak(0);
     setBestStreak(0);
     setMissStreak(0);
@@ -238,7 +477,8 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
     phaseRef.current = 'peek';
     audio.unlock();
 
-    const peekMs = isDaily ? 720 + s.pairs * 55 : 900 + s.pairs * 90; // 每日预览更短，考验瞬时记忆
+    const basePeek = isDaily ? 720 + s.pairs * 55 : 900 + s.pairs * 90;
+    const peekMs = runVariant === 'trio' ? Math.round(basePeek * 1.15) : basePeek;
     peekRef.current = window.setTimeout(() => {
       setCards((cur) => cur.map((c) => ({ ...c, state: 'down' as CardState })));
       setLock(false);
@@ -248,7 +488,7 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
       peekRef.current = null;
     }, peekMs);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clearTimer, clearFlipBack, clearPeek, clearMatchToast, onProfile, size, isDaily, dailySeed]);
+  }, [clearTimer, clearFlipBack, clearPeek, clearMatchToast, onProfile, size, activeVariant, isDaily, dailySeed]);
 
   const onFlip = (index: number) => {
     if (phaseRef.current !== 'play' || lockRef.current) return;
@@ -259,22 +499,37 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
     audio.select();
     buzz(6);
 
+    const curVariant = variantRef.current;
+    const needCount = curVariant === 'trio' ? 3 : 2;
     const nextFlipped = [...flipped, index];
     const nextCards = cards.map((c, i) => (i === index ? { ...c, state: 'up' as CardState } : c));
     setCards(nextCards);
     setFlipped(nextFlipped);
 
-    if (nextFlipped.length < 2) return;
+    if (nextFlipped.length === 1) return;
 
-    // evaluate pair
-    const [a, b] = nextFlipped;
-    const ca = nextCards[a];
-    const cb = nextCards[b];
-    const isMatch = ca.char === cb.char;
+    // 三连重影模式下：翻到第 2 张如果已经与第 1 张不同，直接判定失误合牌，不浪费第 3 次点击
+    const firstCard = nextCards[nextFlipped[0]];
+    const latestCard = nextCards[index];
+    const pairOk = cardsMatch(firstCard, latestCard, curVariant);
+
+    if (pairOk && nextFlipped.length < needCount) {
+      setMemNotice(
+        en
+          ? `✦ ${nextFlipped.length}/${needCount} matched — find the 3rd copy!`
+          : `✦ 已找到 ${nextFlipped.length}/${needCount} 张，再找出第 3 张！`,
+      );
+      clearShiftTimer();
+      shiftTimerRef.current = window.setTimeout(() => setMemNotice(null), 1300);
+      return;
+    }
+
+    const isMatch = pairOk && nextFlipped.length >= needCount;
     const nextMoves = moves + 1;
     setMoves(nextMoves);
 
     if (isMatch) {
+      const flippedSet = new Set(nextFlipped);
       const nextMatched = matchedPairs + 1;
       const nextStreak = streak + 1;
       const nextBestStreak = Math.max(bestStreak, nextStreak);
@@ -282,41 +537,83 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
       setStreak(nextStreak);
       setBestStreak(nextBestStreak);
       setMissStreak(0);
-      const matchedCards = nextCards.map((c, i) => (i === a || i === b ? { ...c, state: 'matched' as CardState } : c));
+      const matchedCards = nextCards.map((c, i) => (flippedSet.has(i) ? { ...c, state: 'matched' as CardState } : c));
       setCards(matchedCards);
       setFlipped([]);
-      if (nextStreak > 0 && nextStreak % 3 === 0) {
+
+      const earnedStreak = nextStreak > 0 && nextStreak % 3 === 0;
+      if (curVariant === 'rush') {
+        const bonusSec = earnedStreak ? 6 : 3;
+        setTimeLeft((tLeft) => Math.min(180, tLeft + bonusSec));
+      }
+
+      if (earnedStreak) {
         setFlashCharges((n) => Math.min(2, n + 1));
         audio.causal(Math.min(nextStreak, 6));
-        setMemNotice(en ? '✦ Streak ×3 · Earned 1 Flash Peek!' : '✦ 连对 ×3 · 获得 1 次「瞬时微光」扫盘！');
+        setMemNotice(
+          curVariant === 'rush'
+            ? en
+              ? '✦ Streak ×3 · +6s & Earned 1 Flash Peek!'
+              : '✦ 连对 ×3 · 回时 +6 秒并获得「瞬时微光」！'
+            : en
+              ? '✦ Streak ×3 · Earned 1 Flash Peek!'
+              : '✦ 连对 ×3 · 获得 1 次「瞬时微光」扫盘！',
+        );
         clearShiftTimer();
         shiftTimerRef.current = window.setTimeout(() => setMemNotice(null), 1800);
+        if (companionId) {
+          sayPet(
+            en ? `Streak ×${nextStreak}! Flash Peek charged!` : `连对 ×${nextStreak}！瞬时微光已充能！`,
+            'happy',
+            2200,
+          );
+        }
       } else {
         audio.match(Math.min(nextMatched, 8));
       }
       buzz([10, 20, 12]);
 
-      const chMeta = CHAR_MAP[ca.char];
-      const name = (en ? chMeta?.en : chMeta?.zh) ?? '';
-      setLastMatch(name);
+      const chA = CHAR_MAP[firstCard.char];
+      const chB = CHAR_MAP[latestCard.char];
+      if (curVariant === 'bonds' && chA && chB) {
+        const uniMeta = UNI[chA.u];
+        const uniName = en ? uniMeta.en : uniMeta.zh;
+        const nameA = en ? chA.en : chA.zh;
+        const nameB = en ? chB.en : chB.zh;
+        setLastMatch(`${nameA} × ${nameB} · ${uniName}`);
+      } else {
+        const name = (en ? chA?.en : chA?.zh) ?? '';
+        setLastMatch(curVariant === 'trio' ? `${name} ×3` : name);
+      }
       clearMatchToast();
-      matchToastRef.current = window.setTimeout(() => { setLastMatch(null); matchToastRef.current = null; }, 1200);
+      matchToastRef.current = window.setTimeout(() => { setLastMatch(null); matchToastRef.current = null; }, 1400);
 
       // mark seen
+      const seenIds = nextFlipped.map((idx) => nextCards[idx].char);
       onProfile((p) => {
         const seen = { ...p.seen };
         let changed = false;
-        for (const id of [ca.char, cb.char]) {
+        for (const id of seenIds) {
           if (!seen[id]) { seen[id] = 1; changed = true; }
         }
         return changed ? { ...p, seen } : p;
       });
 
-      if (nextMatched >= size.pairs) {
+      const totalGroups = targetGroupsFor(size, curVariant);
+      if (nextMatched >= totalGroups) {
         clearTimer();
-        const stars = calcStars(nextMoves, size.pairs);
-        const isUnreliable = variantRef.current === 'unreliable';
-        setResult({ stars, moves: nextMoves, seconds, pairs: size.pairs, bestStreak: nextBestStreak, unreliable: isUnreliable });
+        const stars = calcStars(nextMoves, totalGroups);
+        const vMeta = MEMORY_VARIANTS.find((v) => v.id === curVariant) ?? MEMORY_VARIANTS[0];
+        setResult({
+          stars,
+          moves: nextMoves,
+          seconds,
+          pairs: totalGroups,
+          bestStreak: nextBestStreak,
+          variant: curVariant,
+          won: true,
+          matched: nextMatched,
+        });
         setPhase('won');
         phaseRef.current = 'won';
         audio.win();
@@ -332,18 +629,18 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
             stars,
           });
           const progress = isDaily && dailyKey ? { ...next, daily: markDailyMemory(next.daily, dailyKey) } : next;
-          const baseScore = Math.max(0, 1000 - nextMoves * 10);
+          const baseScore = Math.max(200, 1000 - nextMoves * 10 + (curVariant === 'rush' ? timeLeft * 12 : 0));
           return addRecent(
             addCredits({ ...p, progress }, reward),
             {
               kind: 'memory',
-              title: `${isDaily ? '每日翻牌' : isUnreliable ? '不可靠的记忆' : '红房间翻牌'} · ${size.sub}`,
-              sub: isUnreliable ? 'UNRELIABLE MEMORY' : 'RED ROOM · MEMORY',
-              score: isUnreliable ? Math.round(baseScore * 1.5) : baseScore,
+              title: `${isDaily ? '每日翻牌' : vMeta.zh} · ${size.sub}`,
+              sub: `MEMORY · ${vMeta.en.toUpperCase()}`,
+              score: Math.round(baseScore * vMeta.mult),
               stars,
               lines: [
-                `${size.pairs} 对全部配对 · 最长连对 ×${nextBestStreak}`,
-                `${nextMoves} 步 · ${fmt(seconds)}${isUnreliable ? ' · 不可靠变奏' : ''}`,
+                `${totalGroups} ${curVariant === 'trio' ? '组三连' : '对'}全部配对 · 最长连对 ×${nextBestStreak}`,
+                `${nextMoves} 步 · ${fmt(seconds)} · ${vMeta.zh}`,
               ],
               date: today,
             },
@@ -352,14 +649,18 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
       }
     } else {
       setStreak(0);
+      if (curVariant === 'rush') {
+        setTimeLeft((tLeft) => Math.max(1, tLeft - 2));
+      }
       const nextMiss = missStreak + 1;
-      const shouldShift = variantRef.current === 'unreliable' && nextMiss >= 2;
+      const shouldShift = curVariant === 'unreliable' && nextMiss >= 2;
       setMissStreak(shouldShift ? 0 : nextMiss);
       setLock(true);
       lockRef.current = true;
+      const flippedSet = new Set(nextFlipped);
       flipBackRef.current = window.setTimeout(() => {
         setCards((cur) => {
-          const reset = cur.map((c, i) => (i === a || i === b ? { ...c, state: 'down' as CardState } : c));
+          const reset = cur.map((c, i) => (flippedSet.has(i) ? { ...c, state: 'down' as CardState } : c));
           if (!shouldShift) return reset;
           const downIndices = reset.map((c, idx) => (c.state === 'down' ? idx : -1)).filter((idx) => idx >= 0);
           if (downIndices.length < 2) return reset;
@@ -385,25 +686,8 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
         setLock(false);
         lockRef.current = false;
         flipBackRef.current = null;
-      }, 750);
+      }, 720);
     }
-  };
-
-  /** 主动技：消耗 1 次「瞬时微光」，让所有未配对牌短暂闪现 850ms */
-  const useFlashPeek = () => {
-    if (phaseRef.current !== 'play' || lockRef.current || flashCharges <= 0 || flipped.length > 0) return;
-    setFlashCharges((n) => n - 1);
-    setFlashActive(true);
-    setLock(true);
-    lockRef.current = true;
-    audio.lucid();
-    clearPeek();
-    peekRef.current = window.setTimeout(() => {
-      setFlashActive(false);
-      setLock(false);
-      lockRef.current = false;
-      peekRef.current = null;
-    }, 850);
   };
 
   /** 回到介绍页（从结算页点「换个难度」或返回）：停掉所有未完成的计时器 */
@@ -426,11 +710,12 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
     clearFlipBack();
     clearMatchToast();
     setSize(s);
-    setCards(buildDeck(s.pairs));
+    setCards(buildMemoryDeck(s, activeVariant));
     setFlipped([]);
     setMoves(0);
     setMatchedPairs(0);
     setSeconds(0);
+    setTimeLeft(rushSecondsFor(s.pairs));
     setLock(false);
     lockRef.current = false;
     setResult(null);
@@ -439,13 +724,32 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
     phaseRef.current = 'intro';
   };
 
+  const onVariantChange = (v: MemoryVariant) => {
+    if (isDaily) return;
+    setVariant(v);
+    setCards(buildMemoryDeck(size, v));
+    setTimeLeft(rushSecondsFor(size.pairs));
+  };
+
   const best = profile.progress.memory?.best?.[size.id];
+  const unitLabel = activeVariant === 'trio' ? (en ? 'Trios' : '三连') : (en ? 'Pairs' : '配对');
+  const sizeSubForVariant = (s: SizeOption) => {
+    if (activeVariant === 'trio') {
+      const g = targetGroupsFor(s, 'trio');
+      return en ? `${s.cols}×${s.rows} · ${g} trios` : `${s.cols}×${s.rows} · ${g} 组三连`;
+    }
+    return sizeSub(s);
+  };
 
   return (
     <div className="screen memory-screen" style={{ ['--accent' as string]: '#c8283a', ['--glow' as string]: '#ff5a5a' }}>
       <div className="topbar">
         <button className="btn sm" onClick={onBack}>← {en ? 'Back' : '返回'}</button>
-        <h2>{isDaily ? (en ? 'Daily Memory' : '每日翻牌') : (en ? 'Red Room Memory' : '红房间翻牌')}</h2>
+        <h2>
+          {isDaily
+            ? en ? 'Daily Memory' : '每日翻牌'
+            : en ? 'Red Room Memory' : '红房间翻牌'}
+        </h2>
         <div style={{ flex: 1 }} />
         {(phase === 'play' || phase === 'peek') && (
           <div className="quiz-hud">
@@ -456,14 +760,20 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
                 className="btn sm wager-btn on"
                 onClick={useFlashPeek}
                 disabled={lock || flipped.length > 0}
-                title={en ? 'Spend 1 streak charge to briefly reveal all unmatched cards' : '消耗 1 次连对充能，短暂闪现所有未配对牌'}
+                title={en ? 'Spend 1 streak charge to briefly reveal all unmatched cards (F / Space)' : '消耗 1 次连对充能，短暂闪现所有未配对牌（快捷键 F / 空格）'}
               >
                 {en ? `✦ Flash Peek ×${flashCharges}` : `✦ 瞬时微光 ×${flashCharges}`}
               </button>
             )}
             <span className="stat">{en ? 'Moves' : '步数'} <b>{moves}</b></span>
-            <span className="stat">{en ? 'Pairs' : '配对'} <b>{matchedPairs}</b>/{size.pairs}</span>
-            <span className="stat"><b>{fmt(seconds)}</b></span>
+            <span className="stat">{unitLabel} <b>{matchedPairs}</b>/{targetGroups}</span>
+            {activeVariant === 'rush' ? (
+              <span className={'stat' + (timeLeft <= 15 ? ' mem-timer-urgent' : '') + (timerPulse ? ' mem-timer-pulse' : '')}>
+                {en ? 'Left' : '倒计时'} <b>{fmt(timeLeft)}</b>
+              </span>
+            ) : (
+              <span className="stat"><b>{fmt(seconds)}</b></span>
+            )}
           </div>
         )}
       </div>
@@ -476,7 +786,7 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
             {!isDaily && (
               <div className="seg memory-tabs">
                 <button className={'seg-btn' + (introTab === 'play' ? ' on' : '')} onClick={() => setIntroTab('play')}>
-                  {en ? 'Board Sizes' : '选牌桌'}
+                  {en ? 'Play & Modes' : '玩法与牌桌'}
                 </button>
                 <button className={'seg-btn' + (introTab === 'book' ? ' on' : '')} onClick={() => setIntroTab('book')}>
                   {en ? 'Records' : '成绩册'} <span className="seg-n">{Object.keys(profile.progress.memory?.best ?? {}).length}/{SIZES.length}</span>
@@ -506,7 +816,7 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
                 <div className="row">
                   <button className="btn" onClick={onBack}>{en ? 'Back' : '返回'}</button>
                   {!dailyLocked && (
-                    <button className="btn primary" onClick={() => start(size)}>{en ? 'Start Daily Memory' : '开始今日翻牌'}</button>
+                    <button className="btn primary" onClick={() => start(size, 'unreliable')}>{en ? 'Start Daily Memory' : '开始今日翻牌'}</button>
                   )}
                 </div>
               </>
@@ -540,34 +850,28 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
               </>
             ) : (
               <>
-                <p>
-                  {en
-                    ? 'Two copies of each face hide behind the curtain. Hit a ×3 streak to charge a Flash Peek.'
-                    : '幕布后面藏着同一张面孔的两次出现。连对 3 次可充能一次「✦ 瞬时微光」扫盘。'}
-                </p>
-                <div className="seg memory-variant-seg">
-                  <button
-                    type="button"
-                    className={'seg-btn' + (variant === 'classic' ? ' on' : '')}
-                    onClick={() => setVariant('classic')}
-                  >
-                    {en ? 'Classic' : '经典翻牌'}
-                  </button>
-                  <button
-                    type="button"
-                    className={'seg-btn' + (variant === 'unreliable' ? ' on' : '')}
-                    onClick={() => setVariant('unreliable')}
-                  >
-                    {en ? '⚡ Unreliable Memory' : '⚡ 不可靠的记忆'} <span className="seg-n">×1.5</span>
-                  </button>
+                <div className="memory-variant-grid" role="group" aria-label={en ? 'Memory Modes' : '翻牌玩法模式'}>
+                  {MEMORY_VARIANTS.map((v) => (
+                    <button
+                      key={v.id}
+                      type="button"
+                      className={'memory-variant-chip' + (variant === v.id ? ' on' : '')}
+                      onClick={() => onVariantChange(v.id)}
+                    >
+                      <span>{en ? v.en : v.zh}</span>
+                      {v.mult > 1 && <em className="seg-n">×{v.mult}</em>}
+                    </button>
+                  ))}
                 </div>
-                {variant === 'unreliable' && (
-                  <p className="memory-variant-note">
-                    {en
-                      ? 'After 2 consecutive misses, the Red Room secretly swaps 2 face-down cards with a brief afterimage.'
-                      : '连续翻错 2 次时，红房间会悄悄调换 2 张未翻开牌的位置并留下短暂残影。'}
-                  </p>
-                )}
+                <p className="memory-variant-note">
+                  {en ? activeVariantMeta.descEn : activeVariantMeta.descZh}
+                  {activeVariant === 'rush' && (
+                    <>
+                      {' '}
+                      <b>{en ? `(${fmt(rushSecondsFor(size.pairs))} start)` : `（当前牌桌初始 ${fmt(rushSecondsFor(size.pairs))}）`}</b>
+                    </>
+                  )}
+                </p>
                 <div className="memory-sizes">
                   {SIZES.map((s) => (
                     <button
@@ -576,7 +880,7 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
                       onClick={() => onSizeChange(s)}
                     >
                       <div className="memory-size-label">{sizeLabel(s)}</div>
-                      <div className="memory-size-sub">{sizeSub(s)}</div>
+                      <div className="memory-size-sub">{sizeSubForVariant(s)}</div>
                       {profile.progress.memory?.best?.[s.id] && (
                         <div className="memory-size-best">
                           {'★'.repeat(profile.progress.memory!.best[s.id].stars)}{'☆'.repeat(3 - profile.progress.memory!.best[s.id].stars)}
@@ -595,7 +899,9 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
                 )}
                 <div className="row">
                   <button className="btn" onClick={onBack}>{en ? 'Back' : '返回'}</button>
-                  <button className="btn primary" onClick={() => start(size)}>{en ? 'Start Memory' : '开始翻牌'}</button>
+                  <button className="btn primary" onClick={() => start(size, activeVariant)}>
+                    {en ? `Start ${activeVariantMeta.en}` : `开始${activeVariantMeta.zh}`}
+                  </button>
                 </div>
               </>
             )}
@@ -620,12 +926,15 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
                   const up = c.state === 'up' || c.state === 'matched' || flashActive;
                   const matched = c.state === 'matched';
                   const shifted = shiftedIds.includes(c.id);
+                  const ch = CHAR_MAP[c.char];
+                  const bondColor = activeVariant === 'bonds' && ch ? UNI[ch.u].color : undefined;
                   return (
                     <button
                       key={c.id}
-                      className={'mcard' + (up ? ' up' : '') + (matched ? ' matched' : '') + (shifted ? ' shifted' : '')}
+                      className={'mcard' + (up ? ' up' : '') + (matched ? ' matched' : '') + (shifted ? ' shifted' : '') + (activeVariant === 'bonds' ? ' bond-mode' : '')}
+                      style={bondColor ? ({ ['--bond-c' as string]: bondColor }) : undefined}
                       onClick={() => onFlip(i)}
-                      aria-label={up ? (en ? CHAR_MAP[c.char]?.en : CHAR_MAP[c.char]?.zh) : (en ? 'Flip card' : '翻开卡片')}
+                      aria-label={up ? (en ? ch?.en : ch?.zh) : (en ? 'Flip card' : '翻开卡片')}
                       disabled={c.state === 'matched' || phase === 'peek' || flashActive}
                     >
                       <div className="mcard-inner">
@@ -634,6 +943,11 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
                         </div>
                         <div className="mcard-face mcard-front">
                           <Portrait id={c.char} className="art" />
+                          {activeVariant === 'bonds' && ch && (
+                            <span className="mcard-uni-badge" style={{ background: UNI[ch.u].color }}>
+                              {en ? UNI[ch.u].en : UNI[ch.u].zh}
+                            </span>
+                          )}
                         </div>
                       </div>
                     </button>
@@ -648,9 +962,15 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
                 <span className="memory-match-name">{en ? `Matched: ${lastMatch}` : `配对成功：${lastMatch}`}</span>
               ) : (
                 <span className="eyebrow">
-                  {variantRef.current === 'unreliable'
+                  {activeVariant === 'unreliable'
                     ? en ? 'Unreliable Memory active · watch for shifting cards' : '不可靠的记忆已开启 · 留心牌位变化'
-                    : en ? 'Memorize the faces before the curtain closes.' : '记住面孔。红幕会再合上。'}
+                    : activeVariant === 'rush'
+                      ? en ? 'Coffee Rush · +3s per match, -2s per miss' : '限时黑咖啡 · 配对 +3 秒，失误 -2 秒'
+                      : activeVariant === 'bonds'
+                        ? en ? 'Twin Bonds · match any two characters from the same universe' : '作品羁绊 · 配对同一部林奇宇宙的任意两位角色'
+                        : activeVariant === 'trio'
+                          ? en ? `Triple Echo · flip ${groupSize} identical faces in a row` : '三连重影 · 连续翻出 3 张相同面孔消除'
+                          : en ? 'Memorize the faces before the curtain closes.' : '记住面孔。红幕会再合上。'}
                 </span>
               )}
             </div>
@@ -659,7 +979,7 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
 
         {phase === 'won' && result && (
           <div className="panel memory-result">
-            <div className="eyebrow">{isDaily ? 'DAILY MEMORY COMPLETE' : 'MEMORY COMPLETE'}</div>
+            <div className="eyebrow">{isDaily ? 'DAILY MEMORY COMPLETE' : `MEMORY · ${activeVariantMeta.en.toUpperCase()}`}</div>
             <h2>{isDaily ? (en ? 'Today’s Curtain Falls' : '今日幕布落下') : (en ? 'Curtain Closed' : '幕布落下')}</h2>
             <div className="bigstar stars">
               {[1, 2, 3].map((i) => (
@@ -670,7 +990,9 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
               {en ? 'Cleared in ' : '用了 '}<b style={{ color: 'var(--vermilion)', fontSize: '1.2em' }}>{result.moves}</b>{en ? ' moves · ' : ' 步 · '}{fmt(result.seconds)}
               <br />
               <span style={{ fontSize: '.85em', opacity: 0.8 }}>
-                {en ? `All ${result.pairs} pairs matched` : `${result.pairs} 对全部配对完成`}
+                {result.variant === 'trio'
+                  ? en ? `All ${result.pairs} trios matched · Best streak ×${result.bestStreak}` : `${result.pairs} 组三连全部消除 · 最长连对 ×${result.bestStreak}`
+                  : en ? `All ${result.pairs} pairs matched · Best streak ×${result.bestStreak}` : `${result.pairs} 对全部配对完成 · 最长连对 ×${result.bestStreak}`}
               </span>
             </p>
             {isDaily ? (
@@ -684,24 +1006,80 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
               </div>
             )}
             <div className="row">
-              {!isDaily && <button className="btn" onClick={backToIntro}>{en ? 'Change Size' : '换个难度'}</button>}
+              {!isDaily && <button className="btn" onClick={backToIntro}>{en ? 'Change Mode / Size' : '换模式 / 难度'}</button>}
               <button className="btn" onClick={() => setSharing(true)}>{en ? 'Share Card' : '分享战绩'}</button>
-              {!isTodayDaily && <button className="btn" onClick={() => start(size)}>{en ? 'Play Again' : '再来一次'}</button>}
+              {!isTodayDaily && <button className="btn" onClick={() => start(size, activeVariant)}>{en ? 'Play Again' : '再来一次'}</button>}
               <button className="btn primary" onClick={onBack}>{en ? 'Back' : '返回'}</button>
             </div>
           </div>
         )}
+
+        {phase === 'lost' && result && (
+          <div className="panel memory-result">
+            <div className="eyebrow">{en ? 'COFFEE RUSH · TIME UP' : '限时黑咖啡 · 时间耗尽'}</div>
+            <h2>{en ? 'The Curtain Dropped Early' : '红幕提前合上了'}</h2>
+            <p>
+              {en
+                ? `Matched ${result.matched} / ${result.pairs} pairs in ${result.moves} moves · Best streak ×${result.bestStreak}`
+                : `已配对 ${result.matched} / ${result.pairs} 对 · 用了 ${result.moves} 步 · 最长连对 ×${result.bestStreak}`}
+            </p>
+            <div className="row">
+              <button className="btn" onClick={backToIntro}>{en ? 'Change Mode / Size' : '换模式 / 难度'}</button>
+              <button className="btn primary" onClick={() => start(size, activeVariant)}>{en ? 'Retry Rush' : '再来一局'}</button>
+              <button className="btn" onClick={onBack}>{en ? 'Back' : '返回'}</button>
+            </div>
+          </div>
+        )}
       </div>
+
+      {phase === 'play' && companionId && CHAR_MAP[companionId] && (
+        <div className={`companion-pet mood-${petMood}${petCollapsed ? ' collapsed' : ''}`} aria-live="polite">
+          {!petCollapsed && petBubble && (
+            <div className={`companion-bubble mood-${petMood}`}>{petBubble}</div>
+          )}
+          <div className="companion-pet-body">
+            <button
+              type="button"
+              className="companion-pet-avatar"
+              title={`${en ? CHAR_MAP[companionId].en : CHAR_MAP[companionId].zh}${companionPerk && !en ? ` · ${companionPerk.titleZh}` : ''}`}
+              aria-label={en ? `Companion ${CHAR_MAP[companionId].en}` : `同行者 ${CHAR_MAP[companionId].zh}，点击互动`}
+              onClick={() => {
+                audio.uiClick();
+                if (petCollapsed) setPetCollapsed(false);
+                const ch = CHAR_MAP[companionId];
+                const rawLine = charLine(ch, lang);
+                const shortLine = rawLine.length > 52 ? rawLine.slice(0, 50) + '…' : rawLine;
+                sayPet(shortLine, 'idle', 3000);
+              }}
+            >
+              <Portrait id={companionId} className="art" />
+            </button>
+            <button
+              type="button"
+              className="companion-pet-toggle"
+              aria-label={petCollapsed ? (en ? 'Expand companion' : '展开同行者') : (en ? 'Collapse companion' : '收起同行者')}
+              onClick={() => setPetCollapsed((c) => !c)}
+            >
+              {petCollapsed ? '▸' : '×'}
+            </button>
+          </div>
+        </div>
+      )}
+
       {sharing && result && (
         <ShareCard
           lang={lang}
           info={{
             kind: 'memory',
-            title: isDaily ? (en ? 'Daily Memory' : '每日翻牌') : `${en ? 'Memory' : '红房间翻牌'} · ${sizeLabel(size)}`,
-            subtitle: sizeSub(size),
+            title: isDaily
+              ? en ? 'Daily Memory' : '每日翻牌'
+              : `${en ? activeVariantMeta.en : activeVariantMeta.zh} · ${sizeLabel(size)}`,
+            subtitle: sizeSubForVariant(size),
             stars: result.stars,
             lines: [
-              en ? `All ${result.pairs} pairs matched` : `${result.pairs} 对全部配对`,
+              result.variant === 'trio'
+                ? en ? `All ${result.pairs} trios matched` : `${result.pairs} 组三连全部消除`
+                : en ? `All ${result.pairs} pairs matched` : `${result.pairs} 对全部配对`,
               en ? `${result.moves} moves · ${fmt(result.seconds)}` : `${result.moves} 步 · ${fmt(result.seconds)}`,
             ],
             date: dailyKey ?? dateKey(),

@@ -4631,3 +4631,305 @@ html.theme-red-room .companion-skin-chip.on {
   animation: none !important;
 }
 
+/* ---- 档案室：四夜远征遗物图鉴 & 历史战绩 ---- */
+.gallery-section-seg {
+  margin: 0 auto 10px;
+  max-width: 560px;
+  width: calc(100% - 24px);
+}
+
+.exp-archive-wrap {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 6px 14px 36px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.exp-archive-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 10px;
+}
+
+.exp-archive-stat {
+  padding: 12px 14px;
+  background: var(--paper-card);
+  border: 1.5px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.exp-archive-stat span {
+  font-size: 11px;
+  color: var(--ink-muted);
+  letter-spacing: 0.04em;
+}
+
+.exp-archive-stat b {
+  font-size: 18px;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.exp-archive-section {
+  background: var(--paper-card);
+  border: 2px solid var(--ink);
+  box-shadow: 5px 5px 0 var(--ink);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.exp-archive-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.exp-archive-head h3 {
+  margin: 2px 0 0;
+  font-size: 19px;
+}
+
+.exp-archive-badge {
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  border: 1.5px solid var(--vermilion);
+  color: var(--vermilion);
+  white-space: nowrap;
+}
+
+.exp-relic-codex-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 12px;
+}
+
+.exp-codex-card {
+  padding: 13px 14px;
+  border: 1.5px solid var(--ink);
+  background: var(--paper-card);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.exp-codex-card.unlocked {
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+.exp-codex-card.locked {
+  opacity: 0.62;
+  border-style: dashed;
+}
+
+.exp-codex-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.exp-codex-mark {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  border: 1.5px solid var(--vermilion);
+  color: var(--vermilion);
+  background: rgba(200, 40, 58, 0.08);
+}
+
+.exp-codex-card.locked .exp-codex-mark {
+  border-color: var(--ink-muted);
+  color: var(--ink-muted);
+  background: transparent;
+}
+
+.exp-codex-titles {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.exp-codex-titles strong {
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.exp-codex-titles span {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.exp-codex-picks {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border: 1px solid var(--ink);
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.exp-codex-effect {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--vermilion);
+}
+
+.exp-codex-flavor {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+.exp-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.exp-history-row {
+  padding: 10px 12px;
+  border: 1.5px solid var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.exp-history-row.won {
+  border-color: var(--vermilion);
+  background: rgba(200, 40, 58, 0.05);
+}
+
+.exp-history-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.exp-history-pill {
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 800;
+  border: 1.5px solid var(--ink);
+  color: var(--ink);
+}
+
+.exp-history-pill.won {
+  background: var(--vermilion);
+  border-color: var(--vermilion);
+  color: #fff;
+}
+
+.exp-history-score {
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.exp-history-date {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.exp-history-relics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.exp-history-empty {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+/* ---- 红房间翻牌：多玩法模式选择 & 羁绊/倒计时样式 ---- */
+.memory-variant-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  justify-content: center;
+  margin: 10px 0 8px;
+}
+
+.memory-variant-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  font-size: 12.5px;
+  font-weight: 700;
+  border: 1.5px solid var(--ink);
+  background: var(--paper-card);
+  color: var(--ink);
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+.memory-variant-chip:hover {
+  transform: translateY(-1px);
+  border-color: var(--vermilion);
+}
+
+.memory-variant-chip.on {
+  background: var(--vermilion);
+  border-color: var(--vermilion);
+  color: #fff;
+}
+
+.memory-variant-chip.on .seg-n {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+
+.mcard.bond-mode .mcard-front {
+  box-shadow: inset 0 0 0 3px var(--bond-c, var(--vermilion));
+}
+
+.mcard-uni-badge {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 2px;
+  padding: 1px 4px;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1.25;
+  color: #fff;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  opacity: 0.92;
+}
+
+.mem-timer-urgent {
+  color: var(--vermilion) !important;
+  border-color: var(--vermilion) !important;
+}
+
+.mem-timer-pulse {
+  animation: mem-urgent-flash 0.7s ease;
+}
+
+@keyframes mem-urgent-flash {
+  0%, 100% { transform: scale(1); }
+  40% { transform: scale(1.12); }
+}
+
+

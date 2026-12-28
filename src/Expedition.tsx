@@ -32,7 +32,7 @@ import {
 import { getLang } from './i18n';
 import { SettingsPanel } from './SettingsPanel';
 import { ShareCard } from './ShareCard';
-import { addCredits, addRecent, recordExpeditionResult, type Save } from './storage';
+import { addCredits, addRecent, recordExpeditionRelic, recordExpeditionResult, type Save } from './storage';
 
 type Phase = 'intro' | 'playing' | 'draft' | 'victory' | 'defeat';
 
@@ -305,6 +305,8 @@ export function Expedition({
           nightReached: reached,
           won,
           score: finalScore,
+          relics: owned,
+          date: today,
         });
         next = addRecent(next, {
           kind: 'expedition',
@@ -622,6 +624,7 @@ export function Expedition({
     const nextOwned = [...talismans, id];
     setTalismans(nextOwned);
     talismansRef.current = nextOwned;
+    onProfile((p) => recordExpeditionRelic(p, id));
     audio.coffee();
     void startNight(nightIdx + 1, nextOwned);
   };

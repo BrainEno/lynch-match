@@ -3,6 +3,7 @@ import { CHARACTERS, UNI, UNIVERSES, type UniverseId } from './data/characters';
 import { ARCHETYPES, CHARACTER_PROFILES, type ArchetypeId } from './data/characterProfiles';
 import { CHARACTER_QUOTES } from './data/quotes';
 import { evaluateStoryTapes } from './data/storyTapes';
+import { TALISMANS } from './expedition/logic';
 import { CharacterDossierModal } from './components/CharacterDossierModal';
 import { CHAPTERS, CHAPTER_MASTERY_STARS, LEVELS } from './levels';
 import { Portrait } from './art/Sprite';
@@ -158,17 +159,17 @@ export function TitleScreen({
                 <em>{tr.gameLinkDesc}</em>
                 <span className="shelf-meta">{tr.gameLinkMeta(levelCleared, LEVELS.length)}</span>
               </button>
-              <button className="shelf-card" onClick={onQuiz}>
-                <span className="shelf-mark">02 / QUIZ</span>
-                <b>{tr.gameQuiz}</b>
-                <em>{tr.gameQuizDesc}</em>
-                <span className="shelf-meta">{tr.gameQuizMeta(quizBest)}</span>
-              </button>
               <button className="shelf-card" onClick={onMemory}>
-                <span className="shelf-mark">03 / MEMORY</span>
+                <span className="shelf-mark">02 / MEMORY</span>
                 <b>{tr.gameMemory}</b>
                 <em>{tr.gameMemoryDesc}</em>
                 <span className="shelf-meta">{tr.gameMemoryMeta(memoryWins)}</span>
+              </button>
+              <button className="shelf-card" onClick={onQuiz}>
+                <span className="shelf-mark">03 / QUIZ</span>
+                <b>{tr.gameQuiz}</b>
+                <em>{tr.gameQuizDesc}</em>
+                <span className="shelf-meta">{tr.gameQuizMeta(quizBest)}</span>
               </button>
               <button className="shelf-card" onClick={onDossier}>
                 <span className="shelf-mark">04 / DOSSIER</span>
@@ -202,13 +203,13 @@ export function TitleScreen({
                 {tr.dailyLink}
                 <span className="btn-sub">{doneToday ? tr.dailyDone : (lang === 'en' ? (dailyLevel?.en ?? `Lv. ${daily.levelId}`) : (dailyLevel?.zh ?? `第 ${daily.levelId} 关`))}</span>
               </button>
-              <button className="btn menu-daily-btn" onClick={onQuizDaily}>
-                {tr.dailyQuiz}
-                <span className="btn-sub">{quizDailyDone ? tr.dailyDone : tr.dailyQuizSub}</span>
-              </button>
               <button className="btn menu-daily-btn" onClick={onMemoryDaily}>
                 {tr.dailyMemory}
                 <span className="btn-sub">{memoryDailyDone ? tr.dailyDone : tr.dailyMemorySub}</span>
+              </button>
+              <button className="btn menu-daily-btn" onClick={onQuizDaily}>
+                {tr.dailyQuiz}
+                <span className="btn-sub">{quizDailyDone ? tr.dailyDone : tr.dailyQuizSub}</span>
               </button>
               <button className="btn menu-daily-btn" onClick={onDossierDaily}>
                 {tr.dailyDossier}
@@ -391,6 +392,7 @@ export function Gallery({
   onProfile?: (f: (p: Save) => Save) => void;
   onBack: () => void;
 }) {
+  const [section, setSection] = useState<'characters' | 'expedition'>('characters');
   const [tab, setTab] = useState<'all' | UniverseId>('all');
   const [tierFilter, setTierFilter] = useState<'all' | CharacterTier>('all');
   const [archFilter, setArchFilter] = useState<'all' | ArchetypeId>('all');
@@ -401,6 +403,13 @@ export function Gallery({
   const openDetail = (id: string) => {
     setDetail(id);
   };
+
+  const exp = profile.expeditionBest;
+  const relicsSeenSet = new Set(exp?.relicsSeen ?? []);
+  const relicCounts = exp?.relicCounts ?? {};
+  const expHistory = exp?.history ?? [];
+  const favRelicId = Object.entries(relicCounts).sort((a, b) => b[1] - a[1])[0]?.[0];
+  const favRelic = favRelicId ? TALISMANS.find((tl) => tl.id === favRelicId) : null;
 
   const allCounts = tierCounts(CHARACTERS.map((c) => c.id));
   const list = CHARACTERS.filter((c) => {
@@ -430,6 +439,7 @@ export function Gallery({
   });
   const seenN = CHARACTERS.filter((c) => (profile.seen[c.id] ?? 0) > 0).length;
   const lang = getLang(profile.settings.lang);
+  const en = lang === 'en';
   const tr = t(lang);
   return (
     <div className="screen gallery-screen">
@@ -444,10 +454,183 @@ export function Gallery({
           <b>{profile.credits}</b>
         </div>
         <div className="stat gallery-count">
-          {tr.collectedCount} <b>{seenN}</b> / {CHARACTERS.length}
+          {section === 'characters' ? (
+            <>
+              {tr.collectedCount} <b>{seenN}</b> / {CHARACTERS.length}
+            </>
+          ) : (
+            <>
+              {en ? 'Relics' : '遗物'} <b>{relicsSeenSet.size}</b> / {TALISMANS.length}
+            </>
+          )}
         </div>
       </div>
-      <div className="tabs">
+
+      <div className="seg gallery-section-seg" role="tablist" aria-label={en ? 'Archive Sections' : '档案室分区'}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={section === 'characters'}
+          className={'seg-btn' + (section === 'characters' ? ' on' : '')}
+          onClick={() => setSection('characters')}
+        >
+          {en ? 'Character Files' : '角色档案'} <span className="seg-n">{seenN}/{CHARACTERS.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={section === 'expedition'}
+          className={'seg-btn' + (section === 'expedition' ? ' on' : '')}
+          onClick={() => setSection('expedition')}
+        >
+          {en ? 'Expedition Relics & Log' : '四夜远征 · 遗物与战绩'} <span className="seg-n">{relicsSeenSet.size}/{TALISMANS.length}</span>
+        </button>
+      </div>
+
+      {section === 'expedition' ? (
+        <div className="scroll">
+          <div className="exp-archive-wrap">
+            <section className="exp-archive-stats">
+              <div className="exp-archive-stat">
+                <span>{en ? 'Expedition Clears' : '全四夜生还'}</span>
+                <b>{exp?.wins ?? 0}</b>
+              </div>
+              <div className="exp-archive-stat">
+                <span>{en ? 'Farthest Night' : '最远抵达'}</span>
+                <b>{en ? `Night ${exp?.bestNight ?? 0} / 4` : `第 ${exp?.bestNight ?? 0} / 4 夜`}</b>
+              </div>
+              <div className="exp-archive-stat">
+                <span>{en ? 'Best Score' : '最高总分'}</span>
+                <b>{exp?.bestScore ?? 0}</b>
+              </div>
+              <div className="exp-archive-stat">
+                <span>{en ? 'Total Runs' : '累计出征'}</span>
+                <b>{exp?.runs ?? 0}</b>
+              </div>
+              <div className="exp-archive-stat">
+                <span>{en ? 'Relics Discovered' : '遗物图鉴'}</span>
+                <b>{relicsSeenSet.size} / {TALISMANS.length}</b>
+              </div>
+              <div className="exp-archive-stat">
+                <span>{en ? 'Signature Relic' : '最常携带'}</span>
+                <b>
+                  {favRelic
+                    ? `${favRelic.mark} ${en ? favRelic.titleEn : favRelic.titleZh}`
+                    : en
+                      ? '—'
+                      : '暂无'}
+                </b>
+              </div>
+            </section>
+
+            <section className="exp-archive-section">
+              <div className="exp-archive-head">
+                <div>
+                  <div className="eyebrow">{en ? 'RELIQUARY · 10 LYNCHIAN TALISMANS' : 'RELIQUARY · 林奇遗物图鉴'}</div>
+                  <h3>{en ? 'Red Room Talismans' : '红房间遗物收藏'}</h3>
+                </div>
+                <span className="exp-archive-badge">
+                  {Math.round((relicsSeenSet.size / TALISMANS.length) * 100)}%
+                </span>
+              </div>
+              <div className="exp-relic-codex-grid">
+                {TALISMANS.map((tl) => {
+                  const unlocked = relicsSeenSet.has(tl.id);
+                  const picks = relicCounts[tl.id] ?? 0;
+                  return (
+                    <article
+                      key={tl.id}
+                      className={'exp-codex-card' + (unlocked ? ' unlocked' : ' locked')}
+                    >
+                      <div className="exp-codex-top">
+                        <span className="exp-codex-mark" aria-hidden="true">{unlocked ? tl.mark : '?'}</span>
+                        <div className="exp-codex-titles">
+                          <strong>{unlocked ? (en ? tl.titleEn : tl.titleZh) : '？？？'}</strong>
+                          <span>{unlocked ? (en ? tl.titleZh : tl.titleEn) : (en ? 'Undiscovered Relic' : '未收录遗物')}</span>
+                        </div>
+                        {unlocked && picks > 0 && (
+                          <span className="exp-codex-picks">
+                            {en ? `×${picks}` : `拾取 ${picks} 次`}
+                          </span>
+                        )}
+                      </div>
+                      {unlocked ? (
+                        <>
+                          <p className="exp-codex-effect">{en ? tl.effectEn : tl.effectZh}</p>
+                          <p className="exp-codex-flavor">{en ? tl.flavorEn : tl.flavorZh}</p>
+                        </>
+                      ) : (
+                        <p className="exp-codex-flavor">
+                          {en
+                            ? 'Draft this talisman between nights in Red Room Expedition to unlock its archive entry.'
+                            : '在「红房间四夜远征」的夜幕间隙三选一拾取该遗物后，自动收录至档案室。'}
+                        </p>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="exp-archive-section">
+              <div className="exp-archive-head">
+                <div>
+                  <div className="eyebrow">{en ? 'EXPEDITION LOG · RECENT RUNS' : 'EXPEDITION LOG · 历史出征战绩'}</div>
+                  <h3>{en ? 'Recent Four-Night Runs' : '最近远征档案'}</h3>
+                </div>
+                <span className="exp-archive-badge">
+                  {en ? `${expHistory.length} records` : `${expHistory.length} 条记录`}
+                </span>
+              </div>
+              {expHistory.length === 0 ? (
+                <p className="gallery-empty">
+                  {en
+                    ? 'No expedition runs logged yet. Enter Red Room Expedition from the main menu to start your first run.'
+                    : '尚未记录四夜远征战绩。前往主菜单进入「红房间四夜远征」即可在此留存每次构筑与得分。'}
+                </p>
+              ) : (
+                <div className="exp-history-list">
+                  {expHistory.map((run, idx) => (
+                    <div key={`${run.at}-${idx}`} className={'exp-history-row' + (run.won ? ' won' : '')}>
+                      <div className="exp-history-main">
+                        <span className={'exp-history-pill' + (run.won ? ' won' : '')}>
+                          {run.won
+                            ? en
+                              ? 'CLEARED 4/4'
+                              : '全四夜生还'
+                            : en
+                              ? `NIGHT ${run.nightReached}/4`
+                              : `止步第 ${run.nightReached} / 4 夜`}
+                        </span>
+                        <b className="exp-history-score">{run.score.toLocaleString()} {en ? 'pts' : '分'}</b>
+                        <span className="exp-history-date">{run.date || '—'}</span>
+                      </div>
+                      <div className="exp-history-relics">
+                        {run.relics.length === 0 ? (
+                          <span className="exp-history-empty">
+                            {en ? 'No relics drafted' : '未携带遗物'}
+                          </span>
+                        ) : (
+                          run.relics.map((rid) => {
+                            const tl = TALISMANS.find((tItem) => tItem.id === rid);
+                            return (
+                              <span key={rid} className="exp-relic-chip">
+                                {tl ? `${tl.mark} ${en ? tl.titleEn : tl.titleZh}` : rid}
+                              </span>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="tabs">
         <button className={'tab' + (tab === 'all' ? ' on' : '')} style={{ ['--c' as string]: '#141210' }} onClick={() => setTab('all')}>
           {tr.all}
         </button>
@@ -575,6 +758,8 @@ export function Gallery({
           onSelectChar={(id) => openDetail(id)}
           allowRedeem
         />
+      )}
+        </>
       )}
     </div>
   );
