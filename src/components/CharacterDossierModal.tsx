@@ -10,6 +10,8 @@ import { getSkinsForChar, type CharacterSkin } from '../data/skins';
 import { hasSprite, SPRITE_MAP } from '../data/sprites';
 import { getCharacterTier, TIERS, UNIVERSE_FIRST_LEVEL } from '../data/tiers';
 import { DOSSIER_CLUES } from '../dossier/clues';
+import { DOSSIER_CLUES_EN } from '../dossier/clues.en';
+import { charLine, charWork } from '../data/lines.en';
 import { getLang, t, tierLabel, universeLevelLabel } from '../i18n';
 import { equipSkin, redeemSprite, unlockSkin, type Save } from '../storage';
 import { audio } from '../audio';
@@ -137,7 +139,7 @@ export function CharacterDossierModal({
               <span className="detail-level-hint">{universeLevelLabel(UNIVERSE_FIRST_LEVEL[dc.u], lang)}</span>
             </div>
 
-            <div className="work">{dc.work}</div>
+            <div className="work">{charWork(dc, lang)}</div>
             <h3>{lang === 'en' ? dc.en : dc.zh}</h3>
             <div className="en">{lang === 'en' ? dc.zh : dc.en}</div>
 
@@ -160,7 +162,7 @@ export function CharacterDossierModal({
               </div>
             )}
 
-            <p>{dc.line}</p>
+            <p>{charLine(dc, lang)}</p>
 
             {quote && (
               <div className="char-quote-box">
@@ -179,7 +181,7 @@ export function CharacterDossierModal({
             {clue && clue !== dc.line && (
               <div className="char-clue-box">
                 <b>{lang === 'en' ? 'Case Note: ' : '标志性事件 / 档案线索：'}</b>
-                {clue}
+                {lang === 'en' ? (DOSSIER_CLUES_EN[dc.id] ?? clue) : clue}
               </div>
             )}
 

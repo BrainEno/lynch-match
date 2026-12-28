@@ -1,6 +1,9 @@
 import { CHARACTERS, type Character } from '../data/characters';
+import { charLine, workTitleEn } from '../data/lines.en';
+import type { Lang } from '../i18n';
 import type { Rand } from '../rng';
 import { DOSSIER_CLUES } from './clues';
+import { DOSSIER_CLUES_EN } from './clues.en';
 
 /**
  * 「一桩命案」的纯逻辑：抽题、生成线索。
@@ -63,7 +66,15 @@ export function shuffleChars<T>(arr: T[], rand: Rand): T[] {
 }
 
 /** 取一句话里最有辨识度的短片段（用于摘录式线索） */
-export function snippet(line: string): string {
+export function snippet(line: string, lang: Lang = 'zh'): string {
+  if (lang === 'en') {
+    const parts = line.split(/[.;—]/).map((p) => p.trim()).filter(Boolean);
+    const pick = parts.find((p) => p.length >= 16) ?? parts[0] ?? line;
+    if (pick.length <= 72) return pick;
+    const cut = pick.slice(0, 72);
+    const lastSpace = cut.lastIndexOf(' ');
+    return (lastSpace > 40 ? cut.slice(0, lastSpace) : cut) + '…';
+  }
   const parts = line.split(/[，。；、]/).map((p) => p.trim()).filter(Boolean);
   const pick = parts.find((p) => p.length >= 6) ?? parts[0] ?? line;
   return pick.length > 26 ? pick.slice(0, 26) + '…' : pick;
@@ -99,7 +110,8 @@ export function workTitles(c: Character): string[] {
  * 不满足就返回 null，由上层换一种线索或换一组三张卡。
  */
 /** 优先取无剧透/去性别化的专属案卷线索，回退到原始简介 */
-export function dossierLine(c: Character): string {
+export function dossierLine(c: Character, lang: Lang = 'zh'): string {
+  if (lang === 'en') return DOSSIER_CLUES_EN[c.id] ?? charLine(c, 'en');
   return DOSSIER_CLUES[c.id] ?? c.line;
 }
 
@@ -107,45 +119,62 @@ export function makeClue(
   kind: ClueKind,
   answer: Character,
   others: Character[],
+  lang: Lang = 'zh',
 ): { prompt: string; hint: string } | null {
+  const en = lang === 'en';
   if (kind === 'line') {
-    const line = dossierLine(answer);
-    const snip = line.length > 36 ? snippet(line) : line;
+    const line = dossierLine(answer, lang);
+    const maxLen = en ? 110 : 36;
+    const snip = line.length > maxLen ? snippet(line, lang) : line;
     const core = snip.replace(/…$/, '');
-    if (core.length < 4) return null;
-    if (others.some((c) => dossierLine(c).includes(core))) return null;
+    if (core.length < (en ? 8 : 4)) return null;
+    if (others.some((c) => dossierLine(c, lang).toLowerCase().includes(core.toLowerCase()))) return null;
     return {
-      prompt: `档案摘录：「${snip}」——这应该是谁？`,
-      hint: `库珀的直觉：指向 ${answer.zh}（${answer.work}）。`,
+      prompt: en
+        ? `File excerpt: “${snip}” — who matches this file?`
+        : `档案摘录：「${snip}」——这应该是谁？`,
+      hint: en
+        ? `Cooper’s intuition: points to ${answer.en} (${answer.work.split('/').map((t) => workTitleEn(t.trim())).join(' / ')}).`
+        : `库珀的直觉：指向 ${answer.zh}（${answer.work}）。`,
     };
   }
   if (kind === 'work') {
     const otherTitles = new Set(others.flatMap((c) => workTitles(c)));
     const title = workTitles(answer).find((t) => !otherTitles.has(t) && !t.includes(answer.zh));
     if (!title) return null;
+    const displayTitle = en ? workTitleEn(title) : title;
     return {
-      prompt: `出处排查：三份档案里，唯有这一份登记在《${title}》名下——请锁定嫌疑人。`,
-      hint: `库珀的直觉：答案是来自《${title}》的 ${answer.zh}。`,
+      prompt: en
+        ? `Origin trace: Among these three files, only one is filed under “${displayTitle}” — identify the suspect.`
+        : `出处排查：三份档案里，唯有这一份登记在《${title}》名下——请锁定嫌疑人。`,
+      hint: en
+        ? `Cooper’s intuition: ${answer.en}, from “${displayTitle}”.`
+        : `库珀的直觉：答案是来自《${title}》的 ${answer.zh}。`,
     };
   }
   // 排除证词：给出另外两位嫌疑人的无剧透案卷特征，玩家需先认出并排除他们，才能锁定真凶
   if (others.length < 2) return null;
-  const s0 = snippet(dossierLine(others[0]));
-  const s1 = snippet(dossierLine(others[1]));
+  const s0 = snippet(dossierLine(others[0], lang), lang);
+  const s1 = snippet(dossierLine(others[1], lang), lang);
   const c0 = s0.replace(/…$/, '');
   const c1 = s1.replace(/…$/, '');
-  if (c0.length < 4 || c1.length < 4) return null;
-  const ansLine = dossierLine(answer);
-  if (ansLine.includes(c0) || ansLine.includes(c1)) return null;
+  const minLen = en ? 8 : 4;
+  if (c0.length < minLen || c1.length < minLen) return null;
+  const ansLine = dossierLine(answer, lang).toLowerCase();
+  if (ansLine.includes(c0.toLowerCase()) || ansLine.includes(c1.toLowerCase())) return null;
   return {
-    prompt: `排除证词：目击者排除了「${s0}」与「${s1}」——剩下的真凶是谁？`,
-    hint: `库珀的直觉：被排除的是 ${others[0].zh} 与 ${others[1].zh}。`,
+    prompt: en
+      ? `Elimination: Witnesses ruled out “${s0}” and “${s1}” — who remains?`
+      : `排除证词：目击者排除了「${s0}」与「${s1}」——剩下的真凶是谁？`,
+    hint: en
+      ? `Cooper’s intuition: the two eliminated suspects are ${others[0].en} and ${others[1].en}.`
+      : `库珀的直觉：被排除的是 ${others[0].zh} 与 ${others[1].zh}。`,
   };
 }
 
 const KINDS: ClueKind[] = ['line', 'exclude', 'work'];
 
-export function buildRound(rand: Rand, used: Set<string>): Round | null {
+export function buildRound(rand: Rand, used: Set<string>, lang: Lang = 'zh'): Round | null {
   if (!GROUPS.length) return null;
   // 优先挑还有「没考过的人」的作品线，保证长期玩不重样
   const fresh = GROUPS.filter((g) => g.some((c) => !used.has(c.id)));
@@ -158,7 +187,7 @@ export function buildRound(rand: Rand, used: Set<string>): Round | null {
       const answer = order.find((c) => !used.has(c.id)) ?? order[0];
       const others = three.filter((c) => c.id !== answer.id);
       for (const kind of shuffleChars(KINDS, rand)) {
-        const clue = makeClue(kind, answer, others);
+        const clue = makeClue(kind, answer, others, lang);
         if (!clue) continue;
         used.add(answer.id);
         return { clues: three.map((c) => c.id), answer: answer.id, kind, prompt: clue.prompt, hint: clue.hint };
@@ -170,7 +199,7 @@ export function buildRound(rand: Rand, used: Set<string>): Round | null {
   const three = shuffleChars(pool, rand).slice(0, 3);
   const answer = three[0];
   const others = three.slice(1);
-  const clue = makeClue('line', answer, others);
+  const clue = makeClue('line', answer, others, lang);
   if (!clue) return null;
   used.add(answer.id);
   return { clues: three.map((c) => c.id), answer: answer.id, kind: 'line', prompt: clue.prompt, hint: clue.hint };
