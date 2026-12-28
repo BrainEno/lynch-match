@@ -13,7 +13,11 @@ vi.mock('../audio', () => ({
 }));
 
 function DailyQuizHarness() {
-  const [profile, setProfile] = useState(defaultSave());
+  const [profile, setProfile] = useState(() => {
+    const s = defaultSave();
+    s.settings.lang = 'zh';
+    return s;
+  });
   return <Quiz
     profile={profile}
     onProfile={(update) => setProfile((current) => update(current))}

@@ -15,7 +15,11 @@ vi.mock('../audio', () => ({
 }));
 
 function MemoryHarness() {
-  const [profile, setProfile] = useState(defaultSave());
+  const [profile, setProfile] = useState(() => {
+    const s = defaultSave();
+    s.settings.lang = 'zh';
+    return s;
+  });
   return <Memory
     profile={profile}
     onProfile={(update) => setProfile((current) => update(current))}
@@ -27,7 +31,11 @@ function MemoryHarness() {
 }
 
 function DossierHarness() {
-  const [profile, setProfile] = useState(defaultSave());
+  const [profile, setProfile] = useState(() => {
+    const s = defaultSave();
+    s.settings.lang = 'zh';
+    return s;
+  });
   return <Dossier
     profile={profile}
     onProfile={(update) => setProfile((current) => update(current))}

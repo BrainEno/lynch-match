@@ -21,6 +21,7 @@ describe('梦境日志的每日挑战回放', () => {
 
   it('选中某个日历日后展示四种回放入口，携带选中的日期而不是系统当前日期', () => {
     const profile = defaultSave();
+    profile.settings.lang = 'zh';
     const onReplayDaily = vi.fn();
     const today = dateKey();
     const { container } = render(<Journal profile={profile} onBack={() => undefined} onReplayDaily={onReplayDaily} />);
@@ -38,6 +39,7 @@ describe('梦境日志的每日挑战回放', () => {
 
   it('未来日期即使被点选也不暴露回放入口', () => {
     const profile = defaultSave();
+    profile.settings.lang = 'zh';
     const now = new Date();
     const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
     const key = dateKey(tomorrow);

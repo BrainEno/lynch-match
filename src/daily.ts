@@ -124,12 +124,13 @@ export function dailyDossierSeed(key: string): number {
 /** 每日挑战的完成情况：四种玩法各自记账，页脚与菜单共用 */
 export function dailyDoneSummary(p: {
   daily: { cleared: string[]; quizCleared?: string[]; memoryCleared?: string[]; dossierCleared?: string[] };
-}, key: string) {
+}, key: string, lang: 'zh' | 'en' = 'zh') {
+  const en = lang === 'en';
   const items = [
-    { id: 'link', label: '连连看', done: p.daily.cleared.includes(key) },
-    { id: 'quiz', label: '指认', done: (p.daily.quizCleared ?? []).includes(key) },
-    { id: 'memory', label: '翻牌', done: (p.daily.memoryCleared ?? []).includes(key) },
-    { id: 'dossier', label: '案卷', done: (p.daily.dossierCleared ?? []).includes(key) },
+    { id: 'link', label: en ? 'Link' : '连连看', done: p.daily.cleared.includes(key) },
+    { id: 'quiz', label: en ? 'Quiz' : '指认', done: (p.daily.quizCleared ?? []).includes(key) },
+    { id: 'memory', label: en ? 'Memory' : '翻牌', done: (p.daily.memoryCleared ?? []).includes(key) },
+    { id: 'dossier', label: en ? 'Dossier' : '案卷', done: (p.daily.dossierCleared ?? []).includes(key) },
   ];
   return { items, done: items.filter((i) => i.done).length, total: items.length };
 }

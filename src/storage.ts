@@ -6,6 +6,7 @@ import { countTiles, type Bank, type Cell, type Grid, type Run, type Tile } from
 import { sanitizePacts } from './strategy';
 import { emptyProgress, normalizeProgress, type Progress } from './progress';
 import { TRACKS } from './audio';
+import { detectBrowserLang } from './i18n';
 
 export interface Settings {
   /** 界面语言：zh（中文）/ en（English） */
@@ -114,7 +115,7 @@ export const defaultSave = (): Save => ({
   best: {},
   seen: {},
   plays: 0,
-  settings: { lang: 'zh', cardSize: 64, auto: true, music: true, musicVol: 0.6, sfxVol: 0.7, track: 0, fxScanlines: false, safeArea: true, reduceMotion: false, darkRoom: false },
+  settings: { lang: detectBrowserLang(), cardSize: 64, auto: true, music: true, musicVol: 0.6, sfxVol: 0.7, track: 0, fxScanlines: false, safeArea: true, reduceMotion: false, darkRoom: false },
   bank: { hints: 0, shuffles: 0, coffee: 0 },
   progress: emptyProgress(),
   recent: [],
@@ -177,7 +178,7 @@ function sanitizeSettings(base: Settings, raw: unknown): Settings {
   const d = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Partial<Settings>;
   const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
   return {
-    lang: d.lang === 'en' ? 'en' : 'zh',
+    lang: d.lang === 'en' || d.lang === 'zh' ? d.lang : detectBrowserLang(),
     cardSize: int(d.cardSize, base.cardSize, 24, 110),
     auto: bool(d.auto, base.auto),
     music: bool(d.music, base.music),

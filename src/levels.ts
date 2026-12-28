@@ -82,21 +82,23 @@ const L = (
 export interface Chapter {
   id: number;
   title: string;
+  titleEn: string;
   subtitle: string;
   firstLevel: number;
   lastLevel: number;
   focus: string;
+  focusEn: string;
 }
 
 /** 五幕式主线结构：每十关组成一段，可读出机制与作品主题逐步扩张。 */
 export const CHAPTER_MASTERY_STARS = 24;
 
 export const CHAPTERS: Chapter[] = [
-  { id: 1, title: '第一幕 · 小镇的裂缝', subtitle: 'THE TOWN', firstLevel: 1, lastLevel: 10, focus: '基础连线、初遇重力与红幕' },
-  { id: 2, title: '第二幕 · 红幕之后', subtitle: 'BEHIND THE CURTAIN', firstLevel: 11, lastLevel: 20, focus: '多种机制开始交错' },
-  { id: 3, title: '第三幕 · 梦境之外', subtitle: 'BEYOND THE DREAM', firstLevel: 21, lastLevel: 30, focus: '高密度棋盘与完整机制组合' },
-  { id: 4, title: '第四幕 · 另一条公路', subtitle: 'THE OTHER ROAD', firstLevel: 31, lastLevel: 40, focus: '跨作品角色与旧机制变奏' },
-  { id: 5, title: '第五幕 · 形状的回声', subtitle: 'SHAPES IN THE LODGE', firstLevel: 41, lastLevel: 50, focus: '双翼、回旋、金字塔与拱门' },
+  { id: 1, title: '第一幕 · 小镇的裂缝', titleEn: 'Act I · Cracks in the Town', subtitle: 'THE TOWN', firstLevel: 1, lastLevel: 10, focus: '基础连线、初遇重力与红幕', focusEn: 'Basic links, first gravity & red curtain' },
+  { id: 2, title: '第二幕 · 红幕之后', titleEn: 'Act II · Behind the Curtain', subtitle: 'BEHIND THE CURTAIN', firstLevel: 11, lastLevel: 20, focus: '多种机制开始交错', focusEn: 'Multiple mechanics begin to intertwine' },
+  { id: 3, title: '第三幕 · 梦境之外', titleEn: 'Act III · Beyond the Dream', subtitle: 'BEYOND THE DREAM', firstLevel: 21, lastLevel: 30, focus: '高密度棋盘与完整机制组合', focusEn: 'Dense boards & full mechanic combos' },
+  { id: 4, title: '第四幕 · 另一条公路', titleEn: 'Act IV · The Other Road', subtitle: 'THE OTHER ROAD', firstLevel: 31, lastLevel: 40, focus: '跨作品角色与旧机制变奏', focusEn: 'Cross-film rosters & mechanic remixes' },
+  { id: 5, title: '第五幕 · 形状的回声', titleEn: 'Act V · Shapes in the Lodge', subtitle: 'SHAPES IN THE LODGE', firstLevel: 41, lastLevel: 50, focus: '双翼、回旋、金字塔与拱门', focusEn: 'Wings, spirals, pyramids & arches' },
 ];
 
 export const LEVELS: Level[] = [

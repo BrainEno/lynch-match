@@ -116,8 +116,8 @@ export function SettingsPanel({ profile, onProfile, currentSize }: Props) {
       <div className="tracks">
         {TRACKS.map((trk, i) => (
           <button key={i} className={'trk' + (s.track === i ? ' on' : '')} onClick={() => set({ track: i, music: true })}>
-            {trk.name}
-            <small>{trk.sub}</small>
+            {lang === 'en' ? trk.sub : trk.name}
+            <small>{lang === 'en' ? `${trk.bpm} BPM` : trk.sub}</small>
           </button>
         ))}
       </div>
