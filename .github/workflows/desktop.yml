@@ -64,7 +64,7 @@ jobs:
         with:
           projectPath: .
           tagName: ${{ github.event_name == 'push' && github.ref_name || 'v__VERSION__' }}
-          releaseName: 红房间连连看 ${{ github.event_name == 'push' && github.ref_name || 'v__VERSION__' }}
+          releaseName: Lynch Match ${{ github.event_name == 'push' && github.ref_name || 'v__VERSION__' }}
           releaseBody: |
             预发行版 / 多平台离线安装包。
 

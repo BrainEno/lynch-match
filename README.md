@@ -2,13 +2,13 @@
 
 [English](./README.en.md) | **简体中文**
 
-# 红房间连连看 · The Red Room Link
+# Lynch Match · 红房间连连看
 
 **一座受大卫·林奇电影美学启发的离线益智与推理合集**  
 *A David Lynch-inspired Red Room puzzle & character game suite — playable offline on Web, Desktop & Mobile.*
 
 [![Play Now](https://img.shields.io/badge/▶_Play_Now-lynch--match.netlify.app-b91c1c?style=for-the-badge)](https://lynch-match.netlify.app)
-[![Releases](https://img.shields.io/github/v/release/BrainEno/lynchian-character-match-game?style=for-the-badge&color=1f2937&label=Desktop%20Release)](https://github.com/BrainEno/lynchian-character-match-game/releases/latest)
+[![Releases](https://img.shields.io/github/v/release/BrainEno/lynch-match?style=for-the-badge&color=1f2937&label=Desktop%20Release)](https://github.com/BrainEno/lynch-match/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Web_PWA_|_macOS_|_Win_|_Linux_|_Mobile-111827?style=for-the-badge)](#离线使用)
 
 [![React 19](https://img.shields.io/badge/React-19-20232a?style=flat-square&logo=react)](https://react.dev)
@@ -22,7 +22,7 @@
   <img src="docs/media/hero-menu.png" alt="红房间连连看主界面 · The Red Room Link" width="900" />
 </a>
 
-**🌐 [立即在线试玩（支持 PWA 离线安装）](https://lynch-match.netlify.app)** · **📦 [下载桌面端安装包 (macOS / Windows / Linux)](https://github.com/BrainEno/lynchian-character-match-game/releases/latest)**
+**🌐 [立即在线试玩（支持 PWA 离线安装）](https://lynch-match.netlify.app)** · **📦 [下载桌面端安装包 (macOS / Windows / Linux)](https://github.com/BrainEno/lynch-match/releases/latest)**
 
 </div>
 
@@ -285,11 +285,11 @@ npm run setup:android      # 加上 JDK / SDK / NDK / 系统镜像 / AVD（约 4
 
 ## 桌面端（Tauri）
 
-桌面端把同一份前端打包进原生窗口，完全离线运行。推送正式版本标签后，Windows / macOS / Linux 安装包会发布在 [GitHub Releases](https://github.com/BrainEno/lynchian-character-match-game/releases/latest)。macOS 用户可下载 `.dmg` 安装后游玩；首次打开方式见下方说明。
+桌面端把同一份前端打包进原生窗口，完全离线运行。推送正式版本标签后，Windows / macOS / Linux 安装包会发布在 [GitHub Releases](https://github.com/BrainEno/lynch-match/releases/latest)。macOS 用户可下载 `.dmg` 安装后游玩；首次打开方式见下方说明。
 
 ### macOS 下载与首次打开
 
-1. 打开 [最新版本下载页](https://github.com/BrainEno/lynchian-character-match-game/releases/latest)，下载 `.dmg` 并打开。
+1. 打开 [最新版本下载页](https://github.com/BrainEno/lynch-match/releases/latest)，下载 `.dmg` 并打开。
 2. 文件名含 `aarch64` 的包适用于 Apple Silicon（M 系列）；含 `x86_64` 的包适用于 Intel Mac。将应用拖进「应用程序」文件夹，再从「应用程序」启动。
 3. 当前版本未进行 Apple Developer ID 签名与公证。若 Gatekeeper 阻止打开，在 Finder 中对应用点右键（或按住 Control 点击）→「打开」→ 再确认一次。仅从本项目的 GitHub Releases 下载。
 4. 游戏离线运行；进度保存在这台 Mac 的本地应用数据中，不会自动同步到其他设备。
@@ -404,7 +404,7 @@ npm run android:build -- --debug --apk    # 生成调试版 APK
 
 APK 位于 `src-tauri/gen/android/app/build/outputs/apk/` 下的 `debug` 目录中。
 
-也可以直接在 GitHub 的 Actions 页面运行 **移动端构建**（`mobile.yml`），在 `red-room-link-debug-apk` 中下载 APK。
+也可以直接在 GitHub 的 Actions 页面运行 **移动端构建**（`mobile.yml`），在 `lynch-match-debug-apk` 中下载 APK。
 
 ### iOS：个人 Apple ID 侧载（7 天有效）
 

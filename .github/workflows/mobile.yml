@@ -126,14 +126,14 @@ jobs:
           if [ -z "$apk" ]; then echo "未找到 debug APK"; exit 1; fi
           VER="${GITHUB_REF_NAME#v}"
           if [[ "$GITHUB_REF" != refs/tags/v* ]]; then VER="0.1.0-dev"; fi
-          OUT="red-room-link_${VER}_android-debug.apk"
+          OUT="lynch-match_${VER}_android-debug.apk"
           cp "$apk" "$OUT"
           echo "path=$OUT" >> "$GITHUB_OUTPUT"
           echo "$OUT"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: red-room-link-debug-apk
+          name: lynch-match-debug-apk
           path: ${{ steps.apk.outputs.path }}
 
       - name: 上传 Android APK 到 GitHub Release
@@ -141,7 +141,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          name: 红房间连连看 ${{ github.ref_name }}
+          name: Lynch Match ${{ github.ref_name }}
           prerelease: ${{ contains(github.ref_name, '-') }}
           files: ${{ steps.apk.outputs.path }}
         env:
@@ -203,7 +203,7 @@ jobs:
 
           VER="${GITHUB_REF_NAME#v}"
           if [[ "$GITHUB_REF" != refs/tags/v* ]]; then VER="0.1.0-dev"; fi
-          OUT="red-room-link_${VER}_ios-unsigned.ipa"
+          OUT="lynch-match_${VER}_ios-unsigned.ipa"
 
           rm -rf ipa-staging
           mkdir -p ipa-staging/Payload
@@ -215,7 +215,7 @@ jobs:
       - name: 上传未签名 IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: red-room-link-ios-unsigned-ipa
+          name: lynch-match-ios-unsigned-ipa
           path: ${{ steps.ipa.outputs.path }}
 
       - name: 上传 iOS 未签名 IPA 到 GitHub Release
@@ -223,7 +223,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          name: 红房间连连看 ${{ github.ref_name }}
+          name: Lynch Match ${{ github.ref_name }}
           prerelease: ${{ contains(github.ref_name, '-') }}
           files: ${{ steps.ipa.outputs.path }}
         env:
