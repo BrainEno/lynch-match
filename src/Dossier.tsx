@@ -532,7 +532,7 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
                   isSpriteUnlocked(round.answer, profile.unlockedSprites) ? (
                     <div
                       className="dossier-cameo-strip"
-                      aria-label={`${en ? CHAR_MAP[round.answer].en : CHAR_MAP[round.answer].zh} ${SPRITE_MAP[round.answer].caption}`}
+                      aria-label={`${en ? CHAR_MAP[round.answer].en : CHAR_MAP[round.answer].zh} ${en ? SPRITE_MAP[round.answer].captionEn : SPRITE_MAP[round.answer].caption}`}
                     >
                       <SpriteCameo
                         id={round.answer}
@@ -541,7 +541,7 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
                         playKey={index}
                         loop
                       />
-                      <span className="dossier-cameo-cap">{SPRITE_MAP[round.answer].caption}</span>
+                      <span className="dossier-cameo-cap">{en ? SPRITE_MAP[round.answer].captionEn : SPRITE_MAP[round.answer].caption}</span>
                     </div>
                   ) : (
                     <div className="dossier-reveal-locked-cameo">

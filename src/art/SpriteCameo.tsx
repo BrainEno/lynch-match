@@ -63,7 +63,7 @@ export function SpriteCameo({
         ['--sprite-dur' as string]: `${duration}s`,
       }}
       role="img"
-      aria-label={ariaLabel ?? `${id} ${meta.caption}`}
+      aria-label={ariaLabel ?? `${id} ${meta.captionEn}`}
     >
       <img
         src={src}

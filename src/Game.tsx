@@ -1162,7 +1162,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         companionHintsRef.current += 1;
         bonusHint = 1;
         if (!isCausal) {
-          setNotice(`✦ ${perk.titleZh} · 回复 +1 次提示`);
+          setNotice(en ? `✦ ${perk.titleEn} · +1 Hint restored` : `✦ ${perk.titleZh} · 回复 +1 次提示`);
           later(() => setNotice(null), 1500);
         }
       }

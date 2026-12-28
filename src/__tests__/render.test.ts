@@ -9,6 +9,13 @@ import { Gallery, LevelSelect, TitleScreen } from '../Screens';
 import { Journal } from '../Journal';
 import { HowTo } from '../HowTo';
 import { SaveTools } from '../SaveTools';
+import { Expedition } from '../Expedition';
+import { StoryTapes } from '../StoryTapes';
+import { SettingsPanel } from '../SettingsPanel';
+import { ShareCard } from '../ShareCard';
+import { SplashIntro } from '../SplashIntro';
+import { AdminAnalytics } from '../AdminAnalytics';
+import { CharacterDossierModal } from '../components/CharacterDossierModal';
 import { defaultSave } from '../storage';
 import { LEVELS } from '../levels';
 
@@ -83,5 +90,38 @@ describe('smoke render（服务端渲染，验证组件树不会抛错）', () =
     const levelsHtml = renderToString(h(LevelSelect, { profile: en, onBack: noop, onPlay: noop }));
     expect(cjk.test(levelsHtml)).toBe(false);
     for (const l of LEVELS) expect(levelsHtml).toContain(l.en.replace(/&/g, '&amp;'));
+  });
+
+  it('英文模式下所有子页面与弹窗均不包含中文字符', () => {
+    const en = defaultSave();
+    en.settings.lang = 'en';
+    en.unlocked = LEVELS.length;
+    en.seen = { cooper: 2, laura: 1 };
+    const cjk = /[\u4e00-\u9fff]+/g;
+    const screens: [string, string][] = [
+      ['Memory', renderToString(h(Memory, { profile: en, onProfile: noop, onBack: noop }))],
+      ['Quiz', renderToString(h(Quiz, { profile: en, onProfile: noop, onBack: noop }))],
+      ['Dossier', renderToString(h(Dossier, { profile: en, onProfile: noop, onBack: noop }))],
+      ['Expedition', renderToString(h(Expedition, { profile: en, onProfile: noop, onBack: noop }))],
+      ['CaseBoard', renderToString(h(CaseBoard, { profile: en, onBack: noop }))],
+      ['Gallery', renderToString(h(Gallery, { profile: en, onBack: noop }))],
+      ['Journal', renderToString(h(Journal, { profile: en, onBack: noop, onReplayDaily: noop }))],
+      ['StoryTapes', renderToString(h(StoryTapes, { profile: en, onProfile: noop, onBack: noop }))],
+      ['HowTo', renderToString(h(HowTo, { lang: 'en', onClose: noop }))],
+      ['SaveTools', renderToString(h(SaveTools, { profile: en, lang: 'en', onImport: noop }))],
+      ['SettingsPanel', renderToString(h(SettingsPanel, { profile: en, onProfile: noop }))],
+      ['ShareCard', renderToString(h(ShareCard, { info: { kind: 'link', title: 'Level 1', score: 1000, lines: ['10s left'], date: '2026-12-28' }, lang: 'en', onClose: noop }))],
+      ['SplashIntro', renderToString(h(SplashIntro, { lang: 'en', onDone: noop }))],
+      ['AdminAnalytics', renderToString(h(AdminAnalytics, { lang: 'en', onBack: noop }))],
+      ['CharacterDossierModal', renderToString(h(CharacterDossierModal, { charId: 'cooper', profile: en, onClose: noop, onSelectChar: noop }))],
+    ];
+    const leaks: string[] = [];
+    for (const [name, html] of screens) {
+      // 语言切换按钮本身保留原生语言名「中文」是符合预期的
+      const cleaned = name === 'SettingsPanel' ? html.replace(/>中文</g, '><') : html;
+      const m = cleaned.match(cjk);
+      if (m) leaks.push(`${name}: ${Array.from(new Set(m)).slice(0, 12).join(', ')}`);
+    }
+    expect(leaks).toEqual([]);
   });
 });
