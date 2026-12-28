@@ -2,13 +2,13 @@
 
 **[English](./README.en.md)** | [简体中文](./README.md)
 
-# The Red Room Link · 红房间连连看
+# Lynch Match · 红房间连连看
 
 **An offline puzzle & deduction game suite inspired by the cinema of David Lynch.**  
 *Playable offline on Web PWA, Desktop (macOS / Windows / Linux), and Mobile (Android / iOS).*
 
 [![Play Now](https://img.shields.io/badge/▶_Play_Now-lynch--match.netlify.app-b91c1c?style=for-the-badge)](https://lynch-match.netlify.app)
-[![Releases](https://img.shields.io/github/v/release/BrainEno/lynchian-character-match-game?style=for-the-badge&color=1f2937&label=Desktop%20Release)](https://github.com/BrainEno/lynchian-character-match-game/releases/latest)
+[![Releases](https://img.shields.io/github/v/release/BrainEno/lynch-match?style=for-the-badge&color=1f2937&label=Desktop%20Release)](https://github.com/BrainEno/lynch-match/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Web_PWA_|_macOS_|_Win_|_Linux_|_Mobile-111827?style=for-the-badge)](#offline-support)
 
 [![React 19](https://img.shields.io/badge/React-19-20232a?style=flat-square&logo=react)](https://react.dev)
@@ -22,7 +22,7 @@
   <img src="docs/media/hero-menu.png" alt="The Red Room Link main menu" width="900" />
 </a>
 
-**🌐 [Play Online (Installable Offline PWA)](https://lynch-match.netlify.app)** · **📦 [Download Desktop Release (macOS / Windows / Linux)](https://github.com/BrainEno/lynchian-character-match-game/releases/latest)**
+**🌐 [Play Online (Installable Offline PWA)](https://lynch-match.netlify.app)** · **📦 [Download Desktop Release (macOS / Windows / Linux)](https://github.com/BrainEno/lynch-match/releases/latest)**
 
 </div>
 
@@ -34,7 +34,7 @@
   <tr>
     <td align="center" width="33%">
       <img src="docs/media/demo-link.gif" alt="Link Match tactical gameplay preview" width="100%" /><br />
-      <b>The Red Room Link</b><br />
+      <b>Lynch Match</b><br />
       <sub>50 levels · Causal Chains · Lucid Dream · Déjà Vu preview</sub>
     </td>
     <td align="center" width="33%">
@@ -118,7 +118,7 @@ Useful scripts:
 
 ## Desktop (Tauri 2)
 
-Prebuilt installers for **macOS** (`aarch64` / `x86_64` `.dmg`), **Windows** (NSIS `.exe`, per-user with embedded WebView2 bootstrapper), and **Linux** (`.deb` / `.AppImage`) are published on [GitHub Releases](https://github.com/BrainEno/lynchian-character-match-game/releases/latest) via `.github/workflows/desktop.yml`.
+Prebuilt installers for **macOS** (`aarch64` / `x86_64` `.dmg`), **Windows** (NSIS `.exe`, per-user with embedded WebView2 bootstrapper), and **Linux** (`.deb` / `.AppImage`) are published on [GitHub Releases](https://github.com/BrainEno/lynch-match/releases/latest) via `.github/workflows/desktop.yml`.
 
 - **macOS Gatekeeper**: Builds are currently unsigned/unnotarized. Right-click (or Control-click) the app in Finder → **Open** → confirm on first launch.
 - See [`docs/DESKTOP.md`](./docs/DESKTOP.md) for full prerequisites and build instructions.

@@ -4,7 +4,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "红房间连连看",
+        "title": "Lynch Match",
         "resizable": false
       }
     ]
