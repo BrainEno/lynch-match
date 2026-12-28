@@ -158,6 +158,22 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
 
   useEffect(() => () => { clearTimer(); clearFlipBack(); clearPeek(); clearMatchToast(); clearShiftTimer(); }, [clearTimer, clearFlipBack, clearPeek, clearMatchToast, clearShiftTimer]);
 
+  // 统一 Esc 快捷键：关闭分享卡或返回主菜单
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (sharing) {
+        setSharing(false);
+        return;
+      }
+      onBack();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [sharing, onBack]);
+
   // 介绍页就提前预热初始牌桌的角色立绘，点开始后立即可见
   useEffect(() => {
     if (cards.length > 0) {

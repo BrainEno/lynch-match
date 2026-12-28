@@ -2,17 +2,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { preloadBoardGrid, preloadWithTimeout } from './art/preload';
 import { Portrait } from './art/Sprite';
 import { audio } from './audio';
+import { type BoardOrientationPref } from './boardLayout';
 import { dateKey } from './daily';
 import { CHAR_MAP, UNI } from './data/characters';
+import { getCompanionPerk } from './data/companions';
 import { TICKET_SYMBOL } from './data/economy';
+import { charLine } from './data/lines.en';
 import {
   aggregateTalismans,
+  calcExpeditionBoardGeo,
   calcExpeditionTickets,
   draftTalismans,
   EXPEDITION_NIGHTS,
   projectExpeditionPath,
   TALISMAN_MAP,
-  type BoardMetrics,
   type Talisman,
   type TalismanId,
 } from './expedition/logic';
@@ -61,15 +64,12 @@ function driftTwoTiles(g: Grid): Grid {
   return next;
 }
 
-const EMPTY_METRICS: BoardMetrics = {
-  w: 0,
-  h: 0,
-  padLeft: 14,
-  padRight: 14,
-  padTop: 14,
-  padBottom: 14,
-  gapX: 5,
-  gapY: 5,
+const getInitialStageArea = () => {
+  if (typeof window === 'undefined') return { w: 1024, h: 640 };
+  return {
+    w: Math.max(300, window.innerWidth - 32),
+    h: Math.max(280, window.innerHeight - 230),
+  };
 };
 
 export function Expedition({
@@ -114,6 +114,26 @@ export function Expedition({
   const [sharing, setSharing] = useState<boolean>(false);
   const [timeMilestone, setTimeMilestone] = useState<30 | 10 | 5 | null>(null);
   const [timeMilestoneKey, setTimeMilestoneKey] = useState<number>(0);
+  const [orientPref, setOrientPref] = useState<BoardOrientationPref>('auto');
+  const [hoverId, setHoverId] = useState<string | null>(null);
+  const [petBubble, setPetBubble] = useState<string | null>(null);
+  const [petMood, setPetMood] = useState<'idle' | 'happy' | 'alert'>('idle');
+  const [petCollapsed, setPetCollapsed] = useState<boolean>(false);
+  const petTimerRef = useRef<number | null>(null);
+
+  const companionId = profile.companion && CHAR_MAP[profile.companion] ? profile.companion : null;
+  const companionPerk = companionId ? getCompanionPerk(companionId) : null;
+
+  const petSay = useCallback((msg: string, mood: 'idle' | 'happy' | 'alert' = 'happy', ms = 2600) => {
+    setPetBubble(msg);
+    setPetMood(mood);
+    if (petTimerRef.current !== null) window.clearTimeout(petTimerRef.current);
+    petTimerRef.current = window.setTimeout(() => {
+      petTimerRef.current = null;
+      setPetBubble(null);
+      setPetMood('idle');
+    }, ms);
+  }, []);
 
   const warned30Ref = useRef(false);
   const warned10Ref = useRef(false);
@@ -134,8 +154,8 @@ export function Expedition({
   talismansRef.current = talismans;
   nightIdxRef.current = nightIdx;
 
-  const boardRef = useRef<HTMLDivElement | null>(null);
-  const [boardMetrics, setBoardMetrics] = useState<BoardMetrics>(EMPTY_METRICS);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const [stageArea, setStageArea] = useState<{ w: number; h: number }>(getInitialStageArea);
 
   const night = EXPEDITION_NIGHTS[nightIdx] ?? EXPEDITION_NIGHTS[0];
   const mods = useMemo(() => aggregateTalismans(talismans), [talismans]);
@@ -146,38 +166,35 @@ export function Expedition({
         window.clearTimeout(matchTimerRef.current);
         matchTimerRef.current = null;
       }
+      if (petTimerRef.current !== null) {
+        window.clearTimeout(petTimerRef.current);
+        petTimerRef.current = null;
+      }
     };
   }, []);
 
   useEffect(() => {
-    const el = boardRef.current;
-    if (!el) return;
     const sync = () => {
-      const cs = window.getComputedStyle(el);
-      const num = (v: string, fallback: number) => {
-        const parsed = parseFloat(v);
-        return Number.isFinite(parsed) ? parsed : fallback;
-      };
-      setBoardMetrics({
-        w: el.clientWidth,
-        h: el.clientHeight,
-        padLeft: num(cs.paddingLeft, 14),
-        padRight: num(cs.paddingRight, 14),
-        padTop: num(cs.paddingTop, 14),
-        padBottom: num(cs.paddingBottom, 14),
-        gapX: num(cs.columnGap || cs.gap, 5),
-        gapY: num(cs.rowGap || cs.gap, 5),
-      });
+      const el = stageRef.current;
+      if (el && el.clientWidth > 0 && el.clientHeight > 0) {
+        setStageArea({ w: el.clientWidth, h: el.clientHeight });
+      } else if (typeof window !== 'undefined') {
+        setStageArea({
+          w: Math.max(300, window.innerWidth - 32),
+          h: Math.max(280, window.innerHeight - 230),
+        });
+      }
     };
     sync();
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null;
-    ro?.observe(el);
+    const el = stageRef.current;
+    const ro = el && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null;
+    if (el) ro?.observe(el);
     window.addEventListener('resize', sync);
     return () => {
       ro?.disconnect();
       window.removeEventListener('resize', sync);
     };
-  }, [phase, nightIdx, grid.length]);
+  }, [phase, nightIdx, talismans.length]);
 
   const showToast = useCallback((msg: string) => {
     setNotice(msg);
@@ -346,6 +363,13 @@ export function Expedition({
           audio.milestoneBell(milestone);
           setTimeMilestone(milestone);
           setTimeMilestoneKey((k) => k + 1);
+          if (companionId && milestone <= 10) {
+            petSay(
+              lang === 'en' ? `${milestone}s left — focus!` : `只剩 ${milestone} 秒，稳住节奏！`,
+              'alert',
+              2200,
+            );
+          }
         }
         if (nextTime <= 0) {
           finishRun(false, nightIdxRef.current, totalScoreRef.current, talismansRef.current);
@@ -502,10 +526,26 @@ export function Expedition({
             ? `Purified! +${250 + mods.purifyBonusScore} pts & +${3 + mods.purifyBonusTime}s`
             : `净化红幕腐化！+${250 + mods.purifyBonusScore} 分 · +${3 + mods.purifyBonusTime} 秒`,
         );
+        if (companionId) {
+          petSay(
+            lang === 'en' ? 'Clean rescue! Corruption cleared!' : '漂亮！腐化红幕已净化！',
+            'happy',
+            2400,
+          );
+        }
       }
     }
 
-    if (!purified) audio.match(nextCombo);
+    if (!purified) {
+      audio.match(nextCombo);
+      if (companionId && nextCombo >= 4 && nextCombo % 3 === 1) {
+        petSay(
+          lang === 'en' ? `Combo ×${nextCombo}! Keep that rhythm!` : `×${nextCombo} 连击！红幕正在松动！`,
+          'happy',
+          2200,
+        );
+      }
+    }
     setPath(p);
     setSel(null);
     setHintPair(null);
@@ -589,15 +629,80 @@ export function Expedition({
   const rows = grid.length;
   const cols = grid[0]?.length ?? 0;
 
+  // 键盘快捷键：Esc 暂停/继续或关闭弹窗，H 提示，R 洗牌，C 黑咖啡
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === 'Escape') {
+        if (sharing) {
+          setSharing(false);
+          return;
+        }
+        if (showSet) {
+          setShowSet(false);
+          setPaused(false);
+          return;
+        }
+        if (phase === 'playing') {
+          setPaused((p) => !p);
+          return;
+        }
+        if (phase === 'intro') {
+          onBack();
+        }
+        return;
+      }
+      if (phase !== 'playing' || paused || showSet || loadingNight) return;
+      const k = e.key.toLowerCase();
+      if (k === 'h') useHint();
+      else if (k === 'r') useShuffle();
+      else if (k === 'c') useCoffee();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  const boardGeo = useMemo(
+    () =>
+      calcExpeditionBoardGeo({
+        cols: cols || 6,
+        rows: rows || 4,
+        areaW: stageArea.w,
+        areaH: stageArea.h,
+        orientPref,
+        autoFit: profile.settings.auto,
+        cardSize: profile.settings.cardSize,
+      }),
+    [cols, rows, stageArea.w, stageArea.h, orientPref, profile.settings.auto, profile.settings.cardSize],
+  );
+
+  const boardMetrics = useMemo(
+    () => ({
+      w: boardGeo.W,
+      h: boardGeo.H,
+      padLeft: boardGeo.padX,
+      padRight: boardGeo.padX,
+      padTop: boardGeo.padY,
+      padBottom: boardGeo.padY,
+      gapX: boardGeo.gap,
+      gapY: boardGeo.gap,
+    }),
+    [boardGeo],
+  );
+
   const projectedPts = useMemo(() => {
     if (!path || !rows || !cols || !boardMetrics.w || !boardMetrics.h) return [];
-    return projectExpeditionPath(path, rows, cols, boardMetrics);
-  }, [path, rows, cols, boardMetrics]);
+    return projectExpeditionPath(path, rows, cols, boardMetrics, boardGeo.transposed);
+  }, [path, rows, cols, boardMetrics, boardGeo.transposed]);
 
   const polylinePoints = useMemo(
     () => projectedPts.map((pt) => `${pt.x},${pt.y}`).join(' '),
     [projectedPts],
   );
+
+  const activeCharId = sel ? grid[sel[0]]?.[sel[1]]?.t ?? null : hoverId;
+  const activeChar = activeCharId ? CHAR_MAP[activeCharId] : null;
+  const canToggleOrient = cols > rows && (stageArea.h > stageArea.w * 0.85 || orientPref !== 'auto');
 
   const urgent = phase === 'playing' && timeLeft <= 30 && timeLeft > 0;
   const best = profile.expeditionBest;
@@ -722,79 +827,107 @@ export function Expedition({
 
           {notice && <div className="exp-notice" role="status">{notice}</div>}
 
-          <div
-            ref={boardRef}
-            className={'exp-board' + (dark ? ' is-dark' : '')}
-            style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
-          >
-            {grid.map((row, r) =>
-              row.map((cell, c) => {
-                const key = `${r},${c}`;
-                if (!cell) return <div key={key} className="exp-cell is-empty" />;
-                if (cell.wall) return <div key={key} className="exp-cell is-wall" />;
-                const vis = !cell.veil;
-                const isSel = sel !== null && sel[0] === r && sel[1] === c;
-                const isHint = hintPair?.some(([hr, hc]) => hr === r && hc === c) ?? false;
-                const isCorrupt = corruptKey === key;
-                const ch = CHAR_MAP[cell.t];
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    className={
-                      'tile exp-tile' +
-                      (isSel ? ' sel' : '') +
-                      (isHint ? ' hint' : '') +
-                      (!vis ? ' veiled' : '') +
-                      (isCorrupt ? ' corrupt' : '')
-                    }
-                    style={{ ['--c' as string]: ch ? UNI[ch.u].color : '#c8283a' }}
-                    onClick={() => handleTileClick(r, c)}
-                    aria-label={vis && ch ? (lang === 'en' ? ch.en : ch.zh) : 'Hidden'}
-                  >
-                    {vis ? <Portrait id={cell.t} className="art" /> : <span className="veil-mark">?</span>}
-                    {isCorrupt && <span className="exp-corrupt-badge">⏳ {Math.ceil(corruptLeft)}s</span>}
-                  </button>
-                );
-              }),
-            )}
-            {polylinePoints && (
-              <svg
-                className="exp-path-svg"
-                viewBox={`0 0 ${boardMetrics.w} ${boardMetrics.h}`}
-                preserveAspectRatio="none"
-                aria-hidden="true"
-              >
-                <polyline
-                  points={polylinePoints}
-                  fill="none"
-                  stroke="rgba(255, 224, 176, 0.55)"
-                  strokeWidth="8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <polyline
-                  points={polylinePoints}
-                  fill="none"
-                  stroke="var(--vermilion)"
-                  strokeWidth="3.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                {projectedPts.length >= 2 && (
-                  <>
-                    <circle cx={projectedPts[0].x} cy={projectedPts[0].y} r="5" fill="#fff" stroke="var(--vermilion)" strokeWidth="2.5" />
-                    <circle
-                      cx={projectedPts[projectedPts.length - 1].x}
-                      cy={projectedPts[projectedPts.length - 1].y}
-                      r="5"
-                      fill="#fff"
-                      stroke="var(--vermilion)"
-                      strokeWidth="2.5"
-                    />
-                  </>
-                )}
-              </svg>
+          <div ref={stageRef} className="exp-stage">
+            <div
+              className={'exp-board' + (dark ? ' is-dark' : '')}
+              style={{
+                width: boardGeo.W,
+                height: boardGeo.H,
+                padding: `${boardGeo.padY}px ${boardGeo.padX}px`,
+                gap: boardGeo.gap,
+                gridTemplateColumns: `repeat(${boardGeo.vCols}, ${boardGeo.w}px)`,
+                gridTemplateRows: `repeat(${boardGeo.vRows}, ${boardGeo.h}px)`,
+              }}
+            >
+              {Array.from({ length: boardGeo.vRows }, (_, vr) =>
+                Array.from({ length: boardGeo.vCols }, (_, vc) => {
+                  const r = boardGeo.transposed ? vc : vr;
+                  const c = boardGeo.transposed ? vr : vc;
+                  const cell = grid[r]?.[c] ?? null;
+                  const key = `${r},${c}`;
+                  if (!cell) return <div key={key} className="exp-cell is-empty" />;
+                  if (cell.wall) return <div key={key} className="exp-cell is-wall" />;
+                  const vis = !cell.veil;
+                  const isSel = sel !== null && sel[0] === r && sel[1] === c;
+                  const isHint = hintPair?.some(([hr, hc]) => hr === r && hc === c) ?? false;
+                  const isCorrupt = corruptKey === key;
+                  const ch = CHAR_MAP[cell.t];
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      className={
+                        'tile exp-tile' +
+                        (isSel ? ' sel' : '') +
+                        (isHint ? ' hint' : '') +
+                        (!vis ? ' veiled' : '') +
+                        (isCorrupt ? ' corrupt' : '')
+                      }
+                      style={{ ['--c' as string]: ch ? UNI[ch.u].color : '#c8283a' }}
+                      onClick={() => handleTileClick(r, c)}
+                      onMouseEnter={() => vis && setHoverId(cell.t)}
+                      onMouseLeave={() => setHoverId((cur) => (cur === cell.t ? null : cur))}
+                      aria-label={vis && ch ? (lang === 'en' ? ch.en : ch.zh) : 'Hidden'}
+                    >
+                      {vis ? <Portrait id={cell.t} className="art" /> : <span className="veil-mark">?</span>}
+                      {isCorrupt && <span className="exp-corrupt-badge">⏳ {Math.ceil(corruptLeft)}s</span>}
+                    </button>
+                  );
+                }),
+              )}
+              {polylinePoints && (
+                <svg
+                  className="exp-path-svg"
+                  viewBox={`0 0 ${boardMetrics.w} ${boardMetrics.h}`}
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                >
+                  <polyline
+                    points={polylinePoints}
+                    fill="none"
+                    stroke="rgba(255, 224, 176, 0.55)"
+                    strokeWidth="8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <polyline
+                    points={polylinePoints}
+                    fill="none"
+                    stroke="var(--vermilion)"
+                    strokeWidth="3.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  {projectedPts.length >= 2 && (
+                    <>
+                      <circle cx={projectedPts[0].x} cy={projectedPts[0].y} r="5" fill="#fff" stroke="var(--vermilion)" strokeWidth="2.5" />
+                      <circle
+                        cx={projectedPts[projectedPts.length - 1].x}
+                        cy={projectedPts[projectedPts.length - 1].y}
+                        r="5"
+                        fill="#fff"
+                        stroke="var(--vermilion)"
+                        strokeWidth="2.5"
+                      />
+                    </>
+                  )}
+                </svg>
+              )}
+            </div>
+          </div>
+
+          <div className="exp-caption" aria-live="polite">
+            {activeChar ? (
+              <>
+                <b>{lang === 'en' ? activeChar.en : activeChar.zh}</b>
+                <span> · {lang === 'en' ? UNI[activeChar.u].en : UNI[activeChar.u].zh}</span>
+              </>
+            ) : (
+              <span>
+                {lang === 'en'
+                  ? 'Shortcuts: Esc Pause · H Hint · R Shuffle · C Coffee'
+                  : '快捷键：Esc 暂停 · H 提示 · R 洗牌 · C 黑咖啡'}
+              </span>
             )}
           </div>
 
@@ -808,8 +941,73 @@ export function Expedition({
             <button type="button" className="btn sm" disabled={coffee <= 0 || paused} onClick={useCoffee}>
               {lang === 'en' ? 'Coffee' : '黑咖啡'} ({coffee})
             </button>
+            {canToggleOrient && (
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => setOrientPref(boardGeo.transposed ? 'landscape' : 'portrait')}
+              >
+                ⇄ {boardGeo.transposed ? (lang === 'en' ? 'Landscape' : '横屏') : (lang === 'en' ? 'Portrait' : '竖屏')}
+              </button>
+            )}
             <button type="button" className="btn sm" onClick={() => finishRun(false, nightIdx, totalScore, talismans)}>
               {lang === 'en' ? 'Retreat' : '撤离结算'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {phase === 'playing' && companionId && CHAR_MAP[companionId] && (
+        <div className={`companion-pet mood-${petMood}${petCollapsed ? ' collapsed' : ''}`} aria-live="polite">
+          {!petCollapsed && petBubble && (
+            <div className={`companion-bubble mood-${petMood}`}>{petBubble}</div>
+          )}
+          <div className="companion-pet-body">
+            <button
+              type="button"
+              className="companion-pet-avatar"
+              title={`${lang === 'en' ? CHAR_MAP[companionId].en : CHAR_MAP[companionId].zh}${companionPerk && lang !== 'en' ? ` · ${companionPerk.titleZh}` : ''}`}
+              aria-label={
+                lang === 'en'
+                  ? `Companion ${CHAR_MAP[companionId].en}`
+                  : `同行者 ${CHAR_MAP[companionId].zh}，点击互动`
+              }
+              onClick={() => {
+                audio.uiClick();
+                if (petCollapsed) setPetCollapsed(false);
+                const ch = CHAR_MAP[companionId];
+                const rawLine = charLine(ch, lang);
+                const shortLine = rawLine.length > 52 ? rawLine.slice(0, 50) + '…' : rawLine;
+                const lines =
+                  lang === 'en'
+                    ? [
+                        shortLine,
+                        `Night ${night.night} of 4 — stay sharp behind the curtain.`,
+                        'Purify ⏳ tiles first for bonus score and extra seconds!',
+                      ]
+                    : [
+                        shortLine,
+                        `第 ${night.night} / 4 夜，稳住呼吸继续推进。`,
+                        '优先清理带 ⏳ 的红幕腐化牌，能拿高分与回时！',
+                      ];
+                petSay(lines[Math.floor(Math.random() * lines.length)], 'happy', 2800);
+              }}
+            >
+              <Portrait id={companionId} className="art" />
+              <span className="companion-pet-tag">
+                {lang === 'en' ? CHAR_MAP[companionId].en : CHAR_MAP[companionId].zh}
+              </span>
+            </button>
+            <button
+              type="button"
+              className="companion-pet-toggle"
+              aria-label={petCollapsed ? (lang === 'en' ? 'Expand companion' : '展开同行者') : (lang === 'en' ? 'Collapse companion' : '收起同行者')}
+              onClick={() => {
+                audio.uiClick();
+                setPetCollapsed((c) => !c);
+              }}
+            >
+              {petCollapsed ? '✦' : '−'}
             </button>
           </div>
         </div>
@@ -945,6 +1143,7 @@ export function Expedition({
 
       {sharing && (
         <ShareCard
+          lang={lang}
           info={{
             kind: 'link',
             title: lang === 'en' ? 'Red Room Expedition' : '红房间四夜远征',

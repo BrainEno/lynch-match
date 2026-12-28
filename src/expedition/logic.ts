@@ -1,5 +1,14 @@
 import type { Pt } from '../game';
 import type { Level } from '../levels';
+import {
+  calcPortraitFillGeo,
+  calcSizedBoardGeo,
+  FIT_MAX,
+  projectPathPoint,
+  shouldTransposeBoard,
+  type BoardGeo,
+  type BoardOrientationPref,
+} from '../boardLayout';
 
 /**
  * 新玩法模式：「红房间四夜远征」（Red Room 4-Night Expedition）
@@ -399,27 +408,93 @@ export interface BoardMetrics {
 }
 
 /**
+ * 为「红房间四夜远征」计算自适应棋盘几何尺寸（适配超宽屏桌面、笔记本、平板与竖屏手机）。
+ * - 竖屏窄屏自动转置行列（如 10×6 → 6×10），复用 calcPortraitFillGeo 确保卡片可点且不滚动。
+ * - 横屏 / 桌面端按可用舞台宽高独立求解最大卡片尺寸（支持最大 110px 宽），告别 680px 写死上限。
+ * - 若用户关闭自动适配并手动调节了卡片大小，则尊重其设定。
+ */
+export function calcExpeditionBoardGeo(opts: {
+  cols: number;
+  rows: number;
+  areaW: number;
+  areaH: number;
+  orientPref?: BoardOrientationPref;
+  autoFit?: boolean;
+  cardSize?: number;
+}): BoardGeo {
+  const { cols, rows, areaW, areaH, orientPref = 'auto', autoFit = true, cardSize = 68 } = opts;
+  const safeCols = Math.max(1, cols);
+  const safeRows = Math.max(1, rows);
+  const transposed = shouldTransposeBoard(areaW, areaH, safeCols, safeRows, orientPref);
+  const isCompact = areaW < 640;
+
+  if (transposed) {
+    return calcPortraitFillGeo(safeCols, safeRows, areaW, areaH, true);
+  }
+
+  if (!autoFit) {
+    return calcSizedBoardGeo(safeCols, safeRows, cardSize, isCompact, false);
+  }
+
+  const availW = Math.max(200, areaW - (isCompact ? 8 : 24));
+  const availH = Math.max(180, areaH - (isCompact ? 8 : 18));
+  const gap = isCompact ? 5 : safeCols >= 9 ? 6 : 7;
+  const padX = isCompact ? 10 : 16;
+  const padY = isCompact ? 10 : 16;
+
+  const maxW = Math.floor((availW - padX * 2 - gap * (safeCols - 1)) / safeCols);
+  const maxH = Math.floor((availH - padY * 2 - gap * (safeRows - 1)) / safeRows);
+
+  const ratio = 1.06;
+  let w = Math.min(FIT_MAX, maxW, Math.floor(maxH / ratio));
+  w = Math.max(isCompact ? 34 : 44, w);
+  const h = Math.max(isCompact ? 36 : 46, Math.min(maxH, Math.round(w * ratio)));
+
+  const pw = w + gap;
+  const ph = h + gap;
+  return {
+    vCols: safeCols,
+    vRows: safeRows,
+    transposed: false,
+    w,
+    h,
+    gap,
+    pw,
+    ph,
+    padX,
+    padY,
+    W: safeCols * pw - gap + padX * 2,
+    H: safeRows * ph - gap + padY * 2,
+  };
+}
+
+/**
  * 将 findPath 返回的 1-based 带外框坐标 [pr, pc]（其中 1..rows / 1..cols 对应棋盘格，
  * 0 与 rows+1 / cols+1 对应棋盘外围通道）精确投影到 .exp-board 的 SVG 像素坐标系中。
- * 这样连线严格从两张卡片中心出发，外圈拐弯严格走在外边距通道里，绝不遮挡或偏移到错误卡片上。
+ * 支持竖屏转置（transposed=true 时将路径点与行列同步映射），
+ * 连线严格从两张卡片中心出发，外圈拐弯严格走在外边距通道里，绝不遮挡或偏移到错误卡片上。
  */
 export function projectExpeditionPath(
   path: Pt[],
   rows: number,
   cols: number,
   m: BoardMetrics,
+  transposed = false,
 ): Array<{ x: number; y: number }> {
   if (!path.length || rows <= 0 || cols <= 0 || m.w <= 0 || m.h <= 0) return [];
+  const vRows = transposed ? cols : rows;
+  const vCols = transposed ? rows : cols;
   const innerW = Math.max(1, m.w - m.padLeft - m.padRight);
   const innerH = Math.max(1, m.h - m.padTop - m.padBottom);
-  const cellW = (innerW - Math.max(0, cols - 1) * m.gapX) / cols;
-  const cellH = (innerH - Math.max(0, rows - 1) * m.gapY) / rows;
+  const cellW = (innerW - Math.max(0, vCols - 1) * m.gapX) / vCols;
+  const cellH = (innerH - Math.max(0, vRows - 1) * m.gapY) / vRows;
 
-  return path.map(([pr, pc]) => {
+  return path.map(([rawR, rawC]) => {
+    const [pr, pc] = projectPathPoint(rawR, rawC, transposed);
     let x: number;
     if (pc <= 0) {
       x = Math.max(3, m.padLeft * 0.45);
-    } else if (pc >= cols + 1) {
+    } else if (pc >= vCols + 1) {
       x = Math.min(m.w - 3, m.w - m.padRight * 0.45);
     } else {
       x = m.padLeft + (pc - 1) * (cellW + m.gapX) + cellW / 2;
@@ -428,7 +503,7 @@ export function projectExpeditionPath(
     let y: number;
     if (pr <= 0) {
       y = Math.max(3, m.padTop * 0.45);
-    } else if (pr >= rows + 1) {
+    } else if (pr >= vRows + 1) {
       y = Math.min(m.h - 3, m.h - m.padBottom * 0.45);
     } else {
       y = m.padTop + (pr - 1) * (cellH + m.gapY) + cellH / 2;
