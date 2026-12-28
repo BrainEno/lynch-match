@@ -6,6 +6,8 @@ import { Memory } from './Memory';
 import { CaseBoard } from './CaseBoard';
 import { Journal } from './Journal';
 import { Dossier } from './Dossier';
+import { Expedition } from './Expedition';
+import { StoryTapes } from './StoryTapes';
 import { AdminAnalytics } from './AdminAnalytics';
 import { SplashIntro } from './SplashIntro';
 import { SpriteSheet } from './art/Sprite';
@@ -17,7 +19,7 @@ import { loadRun, loadSave, resetAll, writeRun, writeSave, defaultSave, claimDai
 import { TICKET_SYMBOL } from './data/economy';
 import type { Grid, Run } from './game';
 
-type Screen = 'title' | 'levels' | 'game' | 'gallery' | 'quiz' | 'memory' | 'dossier' | 'case' | 'journal' | 'admin';
+type Screen = 'title' | 'levels' | 'game' | 'gallery' | 'quiz' | 'memory' | 'dossier' | 'expedition' | 'tapes' | 'case' | 'journal' | 'admin';
 
 function makeGrain() {
   const c = document.createElement('canvas');
@@ -67,7 +69,17 @@ export default function App() {
     return true;
   });
   const [loginToast, setLoginToast] = useState<{ reward: number; streak: number } | null>(null);
+  const [pwaReg, setPwaReg] = useState<ServiceWorkerRegistration | null>(null);
   const grain = useMemo(() => makeGrain(), []);
+
+  useEffect(() => {
+    const onUpdate = (e: Event) => {
+      const reg = (e as CustomEvent<ServiceWorkerRegistration>).detail;
+      if (reg) setPwaReg(reg);
+    };
+    window.addEventListener('pwa-update-ready', onUpdate);
+    return () => window.removeEventListener('pwa-update-ready', onUpdate);
+  }, []);
 
   const onProfile = useCallback((f: (p: Save) => Save) => setProfile((p) => f(p)), []);
 
@@ -255,6 +267,11 @@ export default function App() {
           onMemoryDaily={() => startMemory(true)}
           onDossier={() => startDossier(false)}
           onDossierDaily={() => startDossier(true)}
+          onExpedition={() => {
+            setAttempt((a) => a + 1);
+            setScreen('expedition');
+          }}
+          onTapes={() => setScreen('tapes')}
           onCase={() => setScreen('case')}
           onGallery={() => setScreen('gallery')}
           onJournal={() => setScreen('journal')}
@@ -299,6 +316,17 @@ export default function App() {
         />
       )}
       {screen === 'case' && <CaseBoard profile={profile} onBack={() => setScreen('title')} />}
+      {screen === 'expedition' && (
+        <Expedition
+          key={`exp-${attempt}`}
+          profile={profile}
+          onProfile={onProfile}
+          onBack={() => setScreen('title')}
+        />
+      )}
+      {screen === 'tapes' && (
+        <StoryTapes profile={profile} onProfile={onProfile} onBack={() => setScreen('title')} />
+      )}
       {screen === 'admin' && <AdminAnalytics lang={lang} onBack={() => setScreen('title')} />}
       {screen === 'journal' && (
         <Journal
@@ -334,6 +362,19 @@ export default function App() {
           <span className="ticket-mark">{TICKET_SYMBOL}</span>
           <span>{tr.dailySignIn(loginToast.reward)}</span>
           <em>{tr.loginStreak(loginToast.streak)}</em>
+        </button>
+      )}
+      {pwaReg && !showSplash && (
+        <button
+          type="button"
+          className="pwa-update-toast"
+          onClick={() => {
+            pwaReg.waiting?.postMessage({ type: 'SKIP_WAITING' });
+            window.location.reload();
+          }}
+          role="status"
+        >
+          <span>{lang === 'en' ? 'New version available — Tap to refresh' : '检测到新版本档案已就绪 · 点击刷新加载'}</span>
         </button>
       )}
       <div className="app-bg" aria-hidden="true" />

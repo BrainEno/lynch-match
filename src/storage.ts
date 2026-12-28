@@ -25,9 +25,9 @@ export interface Settings {
   darkRoom?: boolean;
 }
 
-/** 一条「最近战绩」：四种玩法共用，用于分享与回看 */
+/** 一条「最近战绩」：各玩法共用，用于分享与回看 */
 export interface RecentRun {
-  kind: 'link' | 'dossier' | 'quiz' | 'memory';
+  kind: 'link' | 'dossier' | 'quiz' | 'memory' | 'expedition';
   /** 展示用标题 */
   title: string;
   sub?: string;
@@ -38,6 +38,13 @@ export interface RecentRun {
   date: string;
   /** 时间戳，用于排序与去重 */
   at: number;
+}
+
+export interface ExpeditionBest {
+  bestNight: number;
+  wins: number;
+  bestScore: number;
+  runs: number;
 }
 
 /** 每种玩法最多保留多少条战绩 */
@@ -70,6 +77,10 @@ export interface Save {
   lastLoginDate: string;
   /** 连续登录天数 */
   loginStreak: number;
+  /** 已阅读的「失踪的磁带」ID 列表 */
+  readTapes?: string[];
+  /** 「红房间四夜远征」最佳战绩 */
+  expeditionBest?: ExpeditionBest;
 }
 
 // 键名保持 v1 不变，避免已有玩家的存档丢失；结构版本由 Save.v 区分
@@ -83,7 +94,7 @@ export const defaultSave = (): Save => ({
   best: {},
   seen: {},
   plays: 0,
-  settings: { lang: 'zh', cardSize: 64, auto: true, music: true, musicVol: 0.6, sfxVol: 0.7, track: 0, fxScanlines: false, safeArea: true, reduceMotion: false },
+  settings: { lang: 'zh', cardSize: 64, auto: true, music: true, musicVol: 0.6, sfxVol: 0.7, track: 0, fxScanlines: false, safeArea: true, reduceMotion: false, darkRoom: false },
   bank: { hints: 0, shuffles: 0, coffee: 0 },
   progress: emptyProgress(),
   recent: [],
@@ -93,6 +104,8 @@ export const defaultSave = (): Save => ({
   companion: null,
   lastLoginDate: '',
   loginStreak: 0,
+  readTapes: [],
+  expeditionBest: { bestNight: 0, wins: 0, bestScore: 0, runs: 0 },
 });
 
 const int = (x: unknown, fallback = 0, min = 0, max = Number.MAX_SAFE_INTEGER): number => {
@@ -152,6 +165,7 @@ function sanitizeSettings(base: Settings, raw: unknown): Settings {
     fxScanlines: bool(d.fxScanlines, base.fxScanlines === true),
     safeArea: bool(d.safeArea, base.safeArea !== false),
     reduceMotion: bool(d.reduceMotion, base.reduceMotion === true),
+    darkRoom: bool(d.darkRoom, base.darkRoom === true),
   };
 }
 
@@ -183,6 +197,16 @@ export function normalizeSave(input: unknown): Save {
     typeof d.companion === 'string' && CHAR_MAP[d.companion] && unlockedSprites.includes(d.companion)
       ? d.companion
       : null;
+  const rawExp = (d.expeditionBest && typeof d.expeditionBest === 'object' ? d.expeditionBest : {}) as Partial<ExpeditionBest>;
+  const expeditionBest: ExpeditionBest = {
+    bestNight: int(rawExp.bestNight, 0, 0, 4),
+    wins: int(rawExp.wins, 0, 0, 99999),
+    bestScore: int(rawExp.bestScore, 0),
+    runs: int(rawExp.runs, 0, 0, 99999),
+  };
+  const readTapes = Array.isArray(d.readTapes)
+    ? Array.from(new Set(d.readTapes.filter((x): x is string => typeof x === 'string' && x.length > 0))).slice(0, 40)
+    : [];
   return {
     ...base,
     v: 3,
@@ -201,6 +225,32 @@ export function normalizeSave(input: unknown): Save {
     companion,
     lastLoginDate: typeof d.lastLoginDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.lastLoginDate) ? d.lastLoginDate : '',
     loginStreak: int(d.loginStreak, 0, 0, 9999),
+    readTapes,
+    expeditionBest,
+  };
+}
+
+/** 标记一卷「失踪的磁带」为已读（幂等） */
+export function markTapeRead(s: Save, tapeId: string): Save {
+  const cur = s.readTapes ?? [];
+  if (cur.includes(tapeId)) return s;
+  return { ...s, readTapes: [...cur, tapeId] };
+}
+
+/** 记录一次「红房间四夜远征」战绩 */
+export function recordExpeditionResult(
+  s: Save,
+  res: { nightReached: number; won: boolean; score: number },
+): Save {
+  const prev = s.expeditionBest ?? { bestNight: 0, wins: 0, bestScore: 0, runs: 0 };
+  return {
+    ...s,
+    expeditionBest: {
+      bestNight: Math.max(prev.bestNight, Math.min(4, Math.max(0, Math.floor(res.nightReached)))),
+      wins: prev.wins + (res.won ? 1 : 0),
+      bestScore: Math.max(prev.bestScore, Math.max(0, Math.floor(res.score))),
+      runs: prev.runs + 1,
+    },
   };
 }
 
@@ -248,7 +298,7 @@ export function claimDailyLogin(s: Save, today: string): { save: Save; reward: n
 /** 校验并裁掉过量的战绩记录；坏数据不会污染存档 */
 export function normalizeRecent(raw: unknown): RecentRun[] {
   if (!Array.isArray(raw)) return [];
-  const kinds = new Set(['link', 'dossier', 'quiz', 'memory']);
+  const kinds = new Set(['link', 'dossier', 'quiz', 'memory', 'expedition']);
   const out: RecentRun[] = [];
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue;

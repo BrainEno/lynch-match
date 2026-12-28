@@ -18,8 +18,8 @@ export interface BoardGeo {
 }
 
 /** 触屏/桌面尺寸边界（像素） */
-export const FIT_MIN_TOUCH = 36;
-export const FIT_MIN_TOUCH_WIDE = 40;
+export const FIT_MIN_TOUCH = 44;
+export const FIT_MIN_TOUCH_WIDE = 48;
 export const FIT_MIN_MOUSE = 24;
 export const FIT_MAX = 110;
 
@@ -96,15 +96,18 @@ export function calcPortraitFillGeo(
 ): BoardGeo {
   const vCols = transposed ? rows : cols;
   const vRows = transposed ? cols : rows;
-  const insetX = 4;
-  const insetY = 4;
+  const insetX = 2;
+  const insetY = 2;
   const availW = Math.max(120, areaW - insetX);
   const availH = Math.max(160, areaH - insetY);
 
-  const gap = vCols >= 7 || vRows >= 11 ? 2 : 3;
-  // 外圈留白只需容纳连线闪电穿过边缘，极紧凑以把面积全给卡片
-  const padX = vCols >= 7 ? 5 : 7;
-  const padY = vRows >= 11 ? 5 : 7;
+  // 防误触间距：中低密度棋盘拉开至 6px，高密度 7~8 列棋盘在主流竖屏拉开至 4px（小屏保底 3px），
+  // 明显降低移动端手指点按相邻牌的误触率，同时保持 390×720 常规屏全 50 关无滚动且单张 >= 44px。
+  const isDense = vCols >= 7 || vRows >= 11;
+  const gap = isDense ? (availW >= 380 && availH >= 600 ? 4 : 3) : 6;
+  // 外圈留白只需容纳连线闪电穿过边缘，把更多空间留给卡片与牌间距
+  const padX = vCols >= 7 ? 4 : 6;
+  const padY = vRows >= 11 ? 4 : 6;
 
   let w = Math.floor((availW - padX * 2 - gap * (vCols - 1)) / vCols);
   let h = Math.floor((availH - padY * 2 - gap * (vRows - 1)) / vRows);
@@ -155,7 +158,7 @@ export function calcSizedBoardGeo(
   const w = s;
   const ratio = isCompact ? (vCols >= 8 ? 1.05 : 1.12) : 1.2;
   const h = Math.round(s * ratio);
-  const gap = isCompact ? (s <= 44 ? 2 : 3) : (s <= 34 ? 2 : Math.max(3, Math.round(s * 0.07)));
+  const gap = isCompact ? (s >= 52 ? 6 : 5) : (s <= 34 ? 2 : Math.max(3, Math.round(s * 0.07)));
   const pw = w + gap;
   const ph = h + gap;
   const padX = isCompact ? Math.max(5, Math.round(pw * 0.16)) : Math.max(10, Math.round(pw * (s <= 40 ? 0.42 : 0.5)));

@@ -601,7 +601,7 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
               ))}
             </div>
             <p>
-              用了 <b style={{ color: '#ffd9a8', fontSize: '1.2em' }}>{result.moves}</b> 步 · {fmt(result.seconds)}
+              用了 <b style={{ color: 'var(--vermilion)', fontSize: '1.2em' }}>{result.moves}</b> 步 · {fmt(result.seconds)}
               <br />
               <span style={{ fontSize: '.85em', opacity: 0.8 }}>
                 {result.pairs} 对全部配对完成

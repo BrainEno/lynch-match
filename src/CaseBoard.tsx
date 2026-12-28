@@ -80,7 +80,7 @@ export function CaseBoard({ profile, onBack }: Props) {
         <button className="btn sm" onClick={onBack}>← 返回</button>
         <h2>案件总览</h2>
         <div style={{ flex: 1 }} />
-        <div className="stat" style={{ letterSpacing: '.15em' }}>成就 <b style={{ color: '#ffd9a8' }}>{got}</b> / {achievements.length}</div>
+        <div className="stat" style={{ letterSpacing: '.15em' }}>成就 <b style={{ color: 'var(--vermilion)' }}>{got}</b> / {achievements.length}</div>
       </div>
 
       <div className="case-body">
