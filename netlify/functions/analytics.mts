@@ -298,7 +298,7 @@ export default async (req: Request, context: NetlifyContext) => {
         headers: {
           ...headers,
           'Content-Type': 'text/csv; charset=utf-8',
-          'Content-Disposition': `attachment; filename="red-room-analytics-${fromDay}-to-${today}.csv"`,
+          'Content-Disposition': `attachment; filename="lynch-match-stats-${fromDay}-to-${today}.csv"`,
         },
       });
     }

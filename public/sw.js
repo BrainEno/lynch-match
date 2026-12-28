@@ -2,7 +2,7 @@
    - 页面导航：优先联网获取最新版本，失败时使用缓存；
    - 其他同源资源：缓存优先。
    版本号变化时，旧缓存会在 activate 阶段清理。 */
-const CACHE = 'red-room-link-v10';
+const CACHE = 'lynch-match-v11';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('message', (event) => {
@@ -34,6 +34,7 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/')) return;
 
   if (req.mode === 'navigate') {
     event.respondWith(

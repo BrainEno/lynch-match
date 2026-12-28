@@ -41,6 +41,7 @@
     "lint:scripts": "node scripts/lint-ps1.mjs && node scripts/lint-sh.mjs && node scripts/verify-config.mjs --selftest && node --check scripts/doctor.mjs && node --check scripts/android-dev.mjs && node --check scripts/android-emulator.mjs && node --check scripts/setup.mjs && node --check scripts/lib/android.mjs"
   },
   "dependencies": {
+    "@netlify/blobs": "^11.1.15",
     "clsx": "2.1.1",
     "react": "19.2.6",
     "react-dom": "19.2.6",
