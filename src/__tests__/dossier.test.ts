@@ -76,8 +76,8 @@ describe('一桩命案：出题逻辑', () => {
     }
   });
 
-  it('全部 120 位角色均拥有对应的 public/cards/*.webp 水彩卡面文件', () => {
-    expect(CHARACTERS.length).toBe(120);
+  it('全部 128 位角色均拥有对应的 public/cards/*.webp 水彩卡面文件', () => {
+    expect(CHARACTERS.length).toBe(128);
     const cardsDir = path.resolve(process.cwd(), 'public/cards');
     for (const c of CHARACTERS) {
       const p = path.join(cardsDir, `${c.id}.webp`);

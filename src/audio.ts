@@ -667,39 +667,42 @@ export class AudioEngine {
     for (let i = 0; i < 6; i++) this.tone('square', i % 2 ? 330 : 220, t + i * 0.12, 0.1, 0.035, 0.3);
   }
 
-  /** 倒计时剩 30 秒时的轻提醒音效 + 语音播报（遵守静音与音效音量，支持中/英） */
-  lowTimeVoice(text = '还剩三十秒', lang: 'zh' | 'en' = 'zh') {
+  /** 倒计时进入 30 秒时的红房间电影感提示音（深沉低音涌动 + 玻璃颤音小九度钟鸣，摒弃合成人声） */
+  lowTimeCue() {
     if (this.sfxVol <= 0.001) return;
-    if (this.ctx) {
-      const t = this.ctx.currentTime;
-      this.tone('sine', 587.33, t, 0.22, 0.09, 0.45);
-      this.tone('sine', 440, t + 0.18, 0.3, 0.08, 0.45);
-    }
-    try {
-      const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined;
-      if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return;
-      synth.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = lang === 'en' ? 'en-US' : 'zh-CN';
-      u.rate = 1.02;
-      u.pitch = 0.96;
-      u.volume = Math.max(0.2, Math.min(1, this.sfxVol));
-      const prefix = lang === 'en' ? 'en' : 'zh';
-      const voice = synth.getVoices?.().find((v) => v.lang && v.lang.toLowerCase().startsWith(prefix));
-      if (voice) u.voice = voice;
-      synth.speak(u);
-    } catch {
-      // 浏览器不支持或被静音策略拦截时静默降级为提示音
-    }
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    // 1) Badalamenti 式深沉低音涌动（A1 -> E2）
+    this.tone('sine', 55, t, 1.35, 0.16, 0.72, 82.41);
+    this.tone('triangle', 110, t + 0.04, 1.1, 0.06, 0.78, 123.47);
+    // 2) 克制的双音玻璃/电颤琴钟鸣（E5 -> F5 紧张小二度，带长混响尾音）
+    this.tone('sine', 659.25, t + 0.06, 0.72, 0.095, 0.88);
+    this.tone('triangle', 1318.5, t + 0.06, 0.38, 0.032, 0.85);
+    this.tone('sine', 698.46, t + 0.24, 0.95, 0.085, 0.92);
+    // 3) 极轻的模拟钟摆双轻敲
+    this.tone('triangle', 260, t, 0.045, 0.06, 0.2, 170);
+    this.tone('triangle', 220, t + 0.18, 0.055, 0.05, 0.22, 150);
   }
 
-  /** 最后 10 秒逐秒低频滴答提醒（最后 3 秒音高上扬） */
+  /** 兼容旧调用签名：直接触发电影感 30 秒提示音，不再使用合成人声 */
+  lowTimeVoice(_text?: string, _lang?: 'zh' | 'en') {
+    this.lowTimeCue();
+  }
+
+  /** 最后 10 秒逐秒模拟钟摆 + 泛音脉冲（最后 5 秒与 3 秒逐级收紧） */
   countdownTick(sec: number) {
     if (!this.ctx || this.sfxVol <= 0.001) return;
     const t = this.ctx.currentTime;
-    const freq = sec <= 3 ? 880 : sec <= 5 ? 660 : 520;
-    const gain = sec <= 3 ? 0.08 : 0.055;
-    this.tone('triangle', freq, t, 0.09, gain, 0.3);
+    // 柔和木质机械轻敲底音
+    this.tone('triangle', sec <= 3 ? 320 : 240, t, 0.045, sec <= 3 ? 0.075 : 0.05, 0.2, 140);
+    // 逐级抬升的清透泛音脉冲
+    const freq = sec <= 3 ? 880 : sec <= 5 ? 659.25 : 493.88;
+    const gain = sec <= 3 ? 0.08 : sec <= 5 ? 0.058 : 0.042;
+    this.tone('sine', freq, t + 0.01, sec <= 3 ? 0.18 : 0.12, gain, 0.55);
+    if (sec <= 3) {
+      this.tone('sine', 110, t, 0.22, 0.07, 0.45, 82.41);
+    }
   }
 
   coffee() {

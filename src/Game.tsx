@@ -358,6 +358,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   }, []);
   useEffect(() => () => window.clearTimeout(flashTimer.current), []);
   const [notice, setNotice] = useState<string | null>(null);
+  const [timeCueFlash, setTimeCueFlash] = useState(false);
   const [toasts, setToasts] = useState<{ key: number; t: string }[]>([]);
   const [dark, setDark] = useState(false);
   const [flicker, setFlicker] = useState(false);
@@ -524,10 +525,9 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         lowTimeWarned.current = false;
       } else if (!inLucid && cur.totalTime > 32 && nextTime <= 30 && nextTime > 0 && !lowTimeWarned.current) {
         lowTimeWarned.current = true;
-        const lang = profile.settings.lang === 'en' ? 'en' : 'zh';
-        audio.lowTimeVoice(lang === 'en' ? 'Thirty seconds remaining' : '还剩三十秒', lang);
-        setNotice(lang === 'en' ? '30 seconds remaining!' : '还剩 30 秒！');
-        later(() => setNotice(null), 2200);
+        audio.lowTimeCue();
+        setTimeCueFlash(true);
+        later(() => setTimeCueFlash(false), 2400);
       }
       if (!inLucid && nextTime > 0 && nextTime <= 10) {
         const prevSec = Math.ceil(cur.timeLeft);
@@ -1269,9 +1269,27 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         <div className="stat stat-pairs">
           <span className="stat-label">剩余 </span><b>{run.pairsTotal - run.pairsDone}</b><span className="stat-label"> 对</span>
         </div>
-        <div className="stat stat-time">
-          <b className={lucidLeft > 0 ? 'time-frozen' : undefined}>{fmt(run.timeLeft)}</b>
-        </div>
+        {(() => {
+          const timeUrgency = lucidLeft > 0 ? 'frozen' : run.timeLeft <= 10 ? 'crit' : run.timeLeft <= 30 ? 'warn' : 'normal';
+          return (
+            <div className={`stat stat-time is-${timeUrgency}${timeCueFlash ? ' cue-30' : ''}`}>
+              <b
+                key={timeUrgency === 'crit' ? `c-${Math.ceil(run.timeLeft)}` : timeUrgency}
+                className={
+                  lucidLeft > 0
+                    ? 'time-frozen'
+                    : timeUrgency === 'crit'
+                      ? 'time-crit'
+                      : timeUrgency === 'warn'
+                        ? 'time-warn'
+                        : undefined
+                }
+              >
+                {fmt(run.timeLeft)}
+              </b>
+            </div>
+          );
+        })()}
         <button className="btn sm" onClick={() => setShowSettings((s) => !s)} aria-label="设置">
           <span className="hud-gear">⚙</span><span className="hud-gear-label"> 设置</span>
         </button>
@@ -1280,7 +1298,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         </button>
       </div>
       <div className="timewrap">
-        <div className={'timebar' + (timePct < 0.2 ? ' low' : '') + (lucidLeft > 0 ? ' lucid' : '')}>
+        <div className={'timebar' + (lucidLeft <= 0 && run.timeLeft <= 10 ? ' low' : lucidLeft <= 0 && run.timeLeft <= 30 ? ' warn' : '') + (lucidLeft > 0 ? ' lucid' : '')}>
           <i style={{ width: timePct * 100 + '%' }} />
         </div>
       </div>

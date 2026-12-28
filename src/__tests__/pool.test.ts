@@ -32,8 +32,8 @@ describe('角色池审计', () => {
     }
   });
 
-  it('已知的客串关卡（第 5、10、11 关）确实需要客串', () => {
-    for (const id of [5, 10, 11]) expect(byId(id).annotated, `第 ${id} 关`).toBe(true);
+  it('已知的客串关卡（第 10、11 关）确实需要客串', () => {
+    for (const id of [10, 11]) expect(byId(id).annotated, `第 ${id} 关`).toBe(true);
   });
 
   it('第 25–27 关：角色池足够，不需要客串，标注为“池内”', () => {
@@ -57,10 +57,10 @@ describe('角色池审计', () => {
   });
 
   it('审计函数能发现被篡改的报告', () => {
-    const tampered = { ...byId(5), guests: [] };
+    const tampered = { ...byId(10), guests: [] };
     const problems = auditProblems([tampered], LEVELS);
     expect(problems.length).toBeGreaterThan(0);
-    expect(problems.join('\n')).toContain('第 5 关');
+    expect(problems.join('\n')).toContain('第 10 关');
   });
 
   it('同一关的审计结果可复现', () => {

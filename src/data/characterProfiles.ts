@@ -142,13 +142,17 @@ export const CHARACTER_PROFILES: Record<string, CharacterProfile> = {
   johnnief: P('Harry Dean Stanton', '1990', '受雇追查的温柔私家侦探', 'Private Detective', 'investigator', ['marietta', 'sailor', 'lula', 'perdita']),
   perdita: P('Isabella Rossellini', '1990', '荒漠边境冷艳帮凶', 'Border Accomplice', 'menace', ['bobbyperu', 'sailor', 'johnnief']),
 
-  // ---- 妖夜慌踪 Lost Highway (6) ----
+  // ---- 妖夜慌踪 Lost Highway (10) ----
   fred: P('Bill Pullman', '1997', '爵士萨克斯风乐手', 'Jazz Saxophonist', 'dreamer', ['renee', 'mystery', 'pete', 'eddy']),
   renee: P('Patricia Arquette', '1997', '双面妻子与金发化身', 'Dual Persona Lover', 'dreamer', ['fred', 'pete', 'eddy', 'sheila']),
-  mystery: P('Robert Blake', '1997', '同时身处两地的苍白访客', 'Omnipresent Specter', 'lodge', ['fred', 'eddy', 'pete']),
-  pete: P('Balthazar Getty', '1997', '从牢房凭空出现的年轻机修工', 'Young Auto Mechanic', 'dreamer', ['fred', 'renee', 'eddy', 'sheila']),
-  eddy: P('Robert Loggia', '1997', '洛杉矶地下黑帮老大', 'Dick Laurent', 'menace', ['renee', 'pete', 'fred', 'mystery']),
-  sheila: P('Natasha Gregson Wagner', '1997', '皮特的现实女友', 'Pete’s Girlfriend', 'townsfolk', ['pete', 'renee']),
+  mystery: P('Robert Blake', '1997', '同时身处两地的苍白访客', 'Omnipresent Specter', 'lodge', ['fred', 'eddy', 'pete', 'andyLH']),
+  pete: P('Balthazar Getty', '1997', '从牢房凭空出现的年轻机修工', 'Young Auto Mechanic', 'dreamer', ['fred', 'renee', 'eddy', 'sheila', 'billdayton']),
+  eddy: P('Robert Loggia', '1997', '洛杉矶地下黑帮老大', 'Dick Laurent', 'menace', ['renee', 'pete', 'fred', 'mystery', 'andyLH']),
+  sheila: P('Natasha Gregson Wagner', '1997', '皮特的现实女友', 'Pete’s Girlfriend', 'townsfolk', ['pete', 'renee', 'billdayton']),
+  andyLH: P('Michael Massee', '1997', '好莱坞山豪宅派对主人', 'Hollywood Hills Host', 'menace', ['eddy', 'renee', 'pete', 'mystery']),
+  al: P('John Roselius', '1997', '调查录像带谜案的洛杉矶警探', 'LAPD Detective Al', 'investigator', ['ed', 'fred', 'pete']),
+  ed: P('Louis Eppolito', '1997', '冷面寡言的洛杉矶刑警搭档', 'LAPD Detective Ed', 'investigator', ['al', 'fred', 'pete']),
+  billdayton: P('Gary Busey', '1997', '隐瞒那一夜真相的皮特父亲', 'Pete’s Father', 'townsfolk', ['pete', 'sheila', 'eddy']),
 
   // ---- 橡皮头 Eraserhead (7) ----
   henry: P('Jack Nance', '1977', '工业城里的孤独自闭印刷工', 'Printer on Vacation', 'dreamer', ['maryx', 'baby', 'ladyrad', 'girlhall', 'planetman']),
@@ -186,13 +190,17 @@ export const CHARACTER_PROFILES: Record<string, CharacterProfile> = {
   rose: P('Sissy Spacek', '1999', '阿尔文善良而坚韧的女儿', 'Alvin’s Daughter', 'townsfolk', ['alvin', 'lyle']),
   lyle: P('Harry Dean Stanton', '1999', '十年未见的中风兄长', 'Estranged Brother', 'townsfolk', ['alvin', 'rose']),
 
-  // ---- 内陆帝国 Inland Empire (6) ----
-  nikki: P('Laura Dern', '2006', '陷入戏中戏的女演员', 'Actress / Sue Blue', 'dreamer', ['kingsley', 'visitor1', 'lostgirl', 'phantom']),
+  // ---- 内陆帝国 Inland Empire (10) ----
+  nikki: P('Laura Dern', '2006', '陷入戏中戏的女演员', 'Actress / Sue Blue', 'dreamer', ['kingsley', 'visitor1', 'lostgirl', 'phantom', 'devon', 'piotrek']),
   lostgirl: P('Karolina Gruszka', '2006', '旅馆中泣看电视的波兰女子', 'Woman in Room 47', 'dreamer', ['nikki', 'rabbit', 'phantom']),
-  phantom: P('Krzysztof Majchrzak', '2006', '红光与诅咒中的幽灵男人', 'The Cursed Specter', 'menace', ['nikki', 'lostgirl', 'visitor1']),
+  phantom: P('Krzysztof Majchrzak', '2006', '红光与诅咒中的幽灵男人', 'The Cursed Specter', 'menace', ['nikki', 'lostgirl', 'visitor1', 'dorisside']),
   rabbit: P('Scott Coffey / Laura Harring / Naomi Watts', '2006', '情景喜剧里的穿西装兔头一家', 'Sitcom Rabbit Family', 'lodge', ['lostgirl', 'nikki']),
-  kingsley: P('Jeremy Irons', '2006', '《高空明日》英国导演', 'Film Director', 'guide', ['nikki', 'visitor1']),
+  kingsley: P('Jeremy Irons', '2006', '《高空明日》英国导演', 'Film Director', 'guide', ['nikki', 'visitor1', 'devon', 'freddieH']),
   visitor1: P('Grace Zabriskie', '2006', '带来古老寓言的神秘波兰邻居', 'Mysterious Neighbor', 'lodge', ['nikki', 'kingsley', 'phantom']),
+  devon: P('Justin Theroux', '2006', '《高空明日》男主角 / 比利·赛德', 'Actor / Billy Side', 'dreamer', ['nikki', 'kingsley', 'piotrek', 'dorisside']),
+  piotrek: P('Peter J. Lucas', '2006', '占有欲极强的波兰富豪丈夫', 'Nikki’s Husband', 'menace', ['nikki', 'devon', 'visitor1']),
+  freddieH: P('Harry Dean Stanton', '2006', '4 号摄影棚资深副导演 / 片场经理', 'Studio Manager', 'guide', ['kingsley', 'nikki', 'devon']),
+  dorisside: P('Julia Ormond', '2006', '仿佛被催眠的失魂妻子', 'Doris Side', 'dreamer', ['devon', 'nikki', 'phantom']),
 };
 
 /** 仅用于开发期与测试校验：确保 120 位角色档案齐全且关系 ID 有效 */

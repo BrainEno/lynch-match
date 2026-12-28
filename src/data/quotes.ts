@@ -733,4 +733,20 @@ export const CHARACTER_QUOTES: Record<string, CharacterQuote> = {
     sourceUrl: 'https://inland-empire.fandom.com/wiki/First_Visitor',
     sourceLabel: 'Inland Empire Wiki',
   },
+  al: {
+    quoteEn: 'You own a video camera, Fred?',
+    quoteZh: '你有摄像机吗，弗雷德？',
+    sceneZh: '《妖夜慌踪》（1997），观看门廊匿名录像带后盘问弗雷德',
+    sceneEn: 'Lost Highway (1997), videotape interrogation',
+    sourceUrl: 'https://en.wikiquote.org/wiki/Lost_Highway_(film)',
+    sourceLabel: 'Wikiquote',
+  },
+  devon: {
+    quoteEn: 'You ever get the feeling you saw something you weren’t supposed to see?',
+    quoteZh: '你有没有过那种感觉——好像看见了什么不该看见的东西？',
+    sceneZh: '《内陆帝国》（2006），在《高空明日》片场排练间隙',
+    sceneEn: 'Inland Empire (2006), on the soundstage',
+    sourceUrl: 'https://en.wikiquote.org/wiki/Inland_Empire_(film)',
+    sourceLabel: 'Wikiquote',
+  },
 };

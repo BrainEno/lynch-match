@@ -4147,3 +4147,88 @@ html.theme-red-room .skin-status-pill {
   color: #7ee2b0;
 }
 
+/* ============================================================================
+   倒计时 30 秒 / 10 秒高级字体动效与进度条情绪演进（无合成人声干扰）
+   ============================================================================ */
+.hud .stat-time {
+  position: relative;
+  padding: 2px 10px;
+  border: 1px solid transparent;
+  transition: border-color 0.35s ease, background-color 0.35s ease, box-shadow 0.35s ease;
+}
+.hud .stat-time b {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  transition: font-size 0.35s cubic-bezier(0.22, 1, 0.36, 1), color 0.35s ease, letter-spacing 0.35s ease, transform 0.25s ease;
+}
+.hud .stat-time.is-warn {
+  border-color: rgba(196, 30, 30, 0.36);
+  background: rgba(196, 30, 30, 0.06);
+}
+.hud .stat-time b.time-warn {
+  font-family: var(--serif);
+  font-size: 1.24rem;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.06em;
+  color: var(--vermilion);
+}
+.hud .stat-time.cue-30 {
+  animation: timeThresholdRing 1.8s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.hud .stat-time.cue-30 b.time-warn {
+  animation: timeThresholdScale 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.hud .stat-time.is-crit {
+  border-color: var(--vermilion);
+  background: rgba(196, 30, 30, 0.12);
+  box-shadow: 0 0 14px rgba(196, 30, 30, 0.24);
+}
+.hud .stat-time b.time-crit {
+  font-family: var(--serif);
+  font-size: 1.38rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #b5121b;
+  text-shadow: 0 0 10px rgba(196, 30, 30, 0.28);
+  animation: timeSecTick 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.timebar.warn > i {
+  background: linear-gradient(90deg, var(--ochre), var(--vermilion));
+}
+html.theme-red-room .hud .stat-time.is-warn {
+  border-color: rgba(255, 130, 110, 0.44);
+  background: rgba(224, 53, 69, 0.14);
+}
+html.theme-red-room .hud .stat-time b.time-warn {
+  color: #ff9c7d;
+  text-shadow: 0 0 10px rgba(255, 110, 90, 0.38);
+}
+html.theme-red-room .hud .stat-time.is-crit {
+  border-color: #ff5a67;
+  background: rgba(224, 53, 69, 0.24);
+  box-shadow: 0 0 18px rgba(255, 70, 90, 0.42);
+}
+html.theme-red-room .hud .stat-time b.time-crit {
+  color: #ff626e;
+  text-shadow: 0 0 14px rgba(255, 98, 110, 0.65);
+}
+@keyframes timeThresholdScale {
+  0% { transform: scale(1); }
+  28% { transform: scale(1.28); }
+  100% { transform: scale(1); }
+}
+@keyframes timeThresholdRing {
+  0% { box-shadow: 0 0 0 0 rgba(196, 30, 30, 0.55); }
+  50% { box-shadow: 0 0 0 8px rgba(196, 30, 30, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(196, 30, 30, 0); }
+}
+@keyframes timeSecTick {
+  0% { transform: scale(1.22); }
+  100% { transform: scale(1); }
+}
+@media (max-width: 720px) {
+  .hud .stat-time b.time-warn { font-size: 1.08rem; }
+  .hud .stat-time b.time-crit { font-size: 1.18rem; }
+}
+
