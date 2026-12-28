@@ -8,8 +8,9 @@
 export function sendPageview(path: string, locale: 'zh' | 'en'): void {
   try {
     if (typeof window === 'undefined' || typeof fetch !== 'function') return;
+    if ('__TAURI_INTERNALS__' in window || '__TAURI__' in window) return;
     const host = window.location.hostname;
-    if (host === 'localhost' || host === '127.0.0.1') return;
+    if (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.localhost')) return;
 
     const nav = navigator as Navigator & { globalPrivacyControl?: boolean };
     if (nav.doNotTrack === '1' || nav.globalPrivacyControl === true) return;

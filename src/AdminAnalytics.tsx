@@ -24,14 +24,37 @@ interface Summary {
   countries: MetricRow[];
 }
 
+interface ReleaseAsset {
+  name: string;
+  download_count: number;
+}
+
+interface ReleaseItem {
+  tag_name: string;
+  assets: ReleaseAsset[];
+}
+
 export function AdminAnalytics({ lang, onBack }: { lang: Lang; onBack: () => void }) {
   const s = t(lang);
+  const en = lang === 'en';
   const [token, setToken] = useState('');
   const [savedToken, setSavedToken] = useState<string | null>(null);
   const [days, setDays] = useState<7 | 30 | 90>(30);
   const [data, setData] = useState<Summary | null>(null);
+  const [releases, setReleases] = useState<ReleaseItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  const loadReleases = useCallback(async () => {
+    try {
+      const res = await fetch('https://api.github.com/repos/BrainEno/lynch-match/releases');
+      if (!res.ok) return;
+      const json = (await res.json()) as ReleaseItem[];
+      if (Array.isArray(json)) setReleases(json);
+    } catch {
+      /* optional release download stats */
+    }
+  }, []);
 
   const load = useCallback(
     async (tok: string, rangeDays: number) => {
@@ -59,13 +82,14 @@ export function AdminAnalytics({ lang, onBack }: { lang: Lang; onBack: () => voi
         const json = (await res.json()) as Summary;
         setSavedToken(tok);
         setData(json);
+        void loadReleases();
       } catch {
         setError(s.adminUnavail);
       } finally {
         setLoading(false);
       }
     },
-    [s.adminUnavail],
+    [s.adminUnavail, loadReleases],
   );
 
   const exportCsv = async () => {
@@ -78,7 +102,7 @@ export function AdminAnalytics({ lang, onBack }: { lang: Lang; onBack: () => voi
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `red-room-analytics-${days}d.csv`;
+    a.download = `lynch-match-stats-${days}d.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -234,6 +258,40 @@ export function AdminAnalytics({ lang, onBack }: { lang: Lang; onBack: () => voi
                 </tbody>
               </table>
             </div>
+
+            {releases && releases.length > 0 && (() => {
+              const totalDl = releases.reduce(
+                (sum, rel) => sum + rel.assets.reduce((a, x) => a + (x.download_count || 0), 0),
+                0,
+              );
+              return (
+                <div className="panel admin-table-card">
+                  <h4>
+                    {en ? `GitHub Release Downloads (${totalDl} total)` : `GitHub 发行版下载量（累计 ${totalDl} 次）`}
+                  </h4>
+                  <table className="admin-table">
+                    <thead>
+                      <tr>
+                        <th>{en ? 'Release / Asset' : '版本 / 安装包'}</th>
+                        <th>{en ? 'Downloads' : '下载次数'}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {releases.flatMap((rel) =>
+                        rel.assets.map((asset) => (
+                          <tr key={`${rel.tag_name}-${asset.name}`}>
+                            <td>
+                              {rel.tag_name} · {asset.name}
+                            </td>
+                            <td>{asset.download_count}</td>
+                          </tr>
+                        )),
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              );
+            })()}
           </div>
         )}
       </div>
