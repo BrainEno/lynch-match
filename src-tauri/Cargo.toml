@@ -1,6 +1,6 @@
 [package]
 name = "red-room-link"
-version = "1.0.0"
+version = "1.0.1"
 description = "红房间连连看 · The Red Room Link（离线，桌面端与移动端）"
 authors = ["BrainEno"]
 edition = "2021"

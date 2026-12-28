@@ -32,6 +32,7 @@ export function CaseBoard({ profile, onBack }: Props) {
   const memWins = mem?.wins ?? 0;
   const memSizes = Object.keys(mem?.best ?? {}).length;
   const dossier = profile.progress.dossier ?? emptyDossier();
+  const exp = profile.expeditionBest;
 
   const achievements: Ach[] = [
     { id: 'l1', name: '第一杯咖啡', desc: '通关第 1 关', ok: (profile.stars[1] || 0) > 0 },
@@ -70,6 +71,8 @@ export function CaseBoard({ profile, onBack }: Props) {
     { id: 'qmarathon', name: '长夜漫漫', desc: '马拉松模式单局 3000 分', ok: quizBest(quiz, 'marathon') >= 3000 },
     { id: 'd30', name: '晨昏不分', desc: '每日挑战连续 30 天', ok: profile.progress.daily.longest >= 30 },
     { id: 'p7', name: '四重梦境 ×7', desc: '连续 7 天完成四种每日挑战', ok: longestPerfectRun(profile.progress.daily) >= 7 },
+    { id: 'exp1', name: '穿越红幕', desc: '通关一次红房间四夜远征', ok: (exp?.wins ?? 0) >= 1 },
+    { id: 'exp3', name: '黑屋常客', desc: '累计通关 3 次四夜远征', ok: (exp?.wins ?? 0) >= 3 },
   ];
 
   const got = achievements.filter((a) => a.ok).length;
@@ -132,6 +135,14 @@ export function CaseBoard({ profile, onBack }: Props) {
             <div className="case-line"><span>已结案</span><b>{dossier.wins} 桩</b></div>
             <div className="case-line"><span>最长连击</span><b>×{dossier.bestStreak}</b></div>
             <div className="case-line"><span>指认正确率</span><b>{dossier.rounds > 0 ? Math.round((dossier.correct / dossier.rounds) * 100) : 0}%</b></div>
+          </section>
+
+          <section className="case-card">
+            <div className="eyebrow">EXPEDITION · 红房间四夜远征</div>
+            <div className="case-big">{exp?.wins ?? 0} <span className="case-big-sub">次通关</span></div>
+            <div className="case-line"><span>最远抵达</span><b>第 {exp?.bestNight ?? 0} / 4 夜</b></div>
+            <div className="case-line"><span>最高总分</span><b>{exp?.bestScore ?? 0}</b></div>
+            <div className="case-line"><span>累计出征</span><b>{exp?.runs ?? 0} 次</b></div>
           </section>
         </div>
 

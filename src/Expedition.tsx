@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { preloadBoardGrid, preloadWithTimeout } from './art/preload';
 import { Portrait } from './art/Sprite';
 import { audio } from './audio';
 import { dateKey } from './daily';
@@ -9,7 +10,9 @@ import {
   calcExpeditionTickets,
   draftTalismans,
   EXPEDITION_NIGHTS,
+  projectExpeditionPath,
   TALISMAN_MAP,
+  type BoardMetrics,
   type Talisman,
   type TalismanId,
 } from './expedition/logic';
@@ -24,6 +27,8 @@ import {
   type Pt,
 } from './game';
 import { getLang } from './i18n';
+import { SettingsPanel } from './SettingsPanel';
+import { ShareCard } from './ShareCard';
 import { addCredits, addRecent, recordExpeditionResult, type Save } from './storage';
 
 type Phase = 'intro' | 'playing' | 'draft' | 'victory' | 'defeat';
@@ -55,6 +60,17 @@ function driftTwoTiles(g: Grid): Grid {
   next[r2][c2] = tmp;
   return next;
 }
+
+const EMPTY_METRICS: BoardMetrics = {
+  w: 0,
+  h: 0,
+  padLeft: 14,
+  padRight: 14,
+  padTop: 14,
+  padBottom: 14,
+  gapX: 5,
+  gapY: 5,
+};
 
 export function Expedition({
   profile,
@@ -92,22 +108,66 @@ export function Expedition({
   const [notice, setNotice] = useState<string>('');
   const [earnedTickets, setEarnedTickets] = useState<number>(0);
   const [nightsCleared, setNightsCleared] = useState<number>(0);
+  const [paused, setPaused] = useState<boolean>(false);
+  const [showSet, setShowSet] = useState<boolean>(false);
+  const [loadingNight, setLoadingNight] = useState<boolean>(false);
+  const [sharing, setSharing] = useState<boolean>(false);
+  const [timeMilestone, setTimeMilestone] = useState<30 | 10 | 5 | null>(null);
+  const [timeMilestoneKey, setTimeMilestoneKey] = useState<number>(0);
 
   const warned30Ref = useRef(false);
-  const lastTickSecRef = useRef(11);
+  const warned10Ref = useRef(false);
+  const warned5Ref = useRef(false);
   const lastMatchAtRef = useRef(0);
+  const resolvingRef = useRef(false);
+  const finishedRef = useRef(false);
+  const matchTimerRef = useRef<number | null>(null);
+  const timeLeftRef = useRef(0);
+  const corruptLeftRef = useRef(0);
+  const totalScoreRef = useRef(0);
+  const talismansRef = useRef<TalismanId[]>([]);
+  const nightIdxRef = useRef(0);
+
+  timeLeftRef.current = timeLeft;
+  corruptLeftRef.current = corruptLeft;
+  totalScoreRef.current = totalScore;
+  talismansRef.current = talismans;
+  nightIdxRef.current = nightIdx;
+
   const boardRef = useRef<HTMLDivElement | null>(null);
-  const [boardPx, setBoardPx] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const [boardMetrics, setBoardMetrics] = useState<BoardMetrics>(EMPTY_METRICS);
 
   const night = EXPEDITION_NIGHTS[nightIdx] ?? EXPEDITION_NIGHTS[0];
   const mods = useMemo(() => aggregateTalismans(talismans), [talismans]);
 
   useEffect(() => {
+    return () => {
+      if (matchTimerRef.current !== null) {
+        window.clearTimeout(matchTimerRef.current);
+        matchTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     const el = boardRef.current;
     if (!el) return;
     const sync = () => {
-      const r = el.getBoundingClientRect();
-      setBoardPx({ w: r.width, h: r.height });
+      const cs = window.getComputedStyle(el);
+      const num = (v: string, fallback: number) => {
+        const parsed = parseFloat(v);
+        return Number.isFinite(parsed) ? parsed : fallback;
+      };
+      setBoardMetrics({
+        w: el.clientWidth,
+        h: el.clientHeight,
+        padLeft: num(cs.paddingLeft, 14),
+        padRight: num(cs.paddingRight, 14),
+        padTop: num(cs.paddingTop, 14),
+        padBottom: num(cs.paddingBottom, 14),
+        gapX: num(cs.columnGap || cs.gap, 5),
+        gapY: num(cs.rowGap || cs.gap, 5),
+      });
     };
     sync();
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null;
@@ -129,47 +189,89 @@ export function Expedition({
     return () => clearTimeout(id);
   }, [notice]);
 
-  const startNight = useCallback((idx: number, owned: TalismanId[]) => {
-    const n = EXPEDITION_NIGHTS[idx];
-    const m = aggregateTalismans(owned);
-    const b = buildGrid(n.level);
-    const pairs = countTiles(b) / 2;
-    const totalT = Math.round(pairs * n.level.spp) + m.extraTime;
-    setNightIdx(idx);
-    setGrid(b);
-    setSel(null);
-    setHintPair(null);
-    setPath(null);
-    setTimeLeft(totalT);
-    setMaxTime(totalT);
-    setCombo(0);
-    setHints(n.level.hints + m.extraHints);
-    setShuffles(n.level.shuffles + m.extraShuffles);
-    setCoffee(n.level.coffee + m.extraCoffee);
-    setFrozenUntil(0);
-    setDark(false);
-    setCorruptKey(null);
-    setCorruptLeft(0);
-    setShieldLeft(m.mistakeShield);
-    warned30Ref.current = false;
-    lastTickSecRef.current = 11;
-    lastMatchAtRef.current = Date.now();
-    setPhase('playing');
-  }, []);
+  useEffect(() => {
+    if (timeMilestone === null) return;
+    const id = window.setTimeout(() => setTimeMilestone(null), 950);
+    return () => clearTimeout(id);
+  }, [timeMilestone, timeMilestoneKey]);
+
+  const startNight = useCallback(
+    async (idx: number, owned: TalismanId[]) => {
+      if (matchTimerRef.current !== null) {
+        window.clearTimeout(matchTimerRef.current);
+        matchTimerRef.current = null;
+      }
+      resolvingRef.current = false;
+      finishedRef.current = false;
+
+      const n = EXPEDITION_NIGHTS[idx];
+      const m = aggregateTalismans(owned);
+      const b = buildGrid(n.level);
+      const pairs = countTiles(b) / 2;
+      const totalT = Math.round(pairs * n.level.spp) + m.extraTime;
+
+      setLoadingNight(true);
+      await preloadWithTimeout(preloadBoardGrid(b, profile.equippedSkins), 1800);
+      setLoadingNight(false);
+
+      setNightIdx(idx);
+      nightIdxRef.current = idx;
+      setGrid(b);
+      setSel(null);
+      setHintPair(null);
+      setPath(null);
+      setTimeLeft(totalT);
+      timeLeftRef.current = totalT;
+      setMaxTime(totalT);
+      setCombo(0);
+      setHints(n.level.hints + m.extraHints);
+      setShuffles(n.level.shuffles + m.extraShuffles);
+      setCoffee(n.level.coffee + m.extraCoffee);
+      setFrozenUntil(0);
+      setDark(false);
+      setCorruptKey(null);
+      setCorruptLeft(0);
+      corruptLeftRef.current = 0;
+      setShieldLeft(m.mistakeShield);
+      setPaused(false);
+      setShowSet(false);
+      setTimeMilestone(null);
+      warned30Ref.current = false;
+      warned10Ref.current = false;
+      warned5Ref.current = false;
+      lastMatchAtRef.current = Date.now();
+      setPhase('playing');
+    },
+    [profile.equippedSkins],
+  );
 
   const beginExpedition = () => {
+    if (loadingNight) return;
     const seed = (Date.now() & 0x7fffffff) || 43025;
     setRunSeed(seed);
     setTalismans([]);
+    talismansRef.current = [];
     setTotalScore(0);
+    totalScoreRef.current = 0;
     setMaxCombo(0);
     setNightsCleared(0);
     setEarnedTickets(0);
-    startNight(0, []);
+    setSharing(false);
+    void startNight(0, []);
   };
 
   const finishRun = useCallback(
     (won: boolean, cleared: number, finalScore: number, owned: TalismanId[]) => {
+      if (finishedRef.current) return;
+      finishedRef.current = true;
+      if (matchTimerRef.current !== null) {
+        window.clearTimeout(matchTimerRef.current);
+        matchTimerRef.current = null;
+      }
+      resolvingRef.current = false;
+      setPaused(false);
+      setShowSet(false);
+
       const m = aggregateTalismans(owned);
       const tickets = calcExpeditionTickets(cleared, finalScore, m);
       setEarnedTickets(tickets);
@@ -179,10 +281,11 @@ export function Expedition({
       else audio.lose();
 
       const today = dateKey();
+      const reached = Math.max(cleared, won ? 4 : nightIdxRef.current + 1);
       onProfile((p) => {
         let next = addCredits(p, tickets);
         next = recordExpeditionResult(next, {
-          nightReached: Math.max(cleared, won ? 4 : nightIdx + 1),
+          nightReached: reached,
           won,
           score: finalScore,
         });
@@ -194,8 +297,8 @@ export function Expedition({
               ? 'All 4 Nights Cleared'
               : '全四夜生还'
             : lang === 'en'
-              ? `Reached Night ${nightIdx + 1}/4`
-              : `止步第 ${nightIdx + 1} / 4 夜`,
+              ? `Reached Night ${nightIdxRef.current + 1}/4`
+              : `止步第 ${nightIdxRef.current + 1} / 4 夜`,
           score: finalScore,
           stars: won ? 3 : cleared >= 2 ? 2 : cleared >= 1 ? 1 : 0,
           lines: [
@@ -208,35 +311,46 @@ export function Expedition({
         return next;
       });
     },
-    [lang, nightIdx, onProfile],
+    [lang, onProfile],
   );
 
-  // 主计时器：倒计时 + 30s 语音提醒 + 最后 10 秒滴答 + 停电 + 换位 + 腐化
+  // 主计时器：倒计时 + 30/10/5s 清脆提示铃声与数字闪烁 + 停电 + 换位 + 腐化（暂停或打开设置时自动冻结）
   useEffect(() => {
-    if (phase !== 'playing') return;
+    if (phase !== 'playing' || paused || showSet || loadingNight) return;
     let tickCount = 0;
     const id = window.setInterval(() => {
+      if (finishedRef.current) return;
       const now = Date.now();
       const frozen = now < frozenUntil;
       tickCount += 1;
 
       if (!frozen) {
-        setTimeLeft((prev) => {
-          const next = Math.max(0, prev - 0.25);
-          if (next > 0 && next <= 30 && !warned30Ref.current) {
-            warned30Ref.current = true;
-            audio.lowTimeVoice(lang === 'en' ? 'Thirty seconds remaining' : '还剩三十秒', lang);
-          }
-          const sec = Math.ceil(next);
-          if (sec >= 1 && sec <= 10 && sec < lastTickSecRef.current) {
-            lastTickSecRef.current = sec;
-            audio.countdownTick(sec);
-          }
-          if (next <= 0) {
-            finishRun(false, nightIdx, totalScore, talismans);
-          }
-          return next;
-        });
+        const nextTime = Math.max(0, timeLeftRef.current - 0.25);
+        timeLeftRef.current = nextTime;
+        setTimeLeft(nextTime);
+
+        let milestone: 30 | 10 | 5 | null = null;
+        if (nextTime > 0 && nextTime <= 30 && !warned30Ref.current) {
+          warned30Ref.current = true;
+          milestone = 30;
+        }
+        if (nextTime > 0 && nextTime <= 10 && !warned10Ref.current) {
+          warned10Ref.current = true;
+          milestone = 10;
+        }
+        if (nextTime > 0 && nextTime <= 5 && !warned5Ref.current) {
+          warned5Ref.current = true;
+          milestone = 5;
+        }
+        if (milestone !== null) {
+          audio.milestoneBell(milestone);
+          setTimeMilestone(milestone);
+          setTimeMilestoneKey((k) => k + 1);
+        }
+        if (nextTime <= 0) {
+          finishRun(false, nightIdxRef.current, totalScoreRef.current, talismansRef.current);
+          return;
+        }
       }
 
       if (night.level.blackout > 0 && tickCount % 4 === 0 && !frozen) {
@@ -248,34 +362,36 @@ export function Expedition({
         }
       }
 
-      if (night.level.drift > 0 && tickCount % (night.level.drift * 4) === 0 && !frozen) {
+      if (night.level.drift > 0 && tickCount % (night.level.drift * 4) === 0 && !frozen && !resolvingRef.current) {
         setGrid((g) => driftTwoTiles(g));
         setSel(null);
+        setHintPair(null);
+        showToast(lang === 'en' ? 'Doppelganger shift! Two cards swapped.' : '分身换位：棋盘上有两张牌交换了位置');
       }
 
-      if ((night.level.corrupt ?? 0) > 0 && !frozen) {
-        setCorruptLeft((cl) => {
-          if (cl > 0) {
-            const nxt = cl - 0.25;
-            if (nxt <= 0) {
-              setCorruptKey(null);
-              setTimeLeft((t) => Math.max(1, t - 4));
-              audio.warn();
-              showToast(lang === 'en' ? 'Corruption drained −4s!' : '红幕腐化超时 −4 秒');
-              return 0;
-            }
-            return nxt;
-          }
-          return 0;
-        });
+      if ((night.level.corrupt ?? 0) > 0 && !frozen && corruptLeftRef.current > 0) {
+        const nxt = corruptLeftRef.current - 0.25;
+        if (nxt <= 0) {
+          corruptLeftRef.current = 0;
+          setCorruptLeft(0);
+          setCorruptKey(null);
+          const penalized = Math.max(1, timeLeftRef.current - 4);
+          timeLeftRef.current = penalized;
+          setTimeLeft(penalized);
+          audio.corruptExpire();
+          showToast(lang === 'en' ? 'Corruption drained −4s!' : '红幕腐化超时 −4 秒');
+        } else {
+          corruptLeftRef.current = nxt;
+          setCorruptLeft(nxt);
+        }
       }
     }, 250);
     return () => clearInterval(id);
-  }, [phase, frozenUntil, night, dark, nightIdx, totalScore, talismans, lang, finishRun, showToast]);
+  }, [phase, paused, showSet, loadingNight, frozenUntil, night, dark, lang, finishRun, showToast]);
 
-  // 定期生成红幕腐化目标
+  // 定期生成红幕腐化目标（暂停时暂停计时）
   useEffect(() => {
-    if (phase !== 'playing' || !(night.level.corrupt ?? 0)) return;
+    if (phase !== 'playing' || paused || showSet || loadingNight || !(night.level.corrupt ?? 0)) return;
     if (corruptKey) return;
     const waitMs = Math.max(5000, ((night.level.corrupt ?? 12) - 4) * 1000);
     const id = window.setTimeout(() => {
@@ -290,15 +406,17 @@ export function Expedition({
       }
       if (candidates.length > 0) {
         const pick = candidates[Math.floor(Math.random() * candidates.length)];
+        const windowSec = 10 + mods.corruptWindowBonus;
         setCorruptKey(pick);
-        setCorruptLeft(10 + mods.corruptWindowBonus);
+        corruptLeftRef.current = windowSec;
+        setCorruptLeft(windowSec);
       }
     }, waitMs);
     return () => clearTimeout(id);
-  }, [phase, night, corruptKey, grid, mods.corruptWindowBonus]);
+  }, [phase, paused, showSet, loadingNight, night, corruptKey, grid, mods.corruptWindowBonus]);
 
   const handleTileClick = (r: number, c: number) => {
-    if (phase !== 'playing') return;
+    if (phase !== 'playing' || paused || showSet || loadingNight || resolvingRef.current) return;
     const cell = grid[r]?.[c];
     if (!cell || cell.wall) return;
     if (cell.veil) {
@@ -347,7 +465,8 @@ export function Expedition({
       return;
     }
 
-    // 匹配成功！
+    // 匹配成功！锁住点击直到 180ms 连线展示完毕，避免连点破坏棋盘状态
+    resolvingRef.current = true;
     const nextCombo = combo + 1;
     setCombo(nextCombo);
     setMaxCombo((m) => Math.max(m, nextCombo));
@@ -359,20 +478,25 @@ export function Expedition({
     const purified = corruptKey !== null && (corruptKey === k1 || corruptKey === k2);
     if (purified) {
       setCorruptKey(null);
+      corruptLeftRef.current = 0;
       setCorruptLeft(0);
     }
 
     const basePts = 120 + nextCombo * 25 + mods.matchBonusScore + (purified ? 250 + mods.purifyBonusScore : 0);
     const gained = Math.round(basePts * mods.scoreMult);
     const nextScore = totalScore + gained;
+    totalScoreRef.current = nextScore;
     setTotalScore(nextScore);
 
     let bonusTime = 0;
     if (purified) bonusTime += 3 + mods.purifyBonusTime;
     if (nextCombo >= 3 && mods.comboTimeBonus > 0) bonusTime += mods.comboTimeBonus;
     if (bonusTime > 0) {
-      setTimeLeft((t) => Math.min(maxTime + 30, t + bonusTime));
+      const boosted = Math.min(maxTime + 30, timeLeftRef.current + bonusTime);
+      timeLeftRef.current = boosted;
+      setTimeLeft(boosted);
       if (purified) {
+        audio.rescue();
         showToast(
           lang === 'en'
             ? `Purified! +${250 + mods.purifyBonusScore} pts & +${3 + mods.purifyBonusTime}s`
@@ -381,7 +505,7 @@ export function Expedition({
       }
     }
 
-    audio.match(nextCombo);
+    if (!purified) audio.match(nextCombo);
     setPath(p);
     setSel(null);
     setHintPair(null);
@@ -395,19 +519,22 @@ export function Expedition({
       seen: { ...prof.seen, [matchedId]: (prof.seen[matchedId] ?? 0) + 1 },
     }));
 
-    window.setTimeout(() => {
+    matchTimerRef.current = window.setTimeout(() => {
+      matchTimerRef.current = null;
+      resolvingRef.current = false;
       setPath(null);
       const left = countTiles(afterG);
       if (left === 0) {
-        const nextCleared = nightIdx + 1;
+        const nextCleared = nightIdxRef.current + 1;
         setNightsCleared(nextCleared);
-        const clearScore = nextScore + Math.round(timeLeft * 20);
+        const clearScore = nextScore + Math.round(timeLeftRef.current * 20);
+        totalScoreRef.current = clearScore;
         setTotalScore(clearScore);
         if (nextCleared >= EXPEDITION_NIGHTS.length) {
-          finishRun(true, 4, clearScore, talismans);
+          finishRun(true, 4, clearScore, talismansRef.current);
         } else {
           audio.lucid();
-          const choices = draftTalismans(talismans, runSeed + nextCleared * 7919, 3);
+          const choices = draftTalismans(talismansRef.current, runSeed + nextCleared * 7919, 3);
           setDraftChoices(choices);
           setPhase('draft');
         }
@@ -425,7 +552,7 @@ export function Expedition({
   };
 
   const useHint = () => {
-    if (phase !== 'playing' || hints <= 0) return;
+    if (phase !== 'playing' || paused || showSet || resolvingRef.current || hints <= 0) return;
     const mv = findMove(grid);
     if (!mv) return;
     setHints((h) => h - 1);
@@ -434,7 +561,7 @@ export function Expedition({
   };
 
   const useShuffle = () => {
-    if (phase !== 'playing' || shuffles <= 0) return;
+    if (phase !== 'playing' || paused || showSet || resolvingRef.current || shuffles <= 0) return;
     setShuffles((s) => s - 1);
     setGrid((g) => shuffleGrid(g, night.level.gravity));
     setSel(null);
@@ -443,7 +570,7 @@ export function Expedition({
   };
 
   const useCoffee = () => {
-    if (phase !== 'playing' || coffee <= 0) return;
+    if (phase !== 'playing' || paused || showSet || coffee <= 0) return;
     setCoffee((c) => c - 1);
     setFrozenUntil(Date.now() + 10000);
     audio.coffee();
@@ -451,21 +578,26 @@ export function Expedition({
   };
 
   const pickTalisman = (id: TalismanId) => {
+    if (loadingNight) return;
     const nextOwned = [...talismans, id];
     setTalismans(nextOwned);
+    talismansRef.current = nextOwned;
     audio.coffee();
-    startNight(nightIdx + 1, nextOwned);
+    void startNight(nightIdx + 1, nextOwned);
   };
 
   const rows = grid.length;
   const cols = grid[0]?.length ?? 0;
 
-  const polylinePoints = useMemo(() => {
-    if (!path || !rows || !cols || !boardPx.w || !boardPx.h) return '';
-    const cw = boardPx.w / cols;
-    const ch = boardPx.h / rows;
-    return path.map(([pr, pc]) => `${(pc + 0.5) * cw},${(pr + 0.5) * ch}`).join(' ');
-  }, [path, rows, cols, boardPx]);
+  const projectedPts = useMemo(() => {
+    if (!path || !rows || !cols || !boardMetrics.w || !boardMetrics.h) return [];
+    return projectExpeditionPath(path, rows, cols, boardMetrics);
+  }, [path, rows, cols, boardMetrics]);
+
+  const polylinePoints = useMemo(
+    () => projectedPts.map((pt) => `${pt.x},${pt.y}`).join(' '),
+    [projectedPts],
+  );
 
   const urgent = phase === 'playing' && timeLeft <= 30 && timeLeft > 0;
   const best = profile.expeditionBest;
@@ -480,9 +612,40 @@ export function Expedition({
           <div className="eyebrow">RED ROOM EXPEDITION</div>
           <h2>{lang === 'en' ? 'Four-Night Gauntlet' : '红房间四夜远征'}</h2>
         </div>
-        <div className="stat">
-          {lang === 'en' ? 'BEST' : '最佳'} <b>{best?.wins ? `${best.wins} 通关` : `第 ${best?.bestNight ?? 0} 夜`}</b>
-        </div>
+        {phase === 'playing' ? (
+          <div className="row" style={{ margin: 0, gap: 6 }}>
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => setPaused((p) => !p)}
+            >
+              {paused ? (lang === 'en' ? 'Resume' : '继续') : (lang === 'en' ? 'Pause' : '暂停')}
+            </button>
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => {
+                setPaused(true);
+                setShowSet(true);
+              }}
+            >
+              {lang === 'en' ? 'Settings' : '设置'}
+            </button>
+          </div>
+        ) : (
+          <div className="stat">
+            {lang === 'en' ? 'BEST' : '最佳'}{' '}
+            <b>
+              {best?.wins
+                ? lang === 'en'
+                  ? `${best.wins} Wins`
+                  : `${best.wins} 通关`
+                : lang === 'en'
+                  ? `Night ${best?.bestNight ?? 0}`
+                  : `第 ${best?.bestNight ?? 0} 夜`}
+            </b>
+          </div>
+        )}
       </div>
 
       {phase === 'intro' && (
@@ -503,8 +666,14 @@ export function Expedition({
             ))}
           </div>
           <div className="exp-actions">
-            <button type="button" className="btn primary" onClick={beginExpedition}>
-              {lang === 'en' ? 'Enter Night I →' : '踏入第一夜 →'}
+            <button type="button" className="btn primary" disabled={loadingNight} onClick={beginExpedition}>
+              {loadingNight
+                ? lang === 'en'
+                  ? 'Preparing Portraits…'
+                  : '正在预加载卡面…'
+                : lang === 'en'
+                  ? 'Enter Night I →'
+                  : '踏入第一夜 →'}
             </button>
           </div>
         </div>
@@ -517,7 +686,14 @@ export function Expedition({
               <span>{lang === 'en' ? night.titleEn : night.titleZh}</span>
               <b>{night.night} / 4</b>
             </div>
-            <div className={'exp-hud-item' + (urgent ? ' timer-urgent' : '')}>
+            <div
+              key={timeMilestone !== null ? `ms-${timeMilestoneKey}` : 'ms-idle'}
+              className={
+                'exp-hud-item' +
+                (urgent ? ' timer-urgent' : '') +
+                (timeMilestone !== null ? ` timer-milestone-flash ms-${timeMilestone}` : '')
+              }
+            >
               <span>{lang === 'en' ? 'TIME' : '倒计时'}</span>
               <b>{fmtTime(timeLeft)}</b>
             </div>
@@ -577,26 +753,59 @@ export function Expedition({
                     aria-label={vis && ch ? (lang === 'en' ? ch.en : ch.zh) : 'Hidden'}
                   >
                     {vis ? <Portrait id={cell.t} className="art" /> : <span className="veil-mark">?</span>}
-                    {isCorrupt && <span className="exp-corrupt-badge">{Math.ceil(corruptLeft)}s</span>}
+                    {isCorrupt && <span className="exp-corrupt-badge">⏳ {Math.ceil(corruptLeft)}s</span>}
                   </button>
                 );
               }),
             )}
             {polylinePoints && (
-              <svg className="exp-path-svg" viewBox={`0 0 ${boardPx.w} ${boardPx.h}`} aria-hidden="true">
-                <polyline points={polylinePoints} fill="none" stroke="var(--vermilion)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+              <svg
+                className="exp-path-svg"
+                viewBox={`0 0 ${boardMetrics.w} ${boardMetrics.h}`}
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <polyline
+                  points={polylinePoints}
+                  fill="none"
+                  stroke="rgba(255, 224, 176, 0.55)"
+                  strokeWidth="8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <polyline
+                  points={polylinePoints}
+                  fill="none"
+                  stroke="var(--vermilion)"
+                  strokeWidth="3.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                {projectedPts.length >= 2 && (
+                  <>
+                    <circle cx={projectedPts[0].x} cy={projectedPts[0].y} r="5" fill="#fff" stroke="var(--vermilion)" strokeWidth="2.5" />
+                    <circle
+                      cx={projectedPts[projectedPts.length - 1].x}
+                      cy={projectedPts[projectedPts.length - 1].y}
+                      r="5"
+                      fill="#fff"
+                      stroke="var(--vermilion)"
+                      strokeWidth="2.5"
+                    />
+                  </>
+                )}
               </svg>
             )}
           </div>
 
           <div className="exp-tools">
-            <button type="button" className="btn sm" disabled={hints <= 0} onClick={useHint}>
+            <button type="button" className="btn sm" disabled={hints <= 0 || paused} onClick={useHint}>
               {lang === 'en' ? 'Hint' : '提示'} ({hints})
             </button>
-            <button type="button" className="btn sm" disabled={shuffles <= 0} onClick={useShuffle}>
+            <button type="button" className="btn sm" disabled={shuffles <= 0 || paused} onClick={useShuffle}>
               {lang === 'en' ? 'Shuffle' : '洗牌'} ({shuffles})
             </button>
-            <button type="button" className="btn sm" disabled={coffee <= 0} onClick={useCoffee}>
+            <button type="button" className="btn sm" disabled={coffee <= 0 || paused} onClick={useCoffee}>
               {lang === 'en' ? 'Coffee' : '黑咖啡'} ({coffee})
             </button>
             <button type="button" className="btn sm" onClick={() => finishRun(false, nightIdx, totalScore, talismans)}>
@@ -618,6 +827,7 @@ export function Expedition({
                 key={tl.id}
                 type="button"
                 className="exp-draft-card"
+                disabled={loadingNight}
                 onClick={() => pickTalisman(tl.id)}
               >
                 <div className="exp-draft-mark">{tl.mark}</div>
@@ -672,11 +882,90 @@ export function Expedition({
             <button type="button" className="btn" onClick={onBack}>
               {lang === 'en' ? 'Back to Title' : '返回首页'}
             </button>
+            <button type="button" className="btn" onClick={() => setSharing(true)}>
+              {lang === 'en' ? 'Share Run' : '分享战绩'}
+            </button>
             <button type="button" className="btn primary" onClick={beginExpedition}>
               {lang === 'en' ? 'Run Again' : '再来一轮远征'}
             </button>
           </div>
         </div>
+      )}
+
+      {phase === 'playing' && paused && !showSet && (
+        <div className="overlay">
+          <div className="panel">
+            <div className="eyebrow">PAUSED</div>
+            <h2>{lang === 'en' ? 'Expedition Paused' : '远征已暂停'}</h2>
+            <p>{lang === 'en' ? 'The timer and Red Room hazards are frozen while paused.' : '计时器、停电与红幕腐化均已冻结。'}</p>
+            <div className="row">
+              <button type="button" className="btn" onClick={() => setShowSet(true)}>
+                {lang === 'en' ? 'Settings' : '打开设置'}
+              </button>
+              <button type="button" className="btn primary" onClick={() => setPaused(false)}>
+                {lang === 'en' ? 'Resume' : '继续远征'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showSet && (
+        <div className="overlay">
+          <div className="panel">
+            <button
+              type="button"
+              className="close"
+              onClick={() => {
+                setShowSet(false);
+                setPaused(false);
+              }}
+              aria-label={lang === 'en' ? 'Close' : '关闭'}
+            >
+              ✕
+            </button>
+            <div className="eyebrow">SETTINGS</div>
+            <h2>{lang === 'en' ? 'Settings' : '设置'}</h2>
+            <SettingsPanel profile={profile} onProfile={onProfile} />
+            <div className="row">
+              <button
+                type="button"
+                className="btn primary sm"
+                onClick={() => {
+                  setShowSet(false);
+                  setPaused(false);
+                }}
+              >
+                {lang === 'en' ? 'Done & Resume' : '完成并继续'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {sharing && (
+        <ShareCard
+          info={{
+            kind: 'link',
+            title: lang === 'en' ? 'Red Room Expedition' : '红房间四夜远征',
+            subtitle:
+              phase === 'victory'
+                ? lang === 'en'
+                  ? 'ALL 4 NIGHTS CLEARED'
+                  : '四夜远征生还'
+                : lang === 'en'
+                  ? `NIGHT ${nightIdx + 1} / 4`
+                  : `止步第 ${nightIdx + 1} / 4 夜`,
+            score: totalScore,
+            stars: phase === 'victory' ? 3 : nightsCleared >= 2 ? 2 : nightsCleared >= 1 ? 1 : 0,
+            lines: [
+              `${lang === 'en' ? 'Nights Cleared' : '通过夜数'}：${nightsCleared} / 4`,
+              `${lang === 'en' ? 'Max Combo' : '最高连击'}：×${maxCombo} · ${lang === 'en' ? 'Relics' : '遗物'} ${talismans.length}`,
+            ],
+            date: dateKey(),
+          }}
+          onClose={() => setSharing(false)}
+        />
       )}
     </div>
   );

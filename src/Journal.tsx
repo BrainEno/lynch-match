@@ -218,6 +218,28 @@ export function Journal({ profile, onBack, onReplayDaily }: {
               <b>{Object.values(profile.progress.levels).filter((r) => r.clears > 0).length}</b>
               <em>关通关 · {Object.values(profile.progress.levels).reduce((a, r) => a + r.bestStars, 0)} 颗星 / 共 {LEVELS.length * 3}</em>
             </div>
+            <button
+              className="journal-best"
+              onClick={() =>
+                (profile.expeditionBest?.runs ?? 0) > 0 &&
+                setSharing({
+                  kind: 'link',
+                  title: '红房间四夜远征 · 纪录',
+                  subtitle: 'RED ROOM EXPEDITION · PERSONAL BEST',
+                  score: profile.expeditionBest?.bestScore ?? 0,
+                  stars: (profile.expeditionBest?.wins ?? 0) > 0 ? 3 : (profile.expeditionBest?.bestNight ?? 0) >= 2 ? 2 : 1,
+                  lines: [
+                    `通关 ${profile.expeditionBest?.wins ?? 0} 次 · 最远第 ${profile.expeditionBest?.bestNight ?? 0} / 4 夜`,
+                    `累计出征 ${profile.expeditionBest?.runs ?? 0} 次`,
+                  ],
+                  date: today,
+                })
+              }
+            >
+              <span style={{ color: '#e04858' }}>四夜远征</span>
+              <b>{profile.expeditionBest?.bestScore ?? 0}</b>
+              <em>通关 {profile.expeditionBest?.wins ?? 0} 次 · 最远第 {profile.expeditionBest?.bestNight ?? 0} 夜</em>
+            </button>
           </div>
         </section>
 

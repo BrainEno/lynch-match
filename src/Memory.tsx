@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CHARACTERS, CHAR_MAP } from './data/characters';
+import { preloadCharacterIds, preloadWithTimeout } from './art/preload';
 import { Portrait } from './art/Sprite';
 import { audio } from './audio';
 import { applyMemoryResult, applyMemoryStart, dailyAttemptedOn, dailyMemoryDoneOn, markDailyAttempted, markDailyMemory } from './progress';
@@ -140,6 +141,13 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
 
   useEffect(() => () => { clearTimer(); clearFlipBack(); clearPeek(); clearMatchToast(); clearShiftTimer(); }, [clearTimer, clearFlipBack, clearPeek, clearMatchToast, clearShiftTimer]);
 
+  // 介绍页就提前预热初始牌桌的角色立绘，点开始后立即可见
+  useEffect(() => {
+    if (cards.length > 0) {
+      void preloadCharacterIds(cards.map((c) => c.char), profile.equippedSkins);
+    }
+  }, [cards, profile.equippedSkins]);
+
   useEffect(() => {
     if (phase !== 'play') { clearTimer(); return; }
     timerRef.current = window.setInterval(() => setSeconds((s) => s + 1), 1000);
@@ -156,12 +164,18 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
     phaseRef.current = 'play';
   }, [clearPeek]);
 
-  const start = useCallback((s: SizeOption = size) => {
+  const start = useCallback(async (s: SizeOption = size) => {
     clearTimer();
     clearFlipBack();
     clearPeek();
     clearMatchToast();
     clearShiftTimer();
+    const deck = buildDeck(s.pairs, deckRand());
+    // 先把本局全部角色立绘解码到缓存再开启预览，避免短暂的记忆预览期被图片加载吃掉
+    await preloadWithTimeout(
+      preloadCharacterIds(deck.map((c) => c.char), profile.equippedSkins),
+      1800,
+    );
     // 开局就记一局（中途离开也会计入累计局数）；今日每日挑战开局即消耗当日限定资格
     onProfile((p) => ({
       ...p,
@@ -170,7 +184,6 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
         ...(isTodayDaily && dailyKey ? { daily: markDailyAttempted(p.progress.daily, 'memory', dailyKey) } : {}),
       },
     }));
-    const deck = buildDeck(s.pairs, deckRand());
     // Peek: show all cards face up briefly.
     setCards(deck.map((c) => ({ ...c, state: 'up' as CardState })));
     setFlipped([]);

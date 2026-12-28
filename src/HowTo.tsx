@@ -10,7 +10,7 @@ import { CHARACTERS } from './data/characters';
  */
 
 interface Page {
-  id: 'link' | 'quiz' | 'memory' | 'dossier' | 'daily';
+  id: 'link' | 'expedition' | 'quiz' | 'memory' | 'dossier' | 'daily';
   mark: string;
   zh: string;
   en: string;
@@ -31,10 +31,24 @@ const PAGES: Page[] = [
     steps: [
       '连线最多拐两个弯，路线不能被别的牌挡住。',
       '点「提示」会指出一对可以连的牌；「洗牌」重排剩余卡片；「咖啡」回补时间。',
-      '连对越快，连击越高，时间回补越多；连错会扣时间。',
-      '通关按剩余时间给 1–3 颗星，剩余道具结转到下一关。',
+      '连对越快，连击越高，时间回补越多；青色 ⇄ 框预示换位，猩红 ⏳ 框为限时腐化牌（抢先消除加分回时）。',
+      '可在开局前携同行者与皮肤出战；随时暂停或打开设置都会自动冻结计时。',
     ],
-    tip: `共 ${LEVELS.length} 关，后期会出现重力、红幕、停电与换位。`,
+    tip: `共 ${LEVELS.length} 关，后期会出现重力、红幕、停电、换位与腐化。`,
+  },
+  {
+    id: 'expedition',
+    mark: 'ROGUELIKE',
+    zh: '红房间四夜远征',
+    en: 'FOUR-NIGHT EXPEDITION',
+    color: '#e04858',
+    goal: '一命连续闯过四夜逐步升级的林奇棋盘，构筑你的遗物流派。',
+    steps: [
+      '每通过一夜，从随机 3 件林奇遗物中三选一强化属性（加时、加道具、护盾、分数倍率或腐化加成）。',
+      '四夜依次叠加重力、腐化、红幕菱形与黑屋停电换位，可随时暂停或撤离结算。',
+      '通关可获高额梦境票，并解锁「失踪的磁带」隐藏录音档。',
+    ],
+    tip: '劳拉的吊坠盒能挡下每夜首次失误，双层镀金铲子配合腐化关卡收益极高。',
   },
   {
     id: 'quiz',
@@ -110,7 +124,7 @@ export function HowTo({ onClose, initial }: { onClose: () => void; initial?: Pag
               key={p.id}
               className={'howto-tab' + (idx === i ? ' on' : '')}
               onClick={() => setI(idx)}
-              style={idx === i ? { borderColor: p.color, color: '#fff', boxShadow: `0 0 18px -6px ${p.color}` } : undefined}
+              style={idx === i ? { borderColor: p.color, boxShadow: `0 0 18px -6px ${p.color}` } : undefined}
             >
               {p.mark}
             </button>

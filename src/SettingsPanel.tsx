@@ -55,7 +55,7 @@ export function SettingsPanel({ profile, onProfile, currentSize }: Props) {
       <div className="line">
         <span>{tr.autoFit}</span>
         <button
-          className={'btn sm'}
+          className={'btn sm' + (s.auto ? ' on' : '')}
           onClick={() => set({ auto: !s.auto, ...(s.auto && currentSize ? { cardSize: currentSize } : {}) })}
         >
           {s.auto ? tr.on : tr.off}
@@ -109,7 +109,7 @@ export function SettingsPanel({ profile, onProfile, currentSize }: Props) {
       <h4>{tr.musicHead}</h4>
       <div className="line">
         <span>{tr.bgMusic}</span>
-        <button className="btn sm" onClick={() => set({ music: !s.music })}>
+        <button className={'btn sm' + (s.music ? ' on' : '')} onClick={() => set({ music: !s.music })}>
           {s.music ? tr.musicOn : tr.musicOff}
         </button>
       </div>

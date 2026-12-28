@@ -25,7 +25,7 @@ jobs:
             rustTargets: aarch64-apple-darwin,x86_64-apple-darwin
             archName: Intel
           - platform: ubuntu-22.04
-            args: ""
+            args: --bundles deb,appimage
             rustTargets: ""
             archName: Linux
           - platform: windows-latest

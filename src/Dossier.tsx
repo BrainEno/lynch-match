@@ -304,11 +304,11 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
     if (phase !== 'done' || savedRef.current) return;
     savedRef.current = true;
     const today = dailyKey ?? dateKey();
+    const isNewBest = score > (profile.progress.dossier?.bestScore ?? 0);
+    const alreadyDoneDaily = dailyDossierDoneOn(profile.progress.daily, today);
+    const reward = calcModeReward({ isNewBest, isDaily, alreadyDoneDaily });
+    setEarnedCredits(reward);
     onProfile((p) => {
-      const isNewBest = score > (p.progress.dossier?.bestScore ?? 0);
-      const alreadyDoneDaily = dailyDossierDoneOn(p.progress.daily, today);
-      const reward = calcModeReward({ isNewBest, isDaily, alreadyDoneDaily });
-      setEarnedCredits(reward);
       const progress = applyDossierResult(p.progress, { won, score, streak: bestStreak, rounds: index, correct });
       const daily = won && isDaily ? markDailyDossier(progress.daily, today) : progress.daily;
       return addRecent(
@@ -323,7 +323,7 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
         },
       );
     });
-  }, [phase, correct, limit, score, bestStreak, index, onProfile, won, isDaily, dailyKey, mode.label]);
+  }, [phase, correct, limit, score, bestStreak, index, onProfile, won, isDaily, dailyKey, mode.label, profile.progress.dossier?.bestScore, profile.progress.daily]);
 
   const cards = useMemo(() => (round ? round.clues.map((id) => CHAR_MAP[id]).filter(Boolean) : []), [round]);
   const stats = profile.progress.dossier;
