@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { CHARACTERS, UNI } from './data/characters';
+import { TALISMANS } from './expedition/logic';
 import { CHAPTERS, CHAPTER_MASTERY_STARS, LEVELS } from './levels';
 import { collectionByUniverse, currentStreak, dailyDoneOn, dailyQuizDoneOn, dailyMemoryDoneOn, dailyDossierDoneOn, emptyDossier, longestPerfectRun, quizBest } from './progress';
 import { dateKey } from './daily';
@@ -86,6 +87,8 @@ export function CaseBoard({ profile, onBack }: Props) {
     { id: 'p7', name: en ? 'Fourfold ×7' : '四重梦境 ×7', desc: en ? '7 consecutive Fourfold Dream days' : '连续 7 天完成四种每日挑战', ok: longestPerfectRun(profile.progress.daily) >= 7 },
     { id: 'exp1', name: en ? 'Through the Curtain' : '穿越红幕', desc: en ? 'Clear the Four-Night Expedition once' : '通关一次红房间四夜远征', ok: (exp?.wins ?? 0) >= 1 },
     { id: 'exp3', name: en ? 'Lodge Veteran' : '黑屋常客', desc: en ? 'Clear the Expedition 3 times' : '累计通关 3 次四夜远征', ok: (exp?.wins ?? 0) >= 3 },
+    { id: 'expRelics6', name: en ? 'Relic Collector' : '遗物收藏家', desc: en ? 'Discover 6 different Expedition relics' : '在四夜远征中收录 6 件不同遗物', ok: (exp?.relicsSeen?.length ?? 0) >= 6 },
+    { id: 'expRelicsAll', name: en ? 'Complete Reliquary' : '红房间圣物全集', desc: en ? `Discover all ${TALISMANS.length} Expedition relics` : `收录全部 ${TALISMANS.length} 件远征遗物`, ok: (exp?.relicsSeen?.length ?? 0) >= TALISMANS.length },
   ];
 
   const got = achievements.filter((a) => a.ok).length;
@@ -159,6 +162,7 @@ export function CaseBoard({ profile, onBack }: Props) {
             <div className="case-big">{exp?.wins ?? 0} <span className="case-big-sub">{en ? 'wins' : '次通关'}</span></div>
             <div className="case-line"><span>{en ? 'Farthest Night' : '最远抵达'}</span><b>{en ? `Night ${exp?.bestNight ?? 0} / 4` : `第 ${exp?.bestNight ?? 0} / 4 夜`}</b></div>
             <div className="case-line"><span>{en ? 'Best Score' : '最高总分'}</span><b>{exp?.bestScore ?? 0}</b></div>
+            <div className="case-line"><span>{en ? 'Relics Codex' : '遗物图鉴'}</span><b>{exp?.relicsSeen?.length ?? 0} / {TALISMANS.length}</b></div>
             <div className="case-line"><span>{en ? 'Total Runs' : '累计出征'}</span><b>{en ? (exp?.runs ?? 0) : `${exp?.runs ?? 0} 次`}</b></div>
           </section>
         </div>

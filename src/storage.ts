@@ -41,11 +41,26 @@ export interface RecentRun {
   at: number;
 }
 
+export interface ExpeditionHistoryEntry {
+  date: string;
+  at: number;
+  nightReached: number;
+  won: boolean;
+  score: number;
+  relics: string[];
+}
+
 export interface ExpeditionBest {
   bestNight: number;
   wins: number;
   bestScore: number;
   runs: number;
+  /** 已在四夜远征中拾取过的遗物 ID 列表（用于档案室遗物图鉴） */
+  relicsSeen?: string[];
+  /** 每件遗物累计拾取次数（用于档案室统计偏好构筑） */
+  relicCounts?: Record<string, number>;
+  /** 最近四夜远征历史战绩（新的在前，最多保留 15 条） */
+  history?: ExpeditionHistoryEntry[];
 }
 
 /** 每种玩法最多保留多少条战绩 */
@@ -218,11 +233,44 @@ export function normalizeSave(input: unknown): Save {
       ? d.companion
       : null;
   const rawExp = (d.expeditionBest && typeof d.expeditionBest === 'object' ? d.expeditionBest : {}) as Partial<ExpeditionBest>;
+  const rawRelicCounts: Record<string, number> = {};
+  if (rawExp.relicCounts && typeof rawExp.relicCounts === 'object' && !Array.isArray(rawExp.relicCounts)) {
+    for (const [k, v] of Object.entries(rawExp.relicCounts)) {
+      if (!k) continue;
+      const n = int(v, 0, 0, 99999);
+      if (n > 0) rawRelicCounts[k] = n;
+    }
+  }
+  const rawRelicsSeen = Array.isArray(rawExp.relicsSeen)
+    ? Array.from(new Set(rawExp.relicsSeen.filter((x): x is string => typeof x === 'string' && x.length > 0))).slice(0, 40)
+    : [];
+  const relicsSeenSet = new Set<string>([...rawRelicsSeen, ...Object.keys(rawRelicCounts)]);
+  const rawHistory: ExpeditionHistoryEntry[] = Array.isArray(rawExp.history)
+    ? rawExp.history
+        .filter((h): h is ExpeditionHistoryEntry => Boolean(h && typeof h === 'object'))
+        .map((h) => ({
+          date: typeof h.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(h.date) ? h.date : '',
+          at: int(h.at, 0),
+          nightReached: int(h.nightReached, 0, 0, 4),
+          won: Boolean(h.won),
+          score: int(h.score, 0),
+          relics: Array.isArray(h.relics)
+            ? Array.from(new Set(h.relics.filter((r): r is string => typeof r === 'string' && r.length > 0))).slice(0, 12)
+            : [],
+        }))
+        .slice(0, 15)
+    : [];
+  for (const h of rawHistory) {
+    for (const r of h.relics) relicsSeenSet.add(r);
+  }
   const expeditionBest: ExpeditionBest = {
     bestNight: int(rawExp.bestNight, 0, 0, 4),
     wins: int(rawExp.wins, 0, 0, 99999),
     bestScore: int(rawExp.bestScore, 0),
     runs: int(rawExp.runs, 0, 0, 99999),
+    ...(relicsSeenSet.size > 0 ? { relicsSeen: Array.from(relicsSeenSet) } : {}),
+    ...(Object.keys(rawRelicCounts).length > 0 ? { relicCounts: rawRelicCounts } : {}),
+    ...(rawHistory.length > 0 ? { history: rawHistory } : {}),
   };
   const readTapes = Array.isArray(d.readTapes)
     ? Array.from(new Set(d.readTapes.filter((x): x is string => typeof x === 'string' && x.length > 0))).slice(0, 40)
@@ -259,19 +307,51 @@ export function markTapeRead(s: Save, tapeId: string): Save {
   return { ...s, readTapes: [...cur, tapeId] };
 }
 
-/** 记录一次「红房间四夜远征」战绩 */
-export function recordExpeditionResult(
-  s: Save,
-  res: { nightReached: number; won: boolean; score: number },
-): Save {
+/** 记录在「红房间四夜远征」中拾取了一件遗物（用于遗物图鉴与偏好统计） */
+export function recordExpeditionRelic(s: Save, relicId: string): Save {
+  if (!relicId) return s;
   const prev = s.expeditionBest ?? { bestNight: 0, wins: 0, bestScore: 0, runs: 0 };
+  const relicsSeen = Array.from(new Set([...(prev.relicsSeen ?? []), relicId]));
+  const relicCounts = { ...(prev.relicCounts ?? {}), [relicId]: (prev.relicCounts?.[relicId] ?? 0) + 1 };
   return {
     ...s,
     expeditionBest: {
-      bestNight: Math.max(prev.bestNight, Math.min(4, Math.max(0, Math.floor(res.nightReached)))),
+      ...prev,
+      relicsSeen,
+      relicCounts,
+    },
+  };
+}
+
+/** 记录一次「红房间四夜远征」战绩 */
+export function recordExpeditionResult(
+  s: Save,
+  res: { nightReached: number; won: boolean; score: number; relics?: string[]; date?: string },
+): Save {
+  const prev = s.expeditionBest ?? { bestNight: 0, wins: 0, bestScore: 0, runs: 0 };
+  const nightReached = Math.min(4, Math.max(0, Math.floor(res.nightReached)));
+  const score = Math.max(0, Math.floor(res.score));
+  const runRelics = Array.from(new Set((res.relics ?? []).filter((r) => typeof r === 'string' && r.length > 0)));
+  const relicsSeen = Array.from(new Set([...(prev.relicsSeen ?? []), ...runRelics]));
+  const entry: ExpeditionHistoryEntry = {
+    date: res.date ?? new Date().toISOString().slice(0, 10),
+    at: Date.now(),
+    nightReached,
+    won: Boolean(res.won),
+    score,
+    relics: runRelics,
+  };
+  const history = [entry, ...(prev.history ?? [])].slice(0, 15);
+  return {
+    ...s,
+    expeditionBest: {
+      ...prev,
+      bestNight: Math.max(prev.bestNight, nightReached),
       wins: prev.wins + (res.won ? 1 : 0),
-      bestScore: Math.max(prev.bestScore, Math.max(0, Math.floor(res.score))),
+      bestScore: Math.max(prev.bestScore, score),
       runs: prev.runs + 1,
+      ...(relicsSeen.length > 0 ? { relicsSeen } : {}),
+      history,
     },
   };
 }
