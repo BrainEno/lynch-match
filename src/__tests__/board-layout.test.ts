@@ -19,7 +19,7 @@ describe('移动端竖屏棋盘布局与坐标投影', () => {
     }
   });
 
-  it('常规手机竖屏（390×720 棋盘区）：全部 50 关（含 14×8 终章）整屏铺满无滚动，且单张卡片 >= 44px', () => {
+  it('常规手机竖屏（390×720 棋盘区）：全部 50 关（含 14×8 终章）整屏铺满无滚动，单张卡片 >= 44px 且具防误触间距', () => {
     for (const lv of LEVELS) {
       const geo = calcPortraitFillGeo(lv.cols, lv.rows, 390, 720, true);
       expect(geo.vCols).toBe(lv.rows);
@@ -28,7 +28,17 @@ describe('移动端竖屏棋盘布局与坐标投影', () => {
       expect(geo.H, `Level ${lv.id} height`).toBeLessThanOrEqual(720);
       expect(geo.w, `Level ${lv.id} tile width`).toBeGreaterThanOrEqual(44);
       expect(geo.h, `Level ${lv.id} tile height`).toBeGreaterThanOrEqual(44);
+      expect(geo.gap, `Level ${lv.id} gap`).toBeGreaterThanOrEqual(4);
+      if (geo.vCols <= 6 && geo.vRows <= 10) {
+        expect(geo.gap, `Level ${lv.id} sparse gap`).toBeGreaterThanOrEqual(6);
+      }
     }
+  });
+
+  it('移动端大牌模式（手动放大）保持 6px 防误触间距', () => {
+    const large = calcSizedBoardGeo(14, 8, 58, true, true);
+    expect(large.w).toBe(58);
+    expect(large.gap).toBe(6);
   });
 
   it('小屏手机（iPhone SE 375×560 棋盘区）：14×8 终章同样整屏无滚动且远大于横版旧尺寸', () => {

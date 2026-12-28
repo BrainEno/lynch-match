@@ -1392,6 +1392,29 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
             {transposed ? '⇄ 竖屏' : '⇄ 横屏'}
           </button>
         )}
+        {mobilePortrait && (
+          <button
+            type="button"
+            className="btn sm dock-zoom-btn"
+            onClick={() => {
+              audio.uiClick();
+              onProfile((p) => {
+                const enteringLarge = p.settings.auto;
+                return {
+                  ...p,
+                  settings: {
+                    ...p.settings,
+                    auto: !enteringLarge,
+                    cardSize: enteringLarge ? Math.max(58, fit + 12) : p.settings.cardSize,
+                  },
+                };
+              });
+            }}
+            title={settings.auto ? '切换大牌模式（58px+ 宽间距防误触，可滑动棋盘）' : '切回整屏自适应'}
+          >
+            {settings.auto ? '🔍 大牌' : '⊡ 适屏'}
+          </button>
+        )}
         {mobilePortrait && selChar && (
           <button
             type="button"
