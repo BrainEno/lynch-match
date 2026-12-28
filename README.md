@@ -12,7 +12,7 @@
 [![React 19](https://img.shields.io/badge/React-19-20232a?style=flat-square&logo=react)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 [![Tauri 2](https://img.shields.io/badge/Tauri-2-ffc131?style=flat-square&logo=tauri&logoColor=black)](https://tauri.app)
-[![Tests](https://img.shields.io/badge/Vitest-184_Tests_Passing-15803d?style=flat-square&logo=vitest&logoColor=white)](#测试)
+[![Tests](https://img.shields.io/badge/Vitest-203_Tests_Passing-15803d?style=flat-square&logo=vitest&logoColor=white)](#测试)
 
 <br />
 
@@ -53,7 +53,7 @@
 ## 核心特色 · Highlights
 
 - **策略连连看（50 关 · 13 种棋盘）**：每盘棋均通过构造解保证可清空；除重力、红幕、立柱、分身换位、停电外，引入**因果连锁**（消除新打通通路）、**清醒梦时刻**（满充能停表 + 允许 3 拐弯破局）、**既视感预览**（选中即预览滑落与揭幕）、可选风险倍率**梦境契约**，以及第 10 / 20 / 30 / 40 / 50 关的**里程碑 Boss 规则**（红幕封印与分身伪装）。
-- **红房间同行者 & 43 位典藏动态角色**：四个模式统一产出 **◆ 梦境票**，可在收藏馆解锁 100 位林奇宇宙角色中的 **43 位逐帧动态雪碧图**，并携其作为**红房间同行者**进入主线关卡，激活 10 种宇宙专属被动天赋（如*库珀的录音机*、*蓝色钥匙*、*蛇皮夹克*等）。
+- **红房间同行者 & 43 位典藏动态角色**：四个模式统一产出 **◆ 梦境票**，可在收藏馆解锁 136 位林奇宇宙角色中的 **43 位逐帧动态雪碧图**与稀有角色专属皮肤，并携其作为**红房间同行者**（局内右下角桌宠陪伴）进入主线关卡，激活 10 种宇宙专属被动天赋（如*库珀的录音机*、*蓝色钥匙*、*蛇皮夹克*等）。
 - **四大模式深度融合**：
   - **一桩命案（推理）**：每轮三张同作品档案 + 线索，新增**胶片暗房滤镜**（防看图直选）、**排除线索**与**笃定 ×2** 押注。
   - **红房间翻牌（记忆）**：7 种牌桌（4×3 至 6×6），新增**不可靠的记忆 ×1.5**（红幕暗换位置）与**瞬时微光**开局快闪预览。

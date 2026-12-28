@@ -11,6 +11,8 @@ import { StoryTapes } from './StoryTapes';
 import { AdminAnalytics } from './AdminAnalytics';
 import { SplashIntro } from './SplashIntro';
 import { EquippedSkinsProvider, SpriteSheet } from './art/Sprite';
+import { warmPortraitsInBackground } from './art/preload';
+import { CHARACTERS } from './data/characters';
 import { audio } from './audio';
 import { sendPageview } from './analytics';
 import { getLang, t } from './i18n';
@@ -93,6 +95,15 @@ export default function App() {
       return res.save;
     });
   }, []);
+
+  // 空闲时低优先级分批预热全部 136 张角色卡面，显著减少大棋盘关卡首帧图片加载等待
+  useEffect(() => {
+    return warmPortraitsInBackground(
+      CHARACTERS.map((c) => c.id),
+      profile.equippedSkins,
+      6,
+    );
+  }, [profile.equippedSkins]);
 
   useEffect(() => {
     if (!loginToast) return;

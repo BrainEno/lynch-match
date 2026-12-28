@@ -1,6 +1,7 @@
 import { createContext, memo, useContext, useState } from 'react';
 import { CHARACTERS } from '../data/characters';
 import { getEquippedSkin, getSkinById } from '../data/skins';
+import { isPortraitReady, markPortraitReady } from './preload';
 import { Scene } from './scenes';
 import type { Art } from './kit';
 import { tp1 } from './charsTP1';
@@ -79,8 +80,11 @@ export const Portrait = memo(function Portrait({
       alt=""
       aria-hidden="true"
       className={className}
+      loading="eager"
+      decoding={isPortraitReady(src) ? 'sync' : 'async'}
       style={{ objectFit: 'cover', objectPosition: 'center 25%' }}
       draggable={false}
+      onLoad={() => markPortraitReady(src)}
       onError={() => setFailedSrc(src)}
     />
   );

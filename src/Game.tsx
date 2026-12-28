@@ -1,8 +1,9 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { LEVELS, type Level } from './levels';
-import { CHAR_MAP, UNI } from './data/characters';
+import { CHAR_MAP, CHARACTERS, UNI } from './data/characters';
 import { CharacterDossierModal } from './components/CharacterDossierModal';
 import { Portrait } from './art/Sprite';
+import { preloadBoardGrid, preloadCharacterIds, preloadWithTimeout } from './art/preload';
 import { SpriteCameo } from './art/SpriteCameo';
 import { SPRITE_MAP, hasSprite } from './data/sprites';
 import { getCompanionPerk, type CompanionPerk } from './data/companions';
@@ -377,6 +378,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   const [dark, setDark] = useState(false);
   const [flicker, setFlicker] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [startingGame, setStartingGame] = useState(false);
   const [result, setResult] = useState<{
     stars: number;
     bonus: number;
@@ -409,6 +411,18 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   const guests = useMemo(() => guestUniverses(level, run.grid), [level, run.grid]);
   const carried = run.carried ?? EMPTY_BANK;
   const [area, setArea] = useState({ w: 900, h: 600 });
+
+  // 开局与暂停阶段提前把当前棋盘与本关角色池立绘解码进浏览器缓存，杜绝开局倒计时已走但卡片仍在缓慢加载
+  useEffect(() => {
+    void preloadBoardGrid(run.grid, profile.equippedSkins, companionId ? [companionId] : undefined);
+    const poolIds =
+      level.pool === 'all'
+        ? []
+        : CHARACTERS.filter((c) => (level.pool as string[]).includes(c.u)).map((c) => c.id);
+    if (poolIds.length > 0) {
+      void preloadCharacterIds(poolIds, profile.equippedSkins);
+    }
+  }, [run.grid, level.pool, profile.equippedSkins, companionId]);
 
   const areaRef = useRef<HTMLDivElement>(null);
   const keyN = useRef(1);
@@ -1753,7 +1767,10 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
               {!dailyLocked && (
                 <button
                   className="btn primary"
-                  onClick={() => {
+                  disabled={startingGame}
+                  onClick={async () => {
+                    if (startingGame) return;
+                    setStartingGame(true);
                     audio.unlock();
                     lastMatch.current = 0;
                     companionHintsRef.current = 0;
@@ -1769,14 +1786,28 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                         progress: { ...p.progress, daily: markDailyAttempted(p.progress.daily, 'link', dailyKey) },
                       }));
                     }
+                    let targetGrid = runRef.current.grid;
                     if (!isDaily && (selectedPacts.length > 0 || companionPerk)) {
                       const fresh = createStrategicRun(level, profile.bank ?? EMPTY_BANK, selectedPacts, dailyGrid, false);
-                      setRun(applyCompanionToRun(fresh, companionPerk));
+                      const nextRun = applyCompanionToRun(fresh, companionPerk);
+                      targetGrid = nextRun.grid;
+                      setRun(nextRun);
                     }
+                    await preloadWithTimeout(
+                      preloadBoardGrid(targetGrid, profile.equippedSkins, companionId ? [companionId] : undefined),
+                      2000,
+                    );
+                    setStartingGame(false);
                     setPhase('play');
                   }}
                 >
-                  {selectedPacts.length > 0 ? `契约开始 (×${previewPactMult})` : isDaily ? '开始今日挑战（限定 1 次）' : '开始'}
+                  {startingGame
+                    ? '牌面就绪中…'
+                    : selectedPacts.length > 0
+                      ? `契约开始 (×${previewPactMult})`
+                      : isDaily
+                        ? '开始今日挑战（限定 1 次）'
+                        : '开始'}
                 </button>
               )}
             </div>
