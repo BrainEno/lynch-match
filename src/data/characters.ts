@@ -125,6 +125,8 @@ export const CHARACTERS: Character[] = [
   C('yellowman', '黄衣人', 'The Yellow Man', 'bv', '蓝丝绒', 'velvet', '明明已经中了枪，却仍直直站在客厅里的黄色西装。'),
   C('raymond', '雷蒙德', 'Raymond', 'bv', '蓝丝绒', 'velvet', '弗兰克身旁沉默冷酷的副手，深夜公路上没有一丝多余表情。'),
   C('detwilliams', '威廉姆斯探长', 'Detective John Williams', 'bv', '蓝丝绒', 'velvet', '桑迪的刑警父亲，对兰伯顿镇表象之下的罪恶早有戒备，却低估了暗流之深。'),
+  C('paulbv', '保罗', 'Paul', 'bv', '蓝丝绒', 'velvet', '本的豪宅里神情古怪的酒徒，也是杰弗里在荒诞深夜兜风里撞见的怪异同伙。'),
+  C('donvallens', '唐·瓦伦斯', 'Don Vallens', 'bv', '蓝丝绒', 'velvet', '被弗兰克绑架当作人质的失踪丈夫，草丛里那只改变一切的断耳正属于他。'),
   // 我心狂野
   C('sailor', '水手·瑞普利', 'Sailor Ripley', 'wh', '我心狂野', 'desert', '"这件蛇皮夹克代表我的个性，也代表我对自由的信仰。"'),
   C('lula', '露拉·福琼', 'Lula Fortune', 'wh', '我心狂野', 'desert', '把爱情当成公路的女孩，卷发里藏着火与香烟的味道。'),
@@ -133,6 +135,8 @@ export const CHARACTERS: Character[] = [
   C('witch', '邪恶女巫', 'The Wicked Witch', 'wh', '我心狂野', 'desert', '扫帚划过晚霞，从《绿野仙踪》借来的恶意在公路上追着情侣。'),
   C('johnnief', '约翰尼·法拉格', 'Johnnie Farragut', 'wh', '我心狂野', 'desert', '心怀温柔的私家侦探，在荒漠公路的追查里一脚踏进致命陷阱。'),
   C('perdita', '佩尔迪塔·杜兰戈', 'Perdita Durango', 'wh', '我心狂野', 'desert', '在荒漠边境与亡命徒狼狈为奸的冷艳帮凶，笑着把猎物一步步送进伏击圈。'),
+  C('santos', '马塞洛·桑托斯', 'Marcello Santos', 'wh', '我心狂野', 'desert', '幕后操控黑帮杀手的冷酷教父，一边与玛丽埃塔调情，一边签下追杀令。'),
+  C('goodwitch', '好女巫格琳达', 'The Good Witch', 'wh', '我心狂野', 'desert', '从粉红泡泡里降临在公路尽头的天使，劝说迷途的水手千万别背弃真爱。'),
   // 妖夜慌踪
   C('fred', '弗雷德·麦迪逊', 'Fred Madison', 'lh', '妖夜慌踪', 'hwy', '吹着萨克斯的丈夫，在录像带里被拆成了两个人。'),
   C('renee', '蕾妮 / 爱丽丝', 'Renee / Alice', 'lh', '妖夜慌踪', 'hwy', '一半黑发、一半金发的女人，是欲望与谎言的同一个版本。'),
@@ -158,6 +162,8 @@ export const CHARACTERS: Character[] = [
   C('bytes', '拜茨', 'Bytes', 'em', '象人', 'sepia', '喝着酒、拿着手杖的守夜人，把别人的痛苦当作门票。'),
   C('kendal', '肯达尔夫人', 'Mrs. Madge Kendal', 'em', '象人', 'sepia', '伦敦舞台上光芒四射的名伶，用一首《罗密欧与朱丽叶》让梅里克第一次走进剧院。'),
   C('mothershead', '莫瑟斯黑德护士长', 'Mrs. Mothershead', 'em', '象人', 'sepia', '嘴硬心软的医院护士长，严厉却真心护着梅里克的每一分尊严。'),
+  C('carrgomm', '卡尔·戈姆院长', 'Francis Carr Gomm', 'em', '象人', 'sepia', '伦敦医院威严却公正的院长，最终力排众议让梅里克在病房里拥有了永久的家。'),
+  C('nightporter', '夜班看门人', 'Night Porter', 'em', '象人', 'sepia', '伦敦医院里贪婪狡猾的夜班守卫，半夜偷偷收门票带酒客闯进病房围观梅里克。'),
   // 沙丘
   C('paul', '保罗·厄崔迪', 'Paul Atreides', 'du', '沙丘', 'dune', '"沉睡者必须醒来。"整片蓝色的眼睛，注视着沙漠与未来。'),
   C('baron', '哈肯能男爵', 'Baron Harkonnen', 'du', '沙丘', 'giedi', '浑身是脓疮的漂浮者，把残忍当作美食。'),
@@ -176,6 +182,8 @@ export const CHARACTERS: Character[] = [
   C('alvin', '阿尔文·史崔特', 'Alvin Straight', 'ss', '史崔特先生的故事', 'field', '骑着割草机穿过整个中西部，只为去看一眼自己的兄弟。'),
   C('rose', '罗丝', 'Rose Straight', 'ss', '史崔特先生的故事', 'field', '说话慢吞吞、做鸟屋的女儿，沉默里有最诚实的爱。'),
   C('lyle', '莱尔·史崔特', 'Lyle Straight', 'ss', '史崔特先生的故事', 'field', '十年未曾联络的兄长，在看见弟弟骑着割草机抵达门口时红了眼眶。'),
+  C('verlyn', '维尔林·海勒', 'Verlyn Heller', 'ss', '史崔特先生的故事', 'field', '在爱荷华乡间酒吧与阿尔文对饮的二战老兵，举杯间终于卸下五十年的战争梦魇。'),
+  C('deerwoman', '撞鹿女司机', 'Deer Woman', 'ss', '史崔特先生的故事', 'field', '在爱荷华公路上接连撞到十三头鹿的崩溃通勤者，把整条乡间大道哭成了荒诞剧场。'),
   // 内陆帝国
   C('nikki', '妮基·格蕾丝', 'Nikki Grace / Susan Blue', 'ie', '内陆帝国', 'empire', '角色吞噬演员，两张脸在片场与梦之间叠印。'),
   C('lostgirl', '迷失的女孩', 'The Lost Girl', 'ie', '内陆帝国', 'empire', '在旅馆里哭着看电视的女孩，电视里是一家戴着兔耳的人。'),

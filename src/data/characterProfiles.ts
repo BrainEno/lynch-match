@@ -132,8 +132,10 @@ export const CHARACTER_PROFILES: Record<string, CharacterProfile> = {
   yellowman: P('Fred Pickler', '1986', '堕落警探 / 客厅黄衣人', 'Corrupt Detective', 'menace', ['frank', 'dorothy', 'jeffrey', 'detwilliams']),
   raymond: P('Brad Dourif', '1986', '弗兰克的冷血副手', 'Frank’s Henchman', 'menace', ['frank', 'ben', 'jeffrey']),
   detwilliams: P('George Dickerson', '1986', '兰伯顿镇刑警探长', 'Lumberton Detective', 'investigator', ['sandy', 'jeffrey', 'yellowman']),
+  paulbv: P('Jack Nance', '1986', '本的古怪同伙与深夜酒徒', 'Ben’s Eccentric Associate', 'menace', ['ben', 'frank', 'raymond', 'jeffrey']),
+  donvallens: P('Dick Green', '1986', '被绑架的失踪乐手与断耳失主', 'Dorothy’s Missing Husband', 'townsfolk', ['dorothy', 'frank', 'jeffrey', 'detwilliams']),
 
-  // ---- 我心狂野 Wild at Heart (7) ----
+  // ---- 我心狂野 Wild at Heart (9) ----
   sailor: P('Nicolas Cage', '1990', '穿蛇皮夹克的亡命恋人', 'Ex-Con Lover', 'dreamer', ['lula', 'marietta', 'bobbyperu', 'johnnief']),
   lula: P('Laura Dern', '1990', '渴望远走的叛逆少女', 'Runaway Lover', 'dreamer', ['sailor', 'marietta', 'bobbyperu', 'witch']),
   bobbyperu: P('Willem Dafoe', '1990', '荒漠杀手与银行劫匪', 'Hitman & Robber', 'menace', ['sailor', 'lula', 'perdita', 'marietta']),
@@ -141,6 +143,8 @@ export const CHARACTER_PROFILES: Record<string, CharacterProfile> = {
   witch: P('Diane Ladd', '1990', '公路晚霞中的绿野仙踪幻影', 'Wicked Witch Vision', 'lodge', ['marietta', 'lula', 'sailor']),
   johnnief: P('Harry Dean Stanton', '1990', '受雇追查的温柔私家侦探', 'Private Detective', 'investigator', ['marietta', 'sailor', 'lula', 'perdita']),
   perdita: P('Isabella Rossellini', '1990', '荒漠边境冷艳帮凶', 'Border Accomplice', 'menace', ['bobbyperu', 'sailor', 'johnnief']),
+  santos: P('J.E. Freeman', '1990', '操纵荒漠杀手的黑帮头目', 'Crime Boss', 'menace', ['marietta', 'bobbyperu', 'johnnief', 'sailor']),
+  goodwitch: P('Sheryl Lee', '1990', '降临公路尽头的善意仙女', 'Glinda the Good Witch', 'guide', ['sailor', 'lula', 'witch']),
 
   // ---- 妖夜慌踪 Lost Highway (10) ----
   fred: P('Bill Pullman', '1997', '爵士萨克斯风乐手', 'Jazz Saxophonist', 'dreamer', ['renee', 'mystery', 'pete', 'eddy']),
@@ -163,12 +167,14 @@ export const CHARACTER_PROFILES: Record<string, CharacterProfile> = {
   mrx: P('Allen Joseph', '1977', '三十年水管工 / 古怪岳父', 'Plumber & Father-in-Law', 'townsfolk', ['maryx', 'henry']),
   girlhall: P('Judith Anna Roberts', '1977', '走廊对面的神秘女邻居', 'Hallway Neighbor', 'dreamer', ['henry', 'ladyrad']),
 
-  // ---- 象人 The Elephant Man (5) ----
+  // ---- 象人 The Elephant Man (7) ----
   merrick: P('John Hurt', '1980', '饱受歧视的绅士灵魂', 'Joseph Merrick', 'dreamer', ['treves', 'bytes', 'kendal', 'mothershead']),
   treves: P('Anthony Hopkins', '1980', '伦敦医院外科医生', 'Hospital Surgeon', 'investigator', ['merrick', 'mothershead', 'kendal', 'bytes']),
   bytes: P('Freddie Jones', '1980', '残酷的畸形秀老板', 'Freak Show Owner', 'menace', ['merrick', 'treves']),
   kendal: P('Anne Bancroft', '1980', '伦敦戏剧名伶', 'Stage Actress', 'guide', ['merrick', 'treves']),
   mothershead: P('Wendy Hiller', '1980', '伦敦医院严厉而善良的护士长', 'Head Nurse', 'guide', ['merrick', 'treves']),
+  carrgomm: P('John Gielgud', '1980', '伦敦医院院长', 'Hospital Governor', 'guide', ['treves', 'merrick', 'mothershead', 'kendal']),
+  nightporter: P('Michael Elphick', '1980', '偷偷售票带人夜闯病房的守卫', 'Hospital Night Porter', 'menace', ['merrick', 'bytes', 'mothershead']),
 
   // ---- 沙丘 Dune (13) ----
   paul: P('Kyle MacLachlan', '1984', '厄崔迪家族继承人 / 穆阿迪布', 'Muad’Dib', 'dreamer', ['jessica', 'leto', 'chani', 'gurney', 'baron']),
@@ -185,10 +191,12 @@ export const CHARACTER_PROFILES: Record<string, CharacterProfile> = {
   stilgar: P('Everett McGill', '1984', '弗雷曼穴地部落领袖', 'Fremen Naib', 'guide', ['paul', 'chani', 'duncan', 'sandworm']),
   irulan: P('Virginia Madsen', '1984', '帕迪沙皇帝长女与史官', 'Imperial Historian', 'guide', ['paul', 'mohiam', 'navigator']),
 
-  // ---- 史崔特先生的故事 The Straight Story (3) ----
-  alvin: P('Richard Farnsworth', '1999', '骑割草机横穿中西部的老人', '73-Year-Old Traveler', 'guide', ['rose', 'lyle']),
+  // ---- 史崔特先生的故事 The Straight Story (5) ----
+  alvin: P('Richard Farnsworth', '1999', '骑割草机横穿中西部的老人', '73-Year-Old Traveler', 'guide', ['rose', 'lyle', 'verlyn']),
   rose: P('Sissy Spacek', '1999', '阿尔文善良而坚韧的女儿', 'Alvin’s Daughter', 'townsfolk', ['alvin', 'lyle']),
   lyle: P('Harry Dean Stanton', '1999', '十年未见的中风兄长', 'Estranged Brother', 'townsfolk', ['alvin', 'rose']),
+  verlyn: P('Wiley Harker', '1999', '爱荷华乡间酒吧的二战老兵', 'WWII Veteran', 'townsfolk', ['alvin', 'lyle']),
+  deerwoman: P('Barbara E. Robertson', '1999', '接连撞鹿崩溃的通勤司机', 'Frantic Commuter', 'townsfolk', ['alvin', 'rose']),
 
   // ---- 内陆帝国 Inland Empire (10) ----
   nikki: P('Laura Dern', '2006', '陷入戏中戏的女演员', 'Actress / Sue Blue', 'dreamer', ['kingsley', 'visitor1', 'lostgirl', 'phantom', 'devon', 'piotrek']),

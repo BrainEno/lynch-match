@@ -128,12 +128,12 @@ describe('规则数值', () => {
 
 describe('跨宇宙客串', () => {
   it('客串数量与棋盘实际出现的角色一致（主题池不足时才会有客串）', () => {
-    const lv10 = LEVELS[9]; // 主题池不足，需要客串角色补足
-    expect(guestCount(lv10)).toBeGreaterThan(0);
-    const g = buildGrid(lv10);
-    const guests = guestUniverses(lv10, g);
+    const lv11 = LEVELS[10]; // 主题池不足，需要客串角色补足
+    expect(guestCount(lv11)).toBeGreaterThan(0);
+    const g = buildGrid(lv11);
+    const guests = guestUniverses(lv11, g);
     expect(guests.length).toBeGreaterThan(0);
-    for (const u of guests) expect(lv10.pool).not.toContain(u);
+    for (const u of guests) expect(lv11.pool).not.toContain(u);
     expect(guestCount(LEVELS[0])).toBe(0);
     expect(guestCount(LEVELS[20])).toBe(0); // 全角色池
   });

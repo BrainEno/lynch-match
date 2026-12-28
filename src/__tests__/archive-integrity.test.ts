@@ -11,9 +11,9 @@ import { evaluateStoryTapes, STORY_TAPES } from '../data/storyTapes';
 import { DOSSIER_CLUES } from '../dossier/clues';
 import { defaultSave, markTapeRead, normalizeSave, recordExpeditionResult } from '../storage';
 
-describe('archive-integrity: 128 角色完整百科与台词考证校验', () => {
-  it('全部 128 位角色均有对应的 CHARACTER_PROFILES 与 DOSSIER_CLUES', () => {
-    expect(CHARACTERS.length).toBe(128);
+describe('archive-integrity: 136 角色完整百科与台词考证校验', () => {
+  it('全部 136 位角色均有对应的 CHARACTER_PROFILES 与 DOSSIER_CLUES', () => {
+    expect(CHARACTERS.length).toBe(136);
     for (const c of CHARACTERS) {
       const p = CHARACTER_PROFILES[c.id];
       expect(p, `Missing profile for ${c.id}`).toBeDefined();
