@@ -140,6 +140,10 @@ export const CHARACTERS: Character[] = [
   C('pete', '皮特·戴顿', 'Pete Dayton', 'lh', '妖夜慌踪', 'hwy', '凭空从牢房里出现的年轻机修工，把黑暗修到了公路上。'),
   C('eddy', '艾迪先生', 'Mr. Eddy / Dick Laurent', 'lh', '妖夜慌踪', 'hwy', '嫌你车开得慢，就会在后视镜里把你吃掉的男人。'),
   C('sheila', '希拉', 'Sheila', 'lh', '妖夜慌踪', 'hwy', '在霓虹公路边追问真相的恋人，却眼睁睁看着熟悉的人变成陌生影。'),
+  C('andyLH', '安迪', 'Andy', 'lh', '妖夜慌踪', 'hwy', '好莱坞山豪宅里端着酒杯的派对主人，神秘人的那通电话正是从他客厅打响。'),
+  C('al', '阿尔侦探', 'Detective Al', 'lh', '妖夜慌踪', 'hwy', '面无表情查看神秘录像带的洛杉矶警探，却怎么也算不明白牢房里的掉包谜案。'),
+  C('ed', '艾德侦探', 'Detective Ed', 'lh', '妖夜慌踪', 'hwy', '总跟在搭档身旁冷面吐槽的老派刑警，在黄灯走廊里盯着那卷无人承认的磁带。'),
+  C('billdayton', '比尔·戴顿', 'Bill Dayton', 'lh', '妖夜慌踪', 'hwy', '守着儿子秘密不肯开口的焦虑父亲，只记得那个夜晚之后一切都不再正常。'),
   // 橡皮头
   C('henry', '亨利·斯潘塞', 'Henry Spencer', 'eh', '橡皮头', 'industrial', '一头冲天头发、拎着包裹的男人，工业世界里最孤单的度假者。'),
   C('baby', '婴儿', 'The Baby', 'eh', '橡皮头', 'industrial', '裹着绷带的细长生物，夜里的啼哭是整个房子的背景音。'),
@@ -179,6 +183,10 @@ export const CHARACTERS: Character[] = [
   C('rabbit', '兔子', 'The Rabbits', 'ie', '内陆帝国 / 兔子', 'empire', '穿西装的兔头一家，笑声罐头在每一句台词后响起。'),
   C('kingsley', '金斯利·斯图尔特', 'Kingsley Stewart', 'ie', '内陆帝国', 'empire', '执导翻拍片《高空明日》的英国导演，迟迟才说出口那个片场诅咒。'),
   C('visitor1', '1 号访客', 'Visitor #1', 'ie', '内陆帝国', 'empire', '开场敲开妮基家门的神秘波兰邻居，几句怪诞预言让现实与电影彻底重叠。'),
+  C('devon', '德文·伯克', 'Devon Berk / Billy Side', 'ie', '内陆帝国', 'empire', '与妮基搭戏的魅力男主角，在片场灯光与戏中戏的边界里越陷越深。'),
+  C('piotrek', '皮奥特雷克', 'Piotrek Krol', 'ie', '内陆帝国', 'empire', '气场冰冷的波兰富豪丈夫，在暗影长廊里淡淡警告旁人别碰属于他的东西。'),
+  C('freddieH', '弗雷迪·霍华德', 'Freddie Howard', 'ie', '内陆帝国', 'empire', '守在 4 号摄影棚里的老派副导演，总觉得昏暗的片场角落有人在窥视。'),
+  C('dorisside', '多丽丝·赛德', 'Doris Side', 'ie', '内陆帝国', 'empire', '在警局惨白灯下低语控诉的女子，仿佛被催眠般被卷进了诅咒的因果链。'),
 ];
 
 export const CHAR_MAP: Record<string, Character> = Object.fromEntries(CHARACTERS.map((c) => [c.id, c]));
