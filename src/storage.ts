@@ -1,5 +1,6 @@
 import { CHAR_MAP } from './data/characters';
 import { calcLoginReward } from './data/economy';
+import { SKIN_MAP } from './data/skins';
 import { LEVELS } from './levels';
 import { countTiles, type Bank, type Cell, type Grid, type Run, type Tile } from './game';
 import { sanitizePacts } from './strategy';
@@ -71,6 +72,10 @@ export interface Save {
   credits: number;
   /** 已兑换动态雪碧图的角色 ID 列表（一处兑换，全模式播放） */
   unlockedSprites: string[];
+  /** 已用梦境票解锁的典藏角色皮肤 ID 列表 */
+  unlockedSkins: string[];
+  /** 每个角色当前装备的皮肤 ID（charId -> skinId，全模式生效） */
+  equippedSkins: Record<string, string>;
   /** 当前携带的红房间同行者角色 ID（须已解锁动态雪碧图，连连看主线生效） */
   companion?: string | null;
   /** 上次每日登录签到日期（YYYY-MM-DD） */
@@ -101,6 +106,8 @@ export const defaultSave = (): Save => ({
   tutorialSeen: [],
   credits: 0,
   unlockedSprites: [],
+  unlockedSkins: [],
+  equippedSkins: {},
   companion: null,
   lastLoginDate: '',
   loginStreak: 0,
@@ -193,6 +200,19 @@ export function normalizeSave(input: unknown): Save {
   const unlockedSprites = Array.isArray(d.unlockedSprites)
     ? Array.from(new Set(d.unlockedSprites.filter((x): x is string => typeof x === 'string' && x.length > 0)))
     : [];
+  const unlockedSkins = Array.isArray(d.unlockedSkins)
+    ? Array.from(new Set(d.unlockedSkins.filter((x): x is string => typeof x === 'string' && Boolean(SKIN_MAP[x]))))
+    : [];
+  const equippedSkins: Record<string, string> = {};
+  if (d.equippedSkins && typeof d.equippedSkins === 'object' && !Array.isArray(d.equippedSkins)) {
+    for (const [charId, skinId] of Object.entries(d.equippedSkins as Record<string, unknown>)) {
+      if (typeof skinId !== 'string') continue;
+      const skin = SKIN_MAP[skinId];
+      if (skin && skin.charId === charId && unlockedSkins.includes(skinId)) {
+        equippedSkins[charId] = skinId;
+      }
+    }
+  }
   const companion =
     typeof d.companion === 'string' && CHAR_MAP[d.companion] && unlockedSprites.includes(d.companion)
       ? d.companion
@@ -222,6 +242,8 @@ export function normalizeSave(input: unknown): Save {
     tutorialSeen: Array.isArray(d.tutorialSeen) ? d.tutorialSeen.filter((x) => typeof x === 'string').slice(0, 20) : [],
     credits: int(d.credits, 0, 0, 999999),
     unlockedSprites,
+    unlockedSkins,
+    equippedSkins,
     companion,
     lastLoginDate: typeof d.lastLoginDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.lastLoginDate) ? d.lastLoginDate : '',
     loginStreak: int(d.loginStreak, 0, 0, 9999),
@@ -268,6 +290,38 @@ export function redeemSprite(s: Save, id: string, cost: number): Save {
     ...s,
     credits: s.credits - cost,
     unlockedSprites: [...s.unlockedSprites, id],
+  };
+}
+
+/** 用梦境票解锁某角色的典藏皮肤，并自动装备（幂等） */
+export function unlockSkin(s: Save, skinId: string, costOverride?: number): Save {
+  const skin = SKIN_MAP[skinId];
+  if (!skin) return s;
+  if (s.unlockedSkins.includes(skinId)) return s;
+  const cost = costOverride ?? skin.cost;
+  if (cost < 0 || s.credits < cost) return s;
+  return {
+    ...s,
+    credits: s.credits - cost,
+    unlockedSkins: [...s.unlockedSkins, skinId],
+    equippedSkins: { ...s.equippedSkins, [skin.charId]: skinId },
+  };
+}
+
+/** 切换某角色当前装备的皮肤（传 null 恢复原版立绘；全模式生效） */
+export function equipSkin(s: Save, charId: string, skinId: string | null): Save {
+  if (skinId === null) {
+    if (!(charId in s.equippedSkins)) return s;
+    const next = { ...s.equippedSkins };
+    delete next[charId];
+    return { ...s, equippedSkins: next };
+  }
+  const skin = SKIN_MAP[skinId];
+  if (!skin || skin.charId !== charId || !s.unlockedSkins.includes(skinId)) return s;
+  if (s.equippedSkins[charId] === skinId) return s;
+  return {
+    ...s,
+    equippedSkins: { ...s.equippedSkins, [charId]: skinId },
   };
 }
 
