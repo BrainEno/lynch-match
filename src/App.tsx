@@ -10,7 +10,7 @@ import { Expedition } from './Expedition';
 import { StoryTapes } from './StoryTapes';
 import { AdminAnalytics } from './AdminAnalytics';
 import { SplashIntro } from './SplashIntro';
-import { SpriteSheet } from './art/Sprite';
+import { EquippedSkinsProvider, SpriteSheet } from './art/Sprite';
 import { audio } from './audio';
 import { sendPageview } from './analytics';
 import { getLang, t } from './i18n';
@@ -105,9 +105,13 @@ export default function App() {
     document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
   }, [lang]);
 
-  // 同步「红房间」深色主题
+  // 同步「红房间」深色主题（含系统控件配色与移动端状态栏 theme-color）
   useEffect(() => {
-    document.documentElement.classList.toggle('theme-red-room', !!profile.settings.darkRoom);
+    const dark = !!profile.settings.darkRoom;
+    document.documentElement.classList.toggle('theme-red-room', dark);
+    document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', dark ? '#120608' : '#f3efe6');
   }, [profile.settings.darkRoom]);
 
   useEffect(() => {
@@ -245,12 +249,13 @@ export default function App() {
   const reduce = s.reduceMotion === true;
 
   return (
-    <div
-      className={['app', fxOn ? 'fx-on' : 'fx-off', reduce ? 'reduce-motion' : '', s.safeArea === false ? 'no-safe' : '']
-        .filter(Boolean)
-        .join(' ')}
-      style={{ ['--grain' as string]: grain }}
-    >
+    <EquippedSkinsProvider value={profile.equippedSkins}>
+      <div
+        className={['app', fxOn ? 'fx-on' : 'fx-off', reduce ? 'reduce-motion' : '', s.safeArea === false ? 'no-safe' : '']
+          .filter(Boolean)
+          .join(' ')}
+        style={{ ['--grain' as string]: grain }}
+      >
       <SpriteSheet />
       {screen === 'title' && (
         <TitleScreen
@@ -379,9 +384,10 @@ export default function App() {
       )}
       <div className="app-bg" aria-hidden="true" />
       {fxOn && !reduce && <div className="fx-grain" style={{ backgroundImage: 'var(--grain)' }} />}
-      <div className="fx-scan" />
-      <div className="fx-vig" />
+      <div className={'fx-scan' + (fxOn ? ' fx-on' : '')} aria-hidden="true" />
+      <div className={'fx-vig' + (fxOn ? ' fx-on' : '')} aria-hidden="true" />
       {fxOn && !reduce && <div className="fx-flicker" />}
-    </div>
+      </div>
+    </EquippedSkinsProvider>
   );
 }

@@ -6,6 +6,7 @@ import { evaluateStoryTapes } from './data/storyTapes';
 import { CharacterDossierModal } from './components/CharacterDossierModal';
 import { CHAPTERS, CHAPTER_MASTERY_STARS, LEVELS } from './levels';
 import { Portrait } from './art/Sprite';
+import { getSkinsForChar } from './data/skins';
 import { hasSprite } from './data/sprites';
 import {
   TIERS,
@@ -525,6 +526,8 @@ export function Gallery({
               const animated = hasSprite(c.id);
               const unlocked = animated && isSpriteUnlocked(c.id, profile.unlockedSprites);
               const cost = animated ? getSpriteCost(c.id) : 0;
+              const charSkins = getSkinsForChar(c.id);
+              const hasEquippedSkin = Boolean(profile.equippedSkins?.[c.id]);
               return (
                 <button
                   key={c.id}
@@ -534,6 +537,17 @@ export function Gallery({
                   aria-label={got ? `${lang === 'en' ? c.en : c.zh} (${tierLabel(tier, lang)})` : tr.locked}
                 >
                   <span className={`gal-tier-badge tier-${tier}`}>{tierMeta.short} · {tierLabel(tier, lang)}</span>
+                  {charSkins.length > 0 && (
+                    <span className={`gal-skin-badge${hasEquippedSkin ? ' is-equipped' : ''}`}>
+                      {hasEquippedSkin
+                        ? lang === 'en'
+                          ? '✦ Skin'
+                          : '✦ 换装'
+                        : lang === 'en'
+                          ? `Skin ×${charSkins.length}`
+                          : `皮肤 ×${charSkins.length}`}
+                    </span>
+                  )}
                   {animated && (
                     <span className={`gal-sprite-badge${unlocked ? ' is-unlocked' : ' is-locked'}`}>
                       {unlocked ? tr.badgeDynamic : `${TICKET_SYMBOL} ${cost}`}

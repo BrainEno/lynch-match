@@ -6,11 +6,12 @@ import { ARCHETYPES, getCharacterProfile, getConnectedCharacters } from '../data
 import { getCompanionPerk } from '../data/companions';
 import { getSpriteCost, isSpriteUnlocked, TICKET_SYMBOL } from '../data/economy';
 import { CHARACTER_QUOTES } from '../data/quotes';
+import { getSkinsForChar, type CharacterSkin } from '../data/skins';
 import { hasSprite, SPRITE_MAP } from '../data/sprites';
 import { getCharacterTier, TIERS, UNIVERSE_FIRST_LEVEL } from '../data/tiers';
 import { DOSSIER_CLUES } from '../dossier/clues';
 import { getLang, t, tierLabel, universeLevelLabel } from '../i18n';
-import { redeemSprite, type Save } from '../storage';
+import { equipSkin, redeemSprite, unlockSkin, type Save } from '../storage';
 import { audio } from '../audio';
 
 export interface CharacterDossierModalProps {
@@ -34,10 +35,12 @@ export function CharacterDossierModal({
 }: CharacterDossierModalProps) {
   const [curtainOpen, setCurtainOpen] = useState(false);
   const [replayKey, setReplayKey] = useState(0);
+  const [previewSkin, setPreviewSkin] = useState<string | null | undefined>(undefined);
 
   useEffect(() => {
     setCurtainOpen(false);
     setReplayKey(0);
+    setPreviewSkin(undefined);
   }, [charId]);
 
   useEffect(() => {
@@ -64,6 +67,31 @@ export function CharacterDossierModal({
   const dUnlocked = dHasSprite && isSpriteUnlocked(dc.id, profile.unlockedSprites);
   const dCost = dHasSprite ? getSpriteCost(dc.id) : 0;
   const dCanAfford = profile.credits >= dCost;
+
+  const skins = getSkinsForChar(dc.id);
+  const equippedSkinId = profile.equippedSkins?.[dc.id] ?? null;
+  const activePreviewId = previewSkin === undefined ? equippedSkinId : previewSkin;
+  const activePreviewSkin: CharacterSkin | null = activePreviewId
+    ? skins.find((s) => s.id === activePreviewId) ?? null
+    : null;
+  const previewSkinUnlocked = activePreviewSkin ? profile.unlockedSkins.includes(activePreviewSkin.id) : true;
+  const previewSkinEquipped = activePreviewSkin
+    ? equippedSkinId === activePreviewSkin.id
+    : equippedSkinId === null;
+
+  const handleUnlockSkin = (skin: CharacterSkin) => {
+    if (!onProfile) return;
+    if (profile.credits < skin.cost || profile.unlockedSkins.includes(skin.id)) return;
+    audio.win();
+    onProfile((p) => unlockSkin(p, skin.id));
+    setPreviewSkin(skin.id);
+  };
+
+  const handleEquipSkin = (skinId: string | null) => {
+    if (!onProfile) return;
+    onProfile((p) => equipSkin(p, dc.id, skinId));
+    setPreviewSkin(skinId);
+  };
 
   const openCurtain = () => {
     setCurtainOpen(true);
@@ -94,7 +122,7 @@ export function CharacterDossierModal({
         </button>
         <div className="detail" style={{ ['--c' as string]: UNI[dc.u].color }}>
           <div className="big">
-            <Portrait id={dc.id} className="art" />
+            <Portrait id={dc.id} className="art" skinId={previewSkin} />
           </div>
           <div className="info">
             <div className="detail-meta-row">
@@ -191,6 +219,119 @@ export function CharacterDossierModal({
             )}
 
             {seenCount > 0 && <div className="eyebrow">{tr.seenTimes(seenCount)}</div>}
+
+            {skins.length > 0 && (
+              <div className="detail-skins">
+                <div className="detail-skins-head">
+                  <span className="detail-cameo-eyebrow">
+                    {lang === 'en' ? 'ALTERNATE SKINS · ALL MODES' : '典藏皮肤 · 解锁后全模式生效'}
+                  </span>
+                  <span className="detail-skins-wallet">
+                    {TICKET_SYMBOL} {profile.credits}
+                  </span>
+                </div>
+                <div className="skin-strip">
+                  <button
+                    type="button"
+                    className={
+                      'skin-chip' +
+                      (activePreviewId === null ? ' is-selected' : '') +
+                      (equippedSkinId === null ? ' is-equipped' : '')
+                    }
+                    onClick={() => setPreviewSkin(null)}
+                  >
+                    <div className="skin-thumb">
+                      <Portrait id={dc.id} skinId={null} className="skin-thumb-img" />
+                      {equippedSkinId === null && <span className="skin-badge is-on">✓</span>}
+                    </div>
+                    <span className="skin-chip-name">{lang === 'en' ? 'Original' : '原版立绘'}</span>
+                  </button>
+                  {skins.map((skin) => {
+                    const owned = profile.unlockedSkins.includes(skin.id);
+                    const isEq = equippedSkinId === skin.id;
+                    const isSel = activePreviewId === skin.id;
+                    return (
+                      <button
+                        key={skin.id}
+                        type="button"
+                        className={
+                          'skin-chip' +
+                          (isSel ? ' is-selected' : '') +
+                          (isEq ? ' is-equipped' : '') +
+                          (!owned ? ' is-locked' : '')
+                        }
+                        onClick={() => setPreviewSkin(skin.id)}
+                      >
+                        <div className="skin-thumb">
+                          <Portrait id={dc.id} skinId={skin.id} className="skin-thumb-img" />
+                          {isEq ? (
+                            <span className="skin-badge is-on">✓</span>
+                          ) : !owned ? (
+                            <span className="skin-badge is-lock">{TICKET_SYMBOL} {skin.cost}</span>
+                          ) : null}
+                        </div>
+                        <span className="skin-chip-name">{lang === 'en' ? skin.en : skin.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="skin-detail-bar">
+                  <div className="skin-detail-copy">
+                    {activePreviewSkin ? (
+                      <>
+                        <div className="skin-detail-title">
+                          <b>{lang === 'en' ? activePreviewSkin.en : activePreviewSkin.name}</b>
+                          <span className="skin-era-tag">{activePreviewSkin.era}</span>
+                        </div>
+                        <p className="skin-detail-note">{activePreviewSkin.note}</p>
+                      </>
+                    ) : (
+                      <>
+                        <div className="skin-detail-title">
+                          <b>{lang === 'en' ? 'Original Archival Portrait' : '原版档案立绘'}</b>
+                        </div>
+                        <p className="skin-detail-note">
+                          {lang === 'en'
+                            ? 'Classic Art Brut portrait used by default across all game modes.'
+                            : '默认原生艺术肖像立绘，可在所有关卡与模式中随时切换回来。'}
+                        </p>
+                      </>
+                    )}
+                  </div>
+                  {allowRedeem && onProfile && (
+                    <div className="skin-detail-action">
+                      {!activePreviewSkin ? (
+                        previewSkinEquipped ? (
+                          <span className="skin-status-pill">{lang === 'en' ? '✓ Active' : '✓ 当前使用中'}</span>
+                        ) : (
+                          <button type="button" className="btn sm" onClick={() => handleEquipSkin(null)}>
+                            {lang === 'en' ? 'Use Original' : '恢复原版立绘'}
+                          </button>
+                        )
+                      ) : previewSkinUnlocked ? (
+                        previewSkinEquipped ? (
+                          <span className="skin-status-pill">{lang === 'en' ? '✓ Equipped' : '✓ 已装备 · 全模式生效'}</span>
+                        ) : (
+                          <button type="button" className="btn sm primary" onClick={() => handleEquipSkin(activePreviewSkin.id)}>
+                            {lang === 'en' ? 'Equip Skin' : '装备此皮肤'}
+                          </button>
+                        )
+                      ) : profile.credits >= activePreviewSkin.cost ? (
+                        <button type="button" className="btn sm primary" onClick={() => handleUnlockSkin(activePreviewSkin)}>
+                          {lang === 'en'
+                            ? `Unlock (${TICKET_SYMBOL} ${activePreviewSkin.cost})`
+                            : `解锁并装备 (${TICKET_SYMBOL} ${activePreviewSkin.cost})`}
+                        </button>
+                      ) : (
+                        <span className="ticket-shortfall">
+                          {tr.ticketShortfall(TICKET_SYMBOL, activePreviewSkin.cost - profile.credits)}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
 
             {dHasSprite ? (
               <div className="detail-cameo">

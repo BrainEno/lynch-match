@@ -1,5 +1,6 @@
-import { memo, useState } from 'react';
+import { createContext, memo, useContext, useState } from 'react';
 import { CHARACTERS } from '../data/characters';
+import { getEquippedSkin, getSkinById } from '../data/skins';
 import { Scene } from './scenes';
 import type { Art } from './kit';
 import { tp1 } from './charsTP1';
@@ -41,10 +42,30 @@ export function SpriteSheet() {
 
 const BASE = import.meta.env.BASE_URL || './';
 
-export const Portrait = memo(function Portrait({ id, className }: { id: string; className?: string }) {
-  const [fallback, setFallback] = useState(false);
+export const EquippedSkinsContext = createContext<Record<string, string>>({});
+export const EquippedSkinsProvider = EquippedSkinsContext.Provider;
 
-  if (fallback) {
+export const Portrait = memo(function Portrait({
+  id,
+  className,
+  skinId,
+}: {
+  id: string;
+  className?: string;
+  /** undefined = 跟随全局已装备皮肤；null = 强制原版立绘；string = 指定皮肤 ID */
+  skinId?: string | null;
+}) {
+  const equippedSkins = useContext(EquippedSkinsContext);
+  const skin =
+    skinId === null
+      ? undefined
+      : typeof skinId === 'string'
+        ? getSkinById(skinId)
+        : getEquippedSkin(id, equippedSkins);
+  const src = skin ? `${BASE}${skin.image}` : `${BASE}cards/${id}.webp`;
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+
+  if (failedSrc === src) {
     return (
       <svg viewBox="0 0 100 120" className={className} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
         <use href={'#p-' + id} width="100" height="120" />
@@ -54,13 +75,13 @@ export const Portrait = memo(function Portrait({ id, className }: { id: string; 
 
   return (
     <img
-      src={`${BASE}cards/${id}.webp`}
+      src={src}
       alt=""
       aria-hidden="true"
       className={className}
       style={{ objectFit: 'cover', objectPosition: 'center 25%' }}
       draggable={false}
-      onError={() => setFallback(true)}
+      onError={() => setFailedSrc(src)}
     />
   );
 });
