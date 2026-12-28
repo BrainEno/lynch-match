@@ -19,6 +19,7 @@ import type { Save } from './storage';
 import { addCredits, addRecent } from './storage';
 import { ShareCard } from './ShareCard';
 import { dailyResultShareText } from './dailyShare';
+import { getLang } from './i18n';
 
 /**
  * 一桩命案 · DOSSIER
@@ -35,8 +36,11 @@ export type DossierMode = 'case' | 'marathon';
 interface ModeDef {
   id: DossierMode;
   label: string;
+  labelEn: string;
   sub: string;
+  subEn: string;
   desc: string;
+  descEn: string;
   roundLimit: number;
   /** 整局时限（秒）；0 表示不设整局限时 */
   clock: number;
@@ -48,8 +52,11 @@ const MODES: ModeDef[] = [
   {
     id: 'case',
     label: '一桩命案',
+    labelEn: 'Single Case',
     sub: '8 轮 · 60 秒',
+    subEn: '8 rounds · 60s',
     desc: '八轮推理，共用 60 秒。点错扣 5 秒，时间归零即结不了案。',
+    descEn: 'Eight rounds of deduction sharing a 60-second clock. Wrong picks cost 5s; run out of time and the case goes cold.',
     roundLimit: 8,
     clock: 60,
     roundClock: 0,
@@ -57,8 +64,11 @@ const MODES: ModeDef[] = [
   {
     id: 'marathon',
     label: '长夜马拉松',
+    labelEn: 'Long Night',
     sub: '无尽 · 每轮 12 秒',
+    subEn: 'Endless · 12s / round',
     desc: '没有终点。每轮 12 秒，答错不结束但会越来越紧。',
+    descEn: 'No finish line. 12 seconds per round — three strikes close the investigation.',
     roundLimit: Infinity,
     clock: 0,
     roundClock: 12,
@@ -79,6 +89,12 @@ const KIND_LABEL: Record<ClueKind, string> = {
   exclude: '排除证词',
 };
 
+const KIND_LABEL_EN: Record<ClueKind, string> = {
+  line: 'File Excerpt',
+  work: 'Origin Trace',
+  exclude: 'Elimination',
+};
+
 const buzz = (ms: number | number[]) => {
   try {
     navigator.vibrate?.(ms);
@@ -88,6 +104,9 @@ const buzz = (ms: number | number[]) => {
 };
 
 export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Props) {
+  const lang = getLang(profile.settings.lang);
+  const en = lang === 'en';
+  const modeLabel = (m: ModeDef) => (en ? m.labelEn : m.label);
   const isDaily = !!dailyKey;
   const isTodayDaily = isDaily && dailyKey === dateKey();
   const dailyLocked = isTodayDaily && dailyAttemptedOn(profile.progress.daily, 'dossier', dailyKey!);
@@ -331,26 +350,26 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
   return (
     <div className="screen dossier">
       <div className="hud">
-        <button className="btn sm" onClick={onBack} aria-label="返回">
-          <span className="hud-back-full">← 离开</span>
+        <button className="btn sm" onClick={onBack} aria-label={en ? 'Back' : '返回'}>
+          <span className="hud-back-full">{en ? '← Leave' : '← 离开'}</span>
           <span className="hud-back-short">←</span>
         </button>
         <div className="lvname">
-          <span className="lvname-id">{isDaily ? '每日案卷' : '一桩命案'}</span>
+          <span className="lvname-id">{isDaily ? (en ? 'Daily Case' : '每日案卷') : (en ? 'Dossier' : '一桩命案')}</span>
           <span className="lvname-sep"> · </span>
-          <span className="lvname-zh">{mode.label}</span>
+          <span className="lvname-zh">{modeLabel(mode)}</span>
         </div>
         <div className="hud-spacer" />
         <div className="stat">
-          <span className="stat-label">得分 </span>
+          <span className="stat-label">{en ? 'Score ' : '得分 '}</span>
           <b>{score}</b>
         </div>
         <div className="stat">
-          <span className="stat-label">连击 </span>
+          <span className="stat-label">{en ? 'Streak ' : '连击 '}</span>
           <b>×{streak}</b>
         </div>
         {phase === 'play' && mode.roundClock > 0 && (
-          <div className="stat quiz-lives" aria-label={`剩余 ${lives} 次机会`}>
+          <div className="stat quiz-lives" aria-label={en ? `${lives} lives left` : `剩余 ${lives} 次机会`}>
             {Array.from({ length: 3 }).map((_, i) => (
               <span key={i} className={i < lives ? 'life on' : 'life off'}>●</span>
             ))}
@@ -363,9 +382,13 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
 
       {phase === 'intro' && (
         <div className="dossier-intro">
-          <div className="eyebrow">DOSSIER · 一桩命案</div>
-          <h2>三条证据，一个人</h2>
-          <p>每轮三张同作品的档案卡，外加一条线索。把对的卡推给库珀——点它。点错扣时间，也会断掉连击。</p>
+          <div className="eyebrow">{en ? 'DOSSIER · ONE CASE' : 'DOSSIER · 一桩命案'}</div>
+          <h2>{en ? 'Three Clues, One Suspect' : '三条证据，一个人'}</h2>
+          <p>
+            {en
+              ? 'Each round deals three case cards from the same work plus one clue. Tap the matching card to hand it to Cooper. Wrong picks cost time and break your streak.'
+              : '每轮三张同作品的档案卡，外加一条线索。把对的卡推给库珀——点它。点错扣时间，也会断掉连击。'}
+          </p>
           <div className="dossier-modes">
             {MODES.map((m) => (
               <button
@@ -374,35 +397,47 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
                 onClick={() => setModeId(m.id)}
                 disabled={isDaily}
               >
-                {m.label}
-                <span className="btn-sub">{m.sub}</span>
+                {modeLabel(m)}
+                <span className="btn-sub">{en ? m.subEn : m.sub}</span>
               </button>
             ))}
           </div>
           <p className="dossier-desc">
-            {isDaily ? '每日限定 1 次 · 50 秒 · 直觉 2 次 · 答错 −7 秒 · 结案 ◆+55' : mode.desc}
+            {isDaily
+              ? en
+                ? '1 attempt daily · 50s · 2 Intuitions · −7s per miss · Case Closed ◆+55'
+                : '每日限定 1 次 · 50 秒 · 直觉 2 次 · 答错 −7 秒 · 结案 ◆+55'
+              : en
+                ? mode.descEn
+                : mode.desc}
           </p>
           {dailyLocked ? (
             <>
-              <p className="dossier-desc">今日案卷已封存（每日限定 1 次），明天 00:00 将刷新全新案卷。</p>
+              <p className="dossier-desc">
+                {en
+                  ? "Today's case file is sealed (1 attempt per day). A new file opens at 00:00 tomorrow."
+                  : '今日案卷已封存（每日限定 1 次），明天 00:00 将刷新全新案卷。'}
+              </p>
               <div className="row">
                 <button className="btn primary" onClick={onBack}>
-                  返回
+                  {en ? 'Back' : '返回'}
                 </button>
               </div>
             </>
           ) : (
             <div className="row">
               <button className="btn primary" onClick={start}>
-                开始调查
+                {en ? 'Open Case' : '开始调查'}
               </button>
               <button className="btn" onClick={onBack}>
-                返回
+                {en ? 'Back' : '返回'}
               </button>
             </div>
           )}
           <p className="dossier-meta">
-            档案库：最高分 {stats.bestScore} · 最长连击 ×{stats.bestStreak} · 已结案 {stats.wins} 次
+            {en
+              ? `Archive: Best ${stats.bestScore} · Best streak ×${stats.bestStreak} · Cases closed ${stats.wins}`
+              : `档案库：最高分 ${stats.bestScore} · 最长连击 ×${stats.bestStreak} · 已结案 ${stats.wins} 次`}
           </p>
         </div>
       )}
@@ -410,24 +445,33 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
       {phase === 'play' && round && !finished && (
         <div className="dossier-play">
           {Number.isFinite(limit) && (
-            <div className="dossier-progress" aria-label={`第 ${Math.min(index + 1, limit)} 轮`}>
+            <div
+              className="dossier-progress"
+              aria-label={en ? `Round ${Math.min(index + 1, limit)}` : `第 ${Math.min(index + 1, limit)} 轮`}
+            >
               {Array.from({ length: layoutSteps(limit) }, (_, i) => (
                 <i key={i} className={i < index ? 'on' : i === index ? 'now' : ''} />
               ))}
             </div>
           )}
           {!Number.isFinite(limit) && (
-            <div className="dossier-progress endless" aria-label={`第 ${index + 1} 轮`}>
+            <div className="dossier-progress endless" aria-label={en ? `Round ${index + 1}` : `第 ${index + 1} 轮`}>
               <i className="on" />
               <i className="on" />
               <i className="now" />
             </div>
           )}
           <div className="sr-live" role="status" aria-live="polite">
-            {reveal ? (reveal.ok ? '指认正确' : `指认错误，答案是 ${CHAR_MAP[round.answer]?.zh ?? ''}`) : ''}
+            {reveal
+              ? reveal.ok
+                ? en ? 'Correct identification' : '指认正确'
+                : en
+                  ? `Wrong pick, the answer is ${CHAR_MAP[round.answer]?.en ?? CHAR_MAP[round.answer]?.zh ?? ''}`
+                  : `指认错误，答案是 ${CHAR_MAP[round.answer]?.zh ?? ''}`
+              : ''}
           </div>
           <div className="dossier-brief">
-            <span className="dossier-kind">{KIND_LABEL[round.kind]}</span>
+            <span className="dossier-kind">{en ? KIND_LABEL_EN[round.kind] : KIND_LABEL[round.kind]}</span>
             <p>{round.prompt}</p>
           </div>
           {hintOn && <div className="dossier-hint">{round.hint}</div>}
@@ -446,12 +490,12 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
                     .filter(Boolean)
                     .join(' ')}
                   onClick={() => pick(c.id)}
-                  aria-label={c.zh}
+                  aria-label={en ? c.en : c.zh}
                   disabled={!!reveal}
                 >
                   <span className="dossier-seal">{charCode(c.id)}</span>
                   <Portrait id={c.id} className="art" />
-                  <span className="dossier-name">{reveal && isAnswer ? c.zh : '???'}</span>
+                  <span className="dossier-name">{reveal && isAnswer ? (en ? c.en : c.zh) : '???'}</span>
                 </button>
               );
             })}
@@ -460,16 +504,19 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
             <div className={'dossier-reveal' + (reveal.ok ? ' ok' : ' bad') + (reveal.ok && hasSprite(round.answer) ? ' has-cameo' : '')}>
               <div className="dossier-reveal-body">
                 <div className="dossier-reveal-head">
-                  <strong>{CHAR_MAP[round.answer].zh}</strong>
+                  <strong>{en ? CHAR_MAP[round.answer].en : CHAR_MAP[round.answer].zh}</strong>
                   <span className="dossier-reveal-work">{CHAR_MAP[round.answer].work}</span>
                   <button className="btn sm primary" onClick={skipReveal}>
-                    下一轮 →
+                    {en ? 'Next →' : '下一轮 →'}
                   </button>
                 </div>
                 <p className="dossier-reveal-line">“{CHAR_MAP[round.answer].line}”</p>
                 {reveal.ok && hasSprite(round.answer) && (
                   isSpriteUnlocked(round.answer, profile.unlockedSprites) ? (
-                    <div className="dossier-cameo-strip" aria-label={`${CHAR_MAP[round.answer].zh} ${SPRITE_MAP[round.answer].caption}`}>
+                    <div
+                      className="dossier-cameo-strip"
+                      aria-label={`${en ? CHAR_MAP[round.answer].en : CHAR_MAP[round.answer].zh} ${SPRITE_MAP[round.answer].caption}`}
+                    >
                       <SpriteCameo
                         id={round.answer}
                         variant={SPRITE_MAP[round.answer].motion}
@@ -481,7 +528,9 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
                     </div>
                   ) : (
                     <div className="dossier-reveal-locked-cameo">
-                      已解锁档案 · 收藏馆 {TICKET_SYMBOL} {getSpriteCost(round.answer)} 可兑换专属红幕演出
+                      {en
+                        ? `Dossier unlocked · Redeem Red Curtain cameo in Gallery for ${TICKET_SYMBOL} ${getSpriteCost(round.answer)}`
+                        : `已解锁档案 · 收藏馆 ${TICKET_SYMBOL} ${getSpriteCost(round.answer)} 可兑换专属红幕演出`}
                     </div>
                   )
                 )}
@@ -490,25 +539,25 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
           )}
           <div className="dossier-actions">
             <button className="btn sm" onClick={spendHint} disabled={hintOn || hintsLeft <= 0 || !!reveal}>
-              直觉 <span className="n">{hintsLeft}</span>
+              {en ? 'Intuition ' : '直觉 '}<span className="n">{hintsLeft}</span>
             </button>
             <button
               type="button"
               className={'btn sm wager-btn' + (confident ? ' on' : '')}
               onClick={() => setConfident((v) => !v)}
               disabled={!!reveal}
-              title="答对本轮得分翻倍并+3秒；答错扣双倍时间"
+              title={en ? 'Double points & +3s if right; double time penalty if wrong' : '答对本轮得分翻倍并+3秒；答错扣双倍时间'}
             >
-              ✦ 笃定 ×2
+              {en ? '✦ Confident ×2' : '✦ 笃定 ×2'}
             </button>
             <span className="dossier-tip">
               {reveal
                 ? reveal.doubled
                   ? reveal.ok
-                    ? '✦ 笃定命中！得分翻倍'
-                    : '笃定失手 · 扣除双倍惩罚'
-                  : '可稍作停顿回味角色，或点「下一轮」立即继续'
-                : '黑白档案底片已启用 · 凭线索锁定真凶'}
+                    ? en ? '✦ Confident hit! Double points' : '✦ 笃定命中！得分翻倍'
+                    : en ? 'Confident miss · Double penalty applied' : '笃定失手 · 扣除双倍惩罚'
+                  : en ? 'Take a moment to read, or tap Next to continue' : '可稍作停顿回味角色，或点「下一轮」立即继续'
+                : en ? 'Noir film active · Identify the suspect from the clue' : '黑白档案底片已启用 · 凭线索锁定真凶'}
             </span>
           </div>
         </div>
@@ -516,11 +565,13 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
 
       {phase === 'done' && (
         <div className="dossier-done">
-          <div className="eyebrow">CASE CLOSED · 案卷归档</div>
-          <h2>{won ? '结案' : '悬案'}</h2>
+          <div className="eyebrow">{en ? 'CASE CLOSED · ARCHIVED' : 'CASE CLOSED · 案卷归档'}</div>
+          <h2>{won ? (en ? 'Case Closed' : '结案') : (en ? 'Unsolved' : '悬案')}</h2>
           <div className="dossier-score">{score}</div>
           <p>
-            答对 {correct} / {Math.min(index, Number.isFinite(limit) ? limit : index)} · 最佳连击 ×{bestStreak}
+            {en
+              ? `${correct} / ${Math.min(index, Number.isFinite(limit) ? limit : index)} correct · Best streak ×${bestStreak}`
+              : `答对 ${correct} / ${Math.min(index, Number.isFinite(limit) ? limit : index)} · 最佳连击 ×${bestStreak}`}
           </p>
           {earnedCredits > 0 && (() => {
             const target = nextRedeemTarget(profile.credits, profile.seen, profile.unlockedSprites);
@@ -529,7 +580,7 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
                 <div className="settle-ticket-gain">
                   <span className="ticket-mark">{TICKET_SYMBOL}</span>
                   <b>+{earnedCredits}</b>
-                  <span className="settle-ticket-bal">当前 {profile.credits}</span>
+                  <span className="settle-ticket-bal">{en ? `Balance ${profile.credits}` : `当前 ${profile.credits}`}</span>
                 </div>
                 {target && (
                   <div className="settle-ticket-goal">
@@ -538,8 +589,12 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
                     </div>
                     <span>
                       {target.missing === 0
-                        ? `可前往收藏馆兑换「${target.zh}」红幕演出`
-                        : `距离兑换「${target.zh}」红幕演出还差 ${TICKET_SYMBOL} ${target.missing}`}
+                        ? en
+                          ? `Ready to redeem "${target.zh}" cameo in Gallery`
+                          : `可前往收藏馆兑换「${target.zh}」红幕演出`
+                        : en
+                          ? `${TICKET_SYMBOL} ${target.missing} away from "${target.zh}" cameo`
+                          : `距离兑换「${target.zh}」红幕演出还差 ${TICKET_SYMBOL} ${target.missing}`}
                     </span>
                   </div>
                 )}
@@ -548,7 +603,7 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
           })()}
           <div className="row">
             <button className="btn" onClick={() => setSharing(true)}>
-              分享战绩
+              {en ? 'Share Result' : '分享战绩'}
             </button>
             {!isTodayDaily && (
               <button
@@ -558,23 +613,34 @@ export function Dossier({ profile, onProfile, onBack, dailyKey, dailySeed }: Pro
                   savedRef.current = false;
                 }}
               >
-                再来一桩
+                {en ? 'New Case' : '再来一桩'}
               </button>
             )}
             <button className="btn" onClick={onBack}>
-              回到菜单
+              {en ? 'Menu' : '回到菜单'}
             </button>
           </div>
         </div>
       )}
       {sharing && (
         <ShareCard
+          lang={lang}
           info={{
             kind: 'dossier',
-            title: isDaily ? '每日案卷' : mode.label,
-            subtitle: 'DOSSIER · 一桩命案',
+            title: isDaily ? (en ? 'Daily Case' : '每日案卷') : modeLabel(mode),
+            subtitle: en ? 'DOSSIER · ONE CASE' : 'DOSSIER · 一桩命案',
             score,
-            lines: [`答对 ${correct} 题 · 最佳连击 ×${bestStreak}`, won ? '结案' : '悬案', `完成 ${Math.min(index, Number.isFinite(limit) ? limit : index)} 轮`],
+            lines: en
+              ? [
+                  `${correct} correct · Best streak ×${bestStreak}`,
+                  won ? 'Case Closed' : 'Unsolved',
+                  `${Math.min(index, Number.isFinite(limit) ? limit : index)} rounds completed`,
+                ]
+              : [
+                  `答对 ${correct} 题 · 最佳连击 ×${bestStreak}`,
+                  won ? '结案' : '悬案',
+                  `完成 ${Math.min(index, Number.isFinite(limit) ? limit : index)} 轮`,
+                ],
             date: dailyKey ?? dateKey(),
             shareText: isDaily ? dailyResultShareText({ date: dailyKey ?? dateKey(), mode: 'dossier', score }) : undefined,
           }}

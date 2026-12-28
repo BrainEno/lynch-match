@@ -10,6 +10,7 @@ import { dateKey } from './daily';
 import { ShareCard } from './ShareCard';
 import { seededRand } from './rng';
 import { dailyResultShareText } from './dailyShare';
+import { getLang } from './i18n';
 import type { Save } from './storage';
 
 export type Kind = 'who' | 'quote' | 'work' | 'pick-line';
@@ -137,6 +138,43 @@ export function makeQuestions(count: number, rand: () => number, mode: ModeId): 
 }
 
 export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizProps) {
+  const lang = getLang(profile.settings.lang);
+  const en = lang === 'en';
+  const modeLabelOf = (m: ModeDef) => {
+    if (!en) return m.label;
+    const map: Record<string, string> = {
+      classic: 'Classic',
+      flash: 'Flash',
+      abyss: 'Abyss',
+      silent: 'Club Silencio',
+      marathon: 'Marathon',
+      daily: 'Daily',
+      review: 'Review',
+    };
+    return map[m.id] ?? m.label;
+  };
+  const modeSubOf = (m: ModeDef) => {
+    if (!en) return m.sub;
+    const map: Record<string, string> = {
+      classic: '10 Qs · 12s',
+      flash: '60s Blitz',
+      abyss: '20 Qs · 10s',
+      silent: '12 Qs · No Face',
+      marathon: '30 Qs · 8s',
+    };
+    return map[m.id] ?? m.sub;
+  };
+  const modeDescOf = (m: ModeDef) => {
+    if (!en) return m.desc;
+    const map: Record<string, string> = {
+      classic: '10 questions, 3 lives, steady identification.',
+      flash: 'Answer as many as you can in 60 seconds with 3 lives.',
+      abyss: '20 questions, only 2 lives, zero margin.',
+      silent: 'The curtain hides every face: identify purely from text clues. 12 questions, 3 lives.',
+      marathon: '30 questions, 8 seconds each, 2 lives — how far can you go?',
+    };
+    return map[m.id] ?? m.desc;
+  };
   const isDaily = !!dailyKey;
   const isTodayDaily = isDaily && dailyKey === dateKey();
   const dailyLocked = isTodayDaily && dailyAttemptedOn(profile.progress.daily, 'quiz', dailyKey!);
@@ -363,19 +401,19 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
           if (S.current.lives < m.lives) {
             S.current.lives += 1;
             audio.coffee();
-            note = '✦ 孤注一掷连中 ×2 · 恢复 1 条命！';
+            note = en ? '✦ Wager ×2 streak! Restored +1 life!' : '✦ 孤注一掷连中 ×2 · 恢复 1 条命！';
           } else {
-            note = '✦ 孤注一掷连中 ×2 · 得分翻倍！';
+            note = en ? '✦ Wager ×2 streak! Double score!' : '✦ 孤注一掷连中 ×2 · 得分翻倍！';
           }
         } else {
-          note = '✦ 孤注一掷成功 · 得分 ×2！';
+          note = en ? '✦ Wager hit! Score ×2!' : '✦ 孤注一掷成功 · 得分 ×2！';
         }
       }
     } else {
       S.current.wagerStreak = 0;
       const loss = isWager ? 2 : 1;
       S.current.lives = Math.max(0, S.current.lives - loss);
-      if (isWager) note = '⚡ 孤注一掷失手 · 扣除 2 条命';
+      if (isWager) note = en ? '⚡ Wager missed · −2 lives' : '⚡ 孤注一掷失手 · 扣除 2 条命';
     }
     S.current.correctCount += ok ? 1 : 0;
     S.current.answers = [...S.current.answers, { q: curQ, picked: option, ok }];
@@ -556,6 +594,12 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
   const glow = q ? UNI[q.character.u].glow : '#ff5a5a';
 
   const kindLabel = (k: Kind) => {
+    if (en) {
+      if (k === 'who') return 'Who is this?';
+      if (k === 'quote') return 'Whose profile excerpt is this?';
+      if (k === 'work') return 'Which film or series is this character from?';
+      return 'Which profile excerpt matches them?';
+    }
     if (k === 'who') return '这是谁？';
     if (k === 'quote') return '这份档案侧写属于谁？';
     if (k === 'work') return '这个角色出自哪部作品？';
@@ -573,14 +617,14 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
   return (
     <div className="screen quiz-screen" style={{ ['--accent' as string]: accent, ['--glow' as string]: glow }}>
       <div className="topbar">
-        <button className="btn sm" onClick={onBack}>← 返回</button>
-        <h2>{isReview ? '错题复盘' : isDaily ? '每日指认' : '档案指认'}</h2>
+        <button className="btn sm" onClick={onBack}>← {en ? 'Back' : '返回'}</button>
+        <h2>{isReview ? (en ? 'Mistake Review' : '错题复盘') : isDaily ? (en ? 'Daily Quiz' : '每日指认') : (en ? 'Case File Quiz' : '档案指认')}</h2>
         <div style={{ flex: 1 }} />
         {phase === 'play' && (
           <div className="quiz-hud">
-            <span className="stat">分 <b>{score}</b></span>
-            <span className="stat">连对 <b>{streak}</b></span>
-            <span className="stat quiz-lives" aria-label={`剩余 ${lives} 条命`}>
+            <span className="stat">{en ? 'Score' : '分'} <b>{score}</b></span>
+            <span className="stat">{en ? 'Streak' : '连对'} <b>{streak}</b></span>
+            <span className="stat quiz-lives" aria-label={en ? `${lives} lives remaining` : `剩余 ${lives} 条命`}>
               {Array.from({ length: m.lives }).map((_, i) => (
                 <span key={i} className={i < lives ? 'life on' : 'life off'}>●</span>
               ))}
@@ -602,11 +646,15 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
         {phase === 'intro' && (
           <div className="panel quiz-intro">
             <div className="eyebrow">{isDaily ? `DAILY CASE · ${dailyKey}` : 'CASE FILE · IDENTIFICATION'}</div>
-            <h2>{isDaily ? '每日指认' : '档案指认'}</h2>
+            <h2>{isDaily ? (en ? 'Daily Quiz' : '每日指认') : (en ? 'Case File Quiz' : '档案指认')}</h2>
             <p>
               {isDaily
-                ? '今天的档案已经摆在桌上。五张面孔，五个问题，只有今天这一轮。'
-                : <>红房间里有 {CHARACTERS.length} 张面孔。有人从幕后走出来，有人只留下一段档案侧写。<br />你能认出他们是谁吗？</>}
+                ? en
+                  ? 'Today’s file is on the table. Five faces, five prompts, one shot today.'
+                  : '今天的档案已经摆在桌上。五张面孔，五个问题，只有今天这一轮。'
+                : en
+                  ? <>{CHARACTERS.length} faces inhabit the Red Room. Some step forward; others leave only a file note.<br />Can you tell who they are?</>
+                  : <>红房间里有 {CHARACTERS.length} 张面孔。有人从幕后走出来，有人只留下一段档案侧写。<br />你能认出他们是谁吗？</>}
             </p>
 
             {!isDaily && (
@@ -617,46 +665,54 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
                     className={'memory-size' + (opt.id === mode ? ' on' : '')}
                     onClick={() => setMode(opt.id)}
                   >
-                    <div className="memory-size-label">{opt.label}</div>
-                    <div className="memory-size-sub">{opt.sub}</div>
+                    <div className="memory-size-label">{modeLabelOf(opt)}</div>
+                    <div className="memory-size-sub">{modeSubOf(opt)}</div>
                   </button>
                 ))}
               </div>
             )}
 
             <div className="found-row" style={{ marginTop: 12 }}>
-              <span className="tag">{isDaily ? '5 道题' : `${m.total === 999 ? '60 秒' : `${m.total} 道题`}`}</span>
-              <span className="tag">{m.roundTime > 0 ? `每题 ${m.roundTime} 秒` : '全局 60 秒'}</span>
-              <span className="tag">{m.lives} 次失误出局</span>
-              <span className="tag">连对加分</span>
+              <span className="tag">{isDaily ? (en ? '5 Qs' : '5 道题') : (m.total === 999 ? (en ? '60s Blitz' : '60 秒') : (en ? `${m.total} Qs` : `${m.total} 道题`))}</span>
+              <span className="tag">{m.roundTime > 0 ? (en ? `${m.roundTime}s / Q` : `每题 ${m.roundTime} 秒`) : (en ? '60s total' : '全局 60 秒')}</span>
+              <span className="tag">{en ? `${m.lives} strikes` : `${m.lives} 次失误出局`}</span>
+              <span className="tag">{en ? 'Streak bonus' : '连对加分'}</span>
             </div>
-            {!isDaily && <p className="quiz-mode-desc">{m.desc}</p>}
+            {!isDaily && <p className="quiz-mode-desc">{modeDescOf(m)}</p>}
 
             {quizBest(profile.progress.quiz, isDaily ? 'daily' : mode) > 0 && (
               <p style={{ marginTop: 10, fontSize: '.85rem', opacity: .8 }}>
-                本模式最高分 {quizBest(profile.progress.quiz, isDaily ? 'daily' : mode)} · 本模式最长连对 {quizBestStreak(profile.progress.quiz, isDaily ? 'daily' : mode)}
+                {en
+                  ? `Best: ${quizBest(profile.progress.quiz, isDaily ? 'daily' : mode)} · Best streak: ${quizBestStreak(profile.progress.quiz, isDaily ? 'daily' : mode)}`
+                  : `本模式最高分 ${quizBest(profile.progress.quiz, isDaily ? 'daily' : mode)} · 本模式最长连对 ${quizBestStreak(profile.progress.quiz, isDaily ? 'daily' : mode)}`}
               </p>
             )}
             {dailyLocked && (
               <div className="carry-note">
-                ❖ 今日指认资格已用尽（{dailyQuizDoneOn(profile.progress.daily, dailyKey!) ? '已完成' : '已挑战'}），明日 00:00 刷新新题。
+                {en
+                  ? `❖ Today’s attempt is used (${dailyQuizDoneOn(profile.progress.daily, dailyKey!) ? 'Cleared' : 'Attempted'}). Resets at 00:00.`
+                  : `❖ 今日指认资格已用尽（${dailyQuizDoneOn(profile.progress.daily, dailyKey!) ? '已完成' : '已挑战'}），明日 00:00 刷新新题。`}
               </div>
             )}
             <div className="row">
-              <button className="btn" onClick={onBack}>返回</button>
+              <button className="btn" onClick={onBack}>{en ? 'Back' : '返回'}</button>
               {!dailyLocked && (
-                <button className="btn primary" onClick={() => start(m)}>{isDaily ? '开始今日指认' : '开始指认'}</button>
+                <button className="btn primary" onClick={() => start(m)}>{isDaily ? (en ? 'Start Daily Quiz' : '开始今日指认') : (en ? 'Start Quiz' : '开始指认')}</button>
               )}
             </div>
           </div>
         )}
 
-        {visibilityPaused && phase === 'play' && <div className="pause-banner" role="status">已暂停 · 回到游戏即可继续</div>}
+        {visibilityPaused && phase === 'play' && (
+          <div className="pause-banner" role="status">
+            {en ? 'Paused · Return to the tab to resume' : '已暂停 · 回到游戏即可继续'}
+          </div>
+        )}
       {phase === 'play' && q && (
           <div className="quiz-card" key={`${index}-${q.character.id}-${q.kind}`}>
             <div className="quiz-qhead">
               <div className="eyebrow">{kindLabel(q.kind)}</div>
-              <div className="quiz-round">{isFlash ? `已答对 ${correctCount}` : `第 ${index + 1} / ${m.total} 题`}</div>
+              <div className="quiz-round">{isFlash ? (en ? `Correct ${correctCount}` : `已答对 ${correctCount}`) : (en ? `Q ${index + 1} / ${m.total}` : `第 ${index + 1} / ${m.total} 题`)}</div>
             </div>
 
             <div className="quiz-main">
@@ -724,18 +780,20 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
                         wagerRef.current = next;
                         audio.uiClick();
                       }}
-                      title="押注本题：答对得分 ×2（连中 2 次恢复 1 条命）；答错扣 2 条命"
+                      title={en ? 'Risk this round: ×2 score (2 in a row restores +1 life); miss costs 2 lives' : '押注本题：答对得分 ×2（连中 2 次恢复 1 条命）；答错扣 2 条命'}
                     >
-                      {wager ? '✦ 已押注 ×2（错 −2 命）' : '✦ 孤注一掷 ×2'}
+                      {wager
+                        ? (en ? '✦ Wagered ×2 (−2 lives on miss)' : '✦ 已押注 ×2（错 −2 命）')
+                        : (en ? '✦ All-In ×2' : '✦ 孤注一掷 ×2')}
                     </button>
                     <button
                       type="button"
                       className="btn sm"
                       disabled={elimLeft <= 0 || q.options.filter((o) => o !== q.answer && !eliminated.includes(o)).length === 0}
                       onClick={useEliminate}
-                      title="划掉 1 个错误选项"
+                      title={en ? 'Remove 1 wrong option' : '划掉 1 个错误选项'}
                     >
-                      排查 1 项 ({elimLeft})
+                      {en ? `Eliminate 1 (${elimLeft})` : `排查 1 项 (${elimLeft})`}
                     </button>
                   </div>
                 )}
@@ -743,16 +801,20 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
                 {picked !== null && (
                   <>
                     <div className={`quiz-feedback ${picked === q.answer ? 'ok' : 'bad'}`} aria-live="polite">
-                      {picked === '__timeout__' ? '时间到了。' : picked === q.answer ? '指认正确。' : '指认错误。'}
+                      {picked === '__timeout__'
+                        ? (en ? 'Time’s up.' : '时间到了。')
+                        : picked === q.answer
+                          ? (en ? 'Correct.' : '指认正确。')
+                          : (en ? 'Incorrect.' : '指认错误。')}
                       {wagerNote && <span className="quiz-wager-note"> {wagerNote}</span>}
                       {q.kind === 'pick-line'
-                        ? <><span className="quiz-feedback-sub"> —— {q.character.zh} 的档案侧写是：</span><div className="quiz-feedback-line">“{q.answer}”</div></>
-                        : <>{' '}答案：<b>{q.answer}</b><span className="quiz-feedback-sub"> —— {q.character.zh} · {q.character.work}</span></>}
+                        ? <><span className="quiz-feedback-sub"> — {en ? `${q.character.en}:` : `${q.character.zh} 的档案侧写是：`}</span><div className="quiz-feedback-line">“{q.answer}”</div></>
+                        : <>{' '}{en ? 'Answer: ' : '答案：'}<b>{q.answer}</b><span className="quiz-feedback-sub"> — {en ? q.character.en : q.character.zh} · {q.character.work}</span></>}
                     </div>
                     <div className="quiz-next-row">
-                      <span className="quiz-next-hint">即将自动进入下一题</span>
+                      <span className="quiz-next-hint">{en ? 'Advancing automatically' : '即将自动进入下一题'}</span>
                       <button className="btn sm primary" onClick={advanceAnswered} autoFocus>
-                        {S.current.lives <= 0 || index + 1 >= m.total ? '查看结果' : '下一题 →'}
+                        {S.current.lives <= 0 || index + 1 >= m.total ? (en ? 'View Results' : '查看结果') : (en ? 'Next →' : '下一题 →')}
                       </button>
                     </div>
                   </>
@@ -765,21 +827,34 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
         {phase === 'result' && (
           <div className="panel quiz-result">
             <div className="eyebrow">{isDaily ? 'DAILY CASE CLOSED' : 'CASE CLOSED'}</div>
-            <h2>{correctCount >= Math.ceil(Math.max(1, answers.length) * 0.8) ? '档案清晰' : correctCount >= Math.ceil(Math.max(1, answers.length) * 0.5) ? '仍有疑点' : '迷失在红房间'}</h2>
+            <h2>
+              {correctCount >= Math.ceil(Math.max(1, answers.length) * 0.8)
+                ? (en ? 'Clear File' : '档案清晰')
+                : correctCount >= Math.ceil(Math.max(1, answers.length) * 0.5)
+                  ? (en ? 'Open Questions' : '仍有疑点')
+                  : (en ? 'Lost in the Red Room' : '迷失在红房间')}
+            </h2>
             <p>
-              得分 <b style={{ color: 'var(--vermilion)', fontSize: '1.3em' }}>{score}</b>
+              {en ? 'Score ' : '得分 '}<b style={{ color: 'var(--vermilion)', fontSize: '1.3em' }}>{score}</b>
               <br />
               <span style={{ fontSize: '.85em', opacity: 0.8 }}>
-                答对 {correctCount} / {answers.length} · 最长连对 {bestStreak}
-                {!isDaily && m.id === 'flash' ? ' · 闪电模式' : ''}
-                {!isDaily && m.id === 'abyss' ? ' · 深渊模式' : ''}
+                {en
+                  ? `${correctCount} / ${answers.length} correct · Best streak ${bestStreak}`
+                  : `答对 ${correctCount} / ${answers.length} · 最长连对 ${bestStreak}`}
+                {!isDaily && m.id === 'flash' ? (en ? ' · Flash' : ' · 闪电模式') : ''}
+                {!isDaily && m.id === 'abyss' ? (en ? ' · Abyss' : ' · 深渊模式') : ''}
               </span>
             </p>
             {isDaily && correctCount < DAILY_QUIZ_PASS && (
-              <div className="carry-note">答对 {DAILY_QUIZ_PASS} 题以上才算完成今日指认（这次不计入）。</div>
+              <div className="carry-note">
+                {en ? `Score ${DAILY_QUIZ_PASS}+ correct to clear today’s Daily Quiz.` : `答对 ${DAILY_QUIZ_PASS} 题以上才算完成今日指认（这次不计入）。`}
+              </div>
             )}
             {quizBest(profile.progress.quiz, isDaily ? 'daily' : m.id) > 0 && (
-              <div className="carry-note">本模式最高分 {Math.max(quizBest(profile.progress.quiz, isDaily ? 'daily' : m.id), score)}</div>
+              <div className="carry-note">
+                {en ? 'Mode Best: ' : '本模式最高分 '}
+                {Math.max(quizBest(profile.progress.quiz, isDaily ? 'daily' : m.id), score)}
+              </div>
             )}
 
             {answers.length > 0 && (
@@ -787,21 +862,27 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
                 {answers.map((a, i) => (
                   <div key={i} className={`quiz-review-row ${a.ok ? 'ok' : 'bad'}`}>
                     <span className="quiz-review-mark">{a.ok ? '●' : '○'}</span>
-                    <span className="quiz-review-name">{a.q.character.zh}</span>
-                    <span className="quiz-review-sub">{a.q.kind === 'work' ? a.q.character.work : a.q.kind === 'pick-line' ? '台词辨认' : a.q.character.en}</span>
+                    <span className="quiz-review-name">{en ? a.q.character.en : a.q.character.zh}</span>
+                    <span className="quiz-review-sub">
+                      {a.q.kind === 'work'
+                        ? a.q.character.work
+                        : a.q.kind === 'pick-line'
+                          ? (en ? 'Line check' : '台词辨认')
+                          : (en ? a.q.character.zh : a.q.character.en)}
+                    </span>
                   </div>
                 ))}
               </div>
             )}
 
             <div className="row">
-              <button className="btn" onClick={onBack}>返回</button>
-              {!isReview && <button className="btn" onClick={() => setSharing(true)}>分享战绩</button>}
+              <button className="btn" onClick={onBack}>{en ? 'Back' : '返回'}</button>
+              {!isReview && <button className="btn" onClick={() => setSharing(true)}>{en ? 'Share Card' : '分享战绩'}</button>}
               {wrongUniqueCount > 0 && (
-                <button className="btn" onClick={startReview}>复盘错题 ({wrongUniqueCount} 题)</button>
+                <button className="btn" onClick={startReview}>{en ? `Review Misses (${wrongUniqueCount})` : `复盘错题 (${wrongUniqueCount} 题)`}</button>
               )}
               {!isTodayDaily && (
-                <button className="btn primary" onClick={() => start()}>{isReview ? '回到正式指认' : '再来一次'}</button>
+                <button className="btn primary" onClick={() => start()}>{isReview ? (en ? 'Back to Quiz' : '回到正式指认') : (en ? 'Play Again' : '再来一次')}</button>
               )}
             </div>
           </div>
@@ -809,12 +890,17 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
       </div>
       {sharing && (
         <ShareCard
+          lang={lang}
           info={{
             kind: 'quiz',
-            title: isDaily ? '每日指认' : m.label,
+            title: isDaily ? (en ? 'Daily Quiz' : '每日指认') : modeLabelOf(m),
             subtitle: 'CASE FILE · IDENTIFICATION',
             score,
-            lines: [`答对 ${correctCount} / ${answers.length} 题`, `最长连对 ×${bestStreak}`, `模式：${isDaily ? '每日' : m.label}`],
+            lines: [
+              en ? `${correctCount} / ${answers.length} correct` : `答对 ${correctCount} / ${answers.length} 题`,
+              en ? `Best streak ×${bestStreak}` : `最长连对 ×${bestStreak}`,
+              en ? `Mode: ${isDaily ? 'Daily' : modeLabelOf(m)}` : `模式：${isDaily ? '每日' : m.label}`,
+            ],
             date: dailyKey ?? dateKey(),
             shareText: isDaily ? dailyResultShareText({ date: dailyKey ?? dateKey(), mode: 'quiz', score }) : undefined,
           }}
