@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { preloadBoardGrid, preloadWithTimeout } from './art/preload';
 import { Portrait } from './art/Sprite';
-import { audio } from './audio';
+import { audio, type AudioMood } from './audio';
+import { emptyResonance, stepResonance, type ResonanceState } from './resonance';
 import { type BoardOrientationPref } from './boardLayout';
 import { dateKey } from './daily';
 import { CHAR_MAP, UNI } from './data/characters';
@@ -9,13 +10,20 @@ import { getCompanionPerk } from './data/companions';
 import { TICKET_SYMBOL } from './data/economy';
 import { charLine } from './data/lines.en';
 import {
-  aggregateTalismans,
+  aggregateTalismansWithSynergies,
+  applyEventChoice,
   calcExpeditionBoardGeo,
   calcExpeditionTickets,
   draftTalismans,
-  EXPEDITION_NIGHTS,
+  drawIntermissionEvent,
+  emptyEventBonus,
+  generateExpeditionNights,
   projectExpeditionPath,
   TALISMAN_MAP,
+  wouldActivateSynergy,
+  type ExpeditionEvent,
+  type ExpeditionEventBonus,
+  type ExpeditionEventChoice,
   type Talisman,
   type TalismanId,
 } from './expedition/logic';
@@ -34,7 +42,7 @@ import { SettingsPanel } from './SettingsPanel';
 import { ShareCard } from './ShareCard';
 import { addCredits, addRecent, recordExpeditionRelic, recordExpeditionResult, type Save } from './storage';
 
-type Phase = 'intro' | 'playing' | 'draft' | 'victory' | 'defeat';
+type Phase = 'intro' | 'playing' | 'draft' | 'event' | 'victory' | 'defeat';
 
 const fmtTime = (s: number) => {
   const m = Math.floor(Math.max(0, s) / 60);
@@ -87,6 +95,10 @@ export function Expedition({
   const [nightIdx, setNightIdx] = useState<number>(0);
   const [talismans, setTalismans] = useState<TalismanId[]>([]);
   const [draftChoices, setDraftChoices] = useState<Talisman[]>([]);
+  const [curEvent, setCurEvent] = useState<ExpeditionEvent | null>(null);
+  const [usedEventIds, setUsedEventIds] = useState<string[]>([]);
+  const [eventBonus, setEventBonus] = useState<ExpeditionEventBonus>(emptyEventBonus);
+  const resonanceRef = useRef<ResonanceState>(emptyResonance());
 
   const [grid, setGrid] = useState<Grid>([]);
   const [sel, setSel] = useState<Pt | null>(null);
@@ -157,8 +169,24 @@ export function Expedition({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [stageArea, setStageArea] = useState<{ w: number; h: number }>(getInitialStageArea);
 
-  const night = EXPEDITION_NIGHTS[nightIdx] ?? EXPEDITION_NIGHTS[0];
-  const mods = useMemo(() => aggregateTalismans(talismans), [talismans]);
+  const nights = useMemo(() => generateExpeditionNights(runSeed), [runSeed]);
+  const night = nights[nightIdx] ?? nights[0];
+  const { mods: baseMods, synergies: activeSynergies } = useMemo(
+    () => aggregateTalismansWithSynergies(talismans),
+    [talismans],
+  );
+  const mods = useMemo(
+    () => ({
+      ...baseMods,
+      extraTime: baseMods.extraTime + eventBonus.timeNext,
+      extraHints: baseMods.extraHints + eventBonus.hints,
+      extraShuffles: baseMods.extraShuffles + eventBonus.shuffles,
+      extraCoffee: baseMods.extraCoffee + eventBonus.coffee,
+      scoreMult: baseMods.scoreMult + eventBonus.scoreMultAdd,
+      mistakeShield: baseMods.mistakeShield + eventBonus.shieldAdd,
+    }),
+    [baseMods, eventBonus],
+  );
 
   useEffect(() => {
     return () => {
@@ -170,8 +198,21 @@ export function Expedition({
         window.clearTimeout(petTimerRef.current);
         petTimerRef.current = null;
       }
+      audio.setMood('calm');
     };
   }, []);
+
+  const expUrgent = timeLeft <= 15;
+  const expFlow = combo >= 3;
+  useEffect(() => {
+    let mood: AudioMood = 'calm';
+    if (phase === 'playing') {
+      if (dark) mood = 'blackout';
+      else if (expUrgent) mood = 'urgent';
+      else if (expFlow) mood = 'flow';
+    }
+    audio.setMood(mood);
+  }, [phase, dark, expUrgent, expFlow]);
 
   useEffect(() => {
     const sync = () => {
@@ -213,19 +254,30 @@ export function Expedition({
   }, [timeMilestone, timeMilestoneKey]);
 
   const startNight = useCallback(
-    async (idx: number, owned: TalismanId[]) => {
+    async (idx: number, owned: TalismanId[], bonusOverride?: ExpeditionEventBonus) => {
       if (matchTimerRef.current !== null) {
         window.clearTimeout(matchTimerRef.current);
         matchTimerRef.current = null;
       }
       resolvingRef.current = false;
       finishedRef.current = false;
+      resonanceRef.current = emptyResonance();
 
-      const n = EXPEDITION_NIGHTS[idx];
-      const m = aggregateTalismans(owned);
+      const eb = bonusOverride ?? eventBonus;
+      const n = nights[idx];
+      const { mods: baseM } = aggregateTalismansWithSynergies(owned);
+      const m = {
+        ...baseM,
+        extraTime: baseM.extraTime + eb.timeNext,
+        extraHints: baseM.extraHints + eb.hints,
+        extraShuffles: baseM.extraShuffles + eb.shuffles,
+        extraCoffee: baseM.extraCoffee + eb.coffee,
+        scoreMult: baseM.scoreMult + eb.scoreMultAdd,
+        mistakeShield: baseM.mistakeShield + eb.shieldAdd,
+      };
       const b = buildGrid(n.level);
       const pairs = countTiles(b) / 2;
-      const totalT = Math.round(pairs * n.level.spp) + m.extraTime;
+      const totalT = Math.max(20, Math.round(pairs * n.level.spp) + m.extraTime);
 
       setLoadingNight(true);
       await preloadWithTimeout(preloadBoardGrid(b, profile.equippedSkins), 1800);
@@ -259,7 +311,7 @@ export function Expedition({
       lastMatchAtRef.current = Date.now();
       setPhase('playing');
     },
-    [profile.equippedSkins],
+    [profile.equippedSkins, nights, eventBonus],
   );
 
   const beginExpedition = () => {
@@ -268,6 +320,9 @@ export function Expedition({
     setRunSeed(seed);
     setTalismans([]);
     talismansRef.current = [];
+    setUsedEventIds([]);
+    setEventBonus(emptyEventBonus());
+    setCurEvent(null);
     setTotalScore(0);
     totalScoreRef.current = 0;
     setMaxCombo(0);
@@ -289,7 +344,7 @@ export function Expedition({
       setPaused(false);
       setShowSet(false);
 
-      const m = aggregateTalismans(owned);
+      const { mods: m } = aggregateTalismansWithSynergies(owned);
       const tickets = calcExpeditionTickets(cleared, finalScore, m);
       setEarnedTickets(tickets);
       setNightsCleared(cleared);
@@ -508,13 +563,30 @@ export function Expedition({
       setCorruptLeft(0);
     }
 
-    const basePts = 120 + nextCombo * 25 + mods.matchBonusScore + (purified ? 250 + mods.purifyBonusScore : 0);
+    const matchedChar = CHAR_MAP[cell.t];
+    const res = matchedChar ? stepResonance(resonanceRef.current, matchedChar.u) : null;
+    if (res) resonanceRef.current = res.next;
+    const resScore = res?.bonusScore ?? 0;
+    const resTime = res?.bonusTime ?? 0;
+    if (res?.triggered) {
+      audio.resonance(res.streak);
+      if (!purified) {
+        const uLabel = lang === 'en' ? UNI[matchedChar!.u].en : UNI[matchedChar!.u].zh;
+        showToast(
+          lang === 'en'
+            ? `◎ ${uLabel} Resonance ×${res.streak} · +${resScore} · +${resTime}s`
+            : `◎ ${uLabel} 共鸣 ×${res.streak} · +${resScore} 分 · +${resTime}s`,
+        );
+      }
+    }
+
+    const basePts = 120 + nextCombo * 25 + mods.matchBonusScore + resScore + (purified ? 250 + mods.purifyBonusScore : 0);
     const gained = Math.round(basePts * mods.scoreMult);
     const nextScore = totalScore + gained;
     totalScoreRef.current = nextScore;
     setTotalScore(nextScore);
 
-    let bonusTime = 0;
+    let bonusTime = resTime;
     if (purified) bonusTime += 3 + mods.purifyBonusTime;
     if (nextCombo >= 3 && mods.comboTimeBonus > 0) bonusTime += mods.comboTimeBonus;
     if (bonusTime > 0) {
@@ -572,7 +644,7 @@ export function Expedition({
         const clearScore = nextScore + Math.round(timeLeftRef.current * 20);
         totalScoreRef.current = clearScore;
         setTotalScore(clearScore);
-        if (nextCleared >= EXPEDITION_NIGHTS.length) {
+        if (nextCleared >= nights.length) {
           finishRun(true, 4, clearScore, talismansRef.current);
         } else {
           audio.lucid();
@@ -625,8 +697,33 @@ export function Expedition({
     setTalismans(nextOwned);
     talismansRef.current = nextOwned;
     onProfile((p) => recordExpeditionRelic(p, id));
-    audio.coffee();
-    void startNight(nightIdx + 1, nextOwned);
+    const syn = wouldActivateSynergy(talismans, id);
+    if (syn) {
+      audio.lucid();
+      showToast(
+        lang === 'en'
+          ? `✦ Synergy Activated: ${syn.titleEn}`
+          : `✦ 羁绊激活：${syn.titleZh}`,
+      );
+    } else {
+      audio.coffee();
+    }
+    const ev = drawIntermissionEvent(runSeed, nightIdx + 1, usedEventIds);
+    setCurEvent(ev);
+    setUsedEventIds((ids) => [...ids, ev.id]);
+    setPhase('event');
+  };
+
+  const pickEventChoice = (choice: ExpeditionEventChoice) => {
+    if (loadingNight) return;
+    audio.uiClick();
+    const res = applyEventChoice(eventBonus, totalScoreRef.current, choice);
+    setEventBonus(res.bonus);
+    totalScoreRef.current = res.totalScore;
+    setTotalScore(res.totalScore);
+    showToast(lang === 'en' ? choice.outcomeEn : choice.outcomeZh);
+    setCurEvent(null);
+    void startNight(nightIdx + 1, talismansRef.current, res.bonus);
   };
 
   const rows = grid.length;
@@ -766,7 +863,7 @@ export function Expedition({
               : '连续闯过四夜逐步升级的林奇棋盘（常规 → 重力腐化 → 红幕菱形 → 黑屋停电换位）。每通过一夜，从随机 3 件林奇遗物中三选一强化你的构筑，通关可获得高额梦境票并解锁隐藏磁带。'}
           </p>
           <div className="exp-night-preview">
-            {EXPEDITION_NIGHTS.map((n) => (
+            {nights.map((n) => (
               <div key={n.night} className="exp-night-pill">
                 <b>{lang === 'en' ? n.titleEn : n.titleZh}</b>
                 <span>{lang === 'en' ? n.subtitleEn : n.subtitleZh}</span>
@@ -774,6 +871,17 @@ export function Expedition({
             ))}
           </div>
           <div className="exp-actions">
+            <button
+              type="button"
+              className="btn"
+              disabled={loadingNight}
+              onClick={() => {
+                audio.uiClick();
+                setRunSeed(((Date.now() ^ Math.floor(Math.random() * 0xfffff)) & 0x7fffffff) || 43025);
+              }}
+            >
+              {lang === 'en' ? '↻ Reroll Route' : '↻ 重掷夜幕路线'}
+            </button>
             <button type="button" className="btn primary" disabled={loadingNight} onClick={beginExpedition}>
               {loadingNight
                 ? lang === 'en'
@@ -815,8 +923,17 @@ export function Expedition({
             </div>
           </div>
 
-          {talismans.length > 0 && (
+          {(talismans.length > 0 || activeSynergies.length > 0) && (
             <div className="exp-relic-strip">
+              {activeSynergies.map((syn) => (
+                <span
+                  key={syn.id}
+                  className="exp-relic-chip is-synergy"
+                  title={lang === 'en' ? syn.effectEn : syn.effectZh}
+                >
+                  ✦ {lang === 'en' ? syn.titleEn : syn.titleZh}
+                </span>
+              ))}
               {talismans.map((id) => {
                 const tl = TALISMAN_MAP[id];
                 return (
@@ -1023,18 +1140,56 @@ export function Expedition({
           </div>
           <h3>{lang === 'en' ? 'Choose One Relic for the Next Night' : '选择一件林奇遗物带入下一夜'}</h3>
           <div className="exp-draft-grid">
-            {draftChoices.map((tl) => (
+            {draftChoices.map((tl) => {
+              const syn = wouldActivateSynergy(talismans, tl.id);
+              return (
+                <button
+                  key={tl.id}
+                  type="button"
+                  className={'exp-draft-card' + (syn ? ' is-synergy-match' : '')}
+                  disabled={loadingNight}
+                  onClick={() => pickTalisman(tl.id)}
+                >
+                  {syn && (
+                    <span className="exp-synergy-badge">
+                      ✦ {lang === 'en' ? `Completes ${syn.titleEn}` : `激活羁绊：${syn.titleZh}`}
+                    </span>
+                  )}
+                  <div className="exp-draft-mark">{tl.mark}</div>
+                  <b>{lang === 'en' ? tl.titleEn : tl.titleZh}</b>
+                  <p className="exp-draft-effect">{lang === 'en' ? tl.effectEn : tl.effectZh}</p>
+                  {syn && (
+                    <span className="exp-synergy-note">
+                      {lang === 'en' ? syn.effectEn : syn.effectZh}
+                    </span>
+                  )}
+                  <span className="exp-draft-flavor">{lang === 'en' ? tl.flavorEn : tl.flavorZh}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {phase === 'event' && curEvent && (
+        <div className="exp-card-panel exp-event-panel">
+          <div className="eyebrow">
+            {lang === 'en' ? `INTERMISSION · BEFORE NIGHT ${nightIdx + 2}` : `夜幕间隙抉择 · 第 ${nightIdx + 2} 夜前`}
+          </div>
+          <div className="exp-event-mark" aria-hidden="true">{curEvent.mark}</div>
+          <h3>{lang === 'en' ? curEvent.titleEn : curEvent.titleZh}</h3>
+          <p className="exp-lead">{lang === 'en' ? curEvent.promptEn : curEvent.promptZh}</p>
+          <div className="exp-event-choices">
+            {curEvent.choices.map((ch) => (
               <button
-                key={tl.id}
+                key={ch.id}
                 type="button"
-                className="exp-draft-card"
+                className={'exp-event-choice' + (ch.risk ? ' is-risk' : '')}
                 disabled={loadingNight}
-                onClick={() => pickTalisman(tl.id)}
+                onClick={() => pickEventChoice(ch)}
               >
-                <div className="exp-draft-mark">{tl.mark}</div>
-                <b>{lang === 'en' ? tl.titleEn : tl.titleZh}</b>
-                <p className="exp-draft-effect">{lang === 'en' ? tl.effectEn : tl.effectZh}</p>
-                <span className="exp-draft-flavor">{lang === 'en' ? tl.flavorEn : tl.flavorZh}</span>
+                <b>{lang === 'en' ? ch.labelEn : ch.labelZh}</b>
+                <span>{lang === 'en' ? ch.outcomeEn : ch.outcomeZh}</span>
               </button>
             ))}
           </div>

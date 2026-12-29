@@ -512,3 +512,473 @@ export function projectExpeditionPath(
     return { x: Number(x.toFixed(2)), y: Number(y.toFixed(2)) };
   });
 }
+
+/* ════════════════════════════════════════════════════════════════
+   远征 2.0：5 组遗物羁绊 · 动态种子四夜编排 · 6 个夜幕抉择事件
+   ════════════════════════════════════════════════════════════════ */
+
+export type SynergyId =
+  | 'double_r'
+  | 'blue_rose_file'
+  | 'silencio_box'
+  | 'lodge_ward'
+  | 'owl_gospel';
+
+export interface TalismanSynergy {
+  id: SynergyId;
+  mark: string;
+  requires: [TalismanId, TalismanId];
+  titleZh: string;
+  titleEn: string;
+  effectZh: string;
+  effectEn: string;
+  extraTime?: number;
+  extraHints?: number;
+  extraShuffles?: number;
+  extraCoffee?: number;
+  matchBonusScore?: number;
+  scoreMultBonus?: number;
+  comboTimeBonus?: number;
+  purifyBonusScore?: number;
+  purifyBonusTime?: number;
+  corruptWindowBonus?: number;
+  mistakeShield?: number;
+}
+
+export const TALISMAN_SYNERGIES: TalismanSynergy[] = [
+  {
+    id: 'double_r',
+    mark: '☕◔',
+    requires: ['thermos', 'cherry_pie'],
+    titleZh: '双 R 午夜',
+    titleEn: 'Double R Midnight',
+    effectZh: '每夜额外 +12 秒，且 3 连击回时再 +1 秒',
+    effectEn: '+12s/night & +1s extra on 3+ combo matches',
+    extraTime: 12,
+    comboTimeBonus: 1,
+  },
+  {
+    id: 'blue_rose_file',
+    mark: '✦❖',
+    requires: ['blue_rose', 'log_whisper'],
+    titleZh: '蓝玫瑰档案',
+    titleEn: 'Blue Rose File',
+    effectZh: '每次消除再 +100 分，每夜 +1 提示',
+    effectEn: '+100 pts/match & +1 Hint every night',
+    matchBonusScore: 100,
+    extraHints: 1,
+  },
+  {
+    id: 'silencio_box',
+    mark: '⚷◉',
+    requires: ['blue_key', 'silencio_disc'],
+    titleZh: '沉默魔盒',
+    titleEn: 'Silencio Box',
+    effectZh: '总得分倍率再 +20%，每夜 +1 咖啡',
+    effectEn: '+20% score multiplier & +1 Coffee/night',
+    scoreMultBonus: 0.2,
+    extraCoffee: 1,
+  },
+  {
+    id: 'lodge_ward',
+    mark: '♥〰',
+    requires: ['locket', 'velvet_ribbon'],
+    titleZh: '黑屋护符',
+    titleEn: 'Black Lodge Ward',
+    effectZh: '每夜额外免疫 1 次失误，腐化窗口 +4 秒',
+    effectEn: '+1 mistake shield & +4s corruption window',
+    mistakeShield: 1,
+    corruptWindowBonus: 4,
+  },
+  {
+    id: 'owl_gospel',
+    mark: '◎⛏',
+    requires: ['owl_ring', 'gold_shovel'],
+    titleZh: '猫头鹰福音',
+    titleEn: 'Owl Cave Gospel',
+    effectZh: '净化腐化再 +350 分并 +3 秒，每夜 +1 洗牌',
+    effectEn: '+350 pts/+3s on purification & +1 Shuffle/night',
+    purifyBonusScore: 350,
+    purifyBonusTime: 3,
+    extraShuffles: 1,
+  },
+];
+
+/** 返回当前已激活的遗物羁绊列表 */
+export function computeActiveSynergies(owned: TalismanId[]): TalismanSynergy[] {
+  const set = new Set(owned);
+  return TALISMAN_SYNERGIES.filter((syn) => set.has(syn.requires[0]) && set.has(syn.requires[1]));
+}
+
+/** 预判如果拾取候选遗物，会立即激活哪条羁绊（用于三选一卡片高亮提示） */
+export function wouldActivateSynergy(owned: TalismanId[], candidate: TalismanId): TalismanSynergy | null {
+  const set = new Set(owned);
+  for (const syn of TALISMAN_SYNERGIES) {
+    const [a, b] = syn.requires;
+    if (a === candidate && set.has(b) && !set.has(a)) return syn;
+    if (b === candidate && set.has(a) && !set.has(b)) return syn;
+  }
+  return null;
+}
+
+/** 汇总所有已持有的遗物 + 已激活羁绊加成 */
+export function aggregateTalismansWithSynergies(owned: TalismanId[]): {
+  mods: ExpeditionModifiers;
+  synergies: TalismanSynergy[];
+} {
+  const mods = aggregateTalismans(owned);
+  const synergies = computeActiveSynergies(owned);
+  for (const syn of synergies) {
+    mods.extraTime += syn.extraTime ?? 0;
+    mods.extraHints += syn.extraHints ?? 0;
+    mods.extraShuffles += syn.extraShuffles ?? 0;
+    mods.extraCoffee += syn.extraCoffee ?? 0;
+    mods.matchBonusScore += syn.matchBonusScore ?? 0;
+    mods.scoreMult += syn.scoreMultBonus ?? 0;
+    mods.comboTimeBonus += syn.comboTimeBonus ?? 0;
+    mods.purifyBonusScore += syn.purifyBonusScore ?? 0;
+    mods.purifyBonusTime += syn.purifyBonusTime ?? 0;
+    mods.corruptWindowBonus += syn.corruptWindowBonus ?? 0;
+    mods.mistakeShield += syn.mistakeShield ?? 0;
+  }
+  return { mods, synergies };
+}
+
+/** 动态种子生成 4 夜远征路线（保留 1→4 夜递增骨架，变换形状、宇宙池与异常机制） */
+export function generateExpeditionNights(seed: number): ExpeditionNight[] {
+  const rng = mulberry32(seed ^ 0x9e3779b9);
+  const pickOne = <T,>(arr: T[]): T => arr[Math.floor(rng() * arr.length)];
+
+  const n1Shapes: Array<Level['shape']> = ['rect', 'rect', 'ring'];
+  const n2Pools: Array<Level['pool']> = [['tp', 'md', 'wh'], ['tp', 'bv', 'md'], ['tp', 'lh', 'eh']];
+  const n2Grav: Array<Level['gravity']> = ['down', 'left', 'centerH'];
+  const n3Shapes: Array<Level['shape']> = ['diamond', 'cross', 'ring'];
+  const n3Pools: Array<Level['pool']> = [['tp', 'md', 'lh', 'ie'], ['tp', 'bv', 'wh', 'md'], 'all'];
+  const n4Shapes: Array<Level['shape']> = ['rect', 'diamond', 'cross'];
+
+  const n1Title = pickOne([
+    { zh: '第一夜 · 松林外围', en: 'Night I · Outer Pines' },
+    { zh: '第一夜 · 大北方前厅', en: 'Night I · Great Northern Lobby' },
+  ]);
+  const n2Title = pickOne([
+    { zh: '第二夜 · 双 R 午夜', en: 'Night II · Double R Midnight' },
+    { zh: '第二夜 · 公路汽车旅馆', en: 'Night II · Lost Highway Motel' },
+  ]);
+  const n3Title = pickOne([
+    { zh: '第三夜 · 红幕夹缝', en: 'Night III · Between the Curtains' },
+    { zh: '第三夜 · 沉默剧场包厢', en: 'Night III · Club Silencio Balcony' },
+  ]);
+  const n4Title = pickOne([
+    { zh: '第四夜 · 黑屋深处', en: 'Night IV · Floor of the Black Lodge' },
+    { zh: '第四夜 · 人字纹终章', en: 'Night IV · Chevron Finale' },
+  ]);
+
+  const n2G = pickOne(n2Grav);
+  const n3S = pickOne(n3Shapes);
+  const n3Veil = rng() < 0.7;
+  const n4S = pickOne(n4Shapes);
+
+  return [
+    {
+      night: 1,
+      titleZh: n1Title.zh,
+      titleEn: n1Title.en,
+      subtitleZh: '热身侦察：常规棋盘，积累同宇宙共鸣。',
+      subtitleEn: 'Scout the board and build Universe Resonance.',
+      level: {
+        ...EXPEDITION_NIGHTS[0].level,
+        zh: n1Title.zh,
+        en: n1Title.en,
+        shape: pickOne(n1Shapes),
+        pool: pickOne([['tp', 'bv'], ['tp', 'md'], ['tp', 'eh']]),
+      },
+    },
+    {
+      night: 2,
+      titleZh: n2Title.zh,
+      titleEn: n2Title.en,
+      subtitleZh: '重力偏移 + 红幕腐化：限时净化可获额外加分回时。',
+      subtitleEn: 'Gravity shift + Red Curtain corruption rescues.',
+      level: {
+        ...EXPEDITION_NIGHTS[1].level,
+        zh: n2Title.zh,
+        en: n2Title.en,
+        pool: pickOne(n2Pools),
+        gravity: n2G,
+        corrupt: 14,
+      },
+    },
+    {
+      night: 3,
+      titleZh: n3Title.zh,
+      titleEn: n3Title.en,
+      subtitleZh: n3Veil ? '异形舞台 + 红幕迷雾 + 腐化侵蚀。' : '异形舞台 + 换位扰动 + 腐化侵蚀。',
+      subtitleEn: n3Veil ? 'Shaped stage + Red Curtain veil + corruption.' : 'Shaped stage + tile swaps + corruption.',
+      level: {
+        ...EXPEDITION_NIGHTS[2].level,
+        zh: n3Title.zh,
+        en: n3Title.en,
+        shape: n3S,
+        pool: pickOne(n3Pools),
+        veil: n3Veil,
+        drift: n3Veil ? 0 : 24,
+        corrupt: 12,
+      },
+    },
+    {
+      night: 4,
+      titleZh: n4Title.zh,
+      titleEn: n4Title.en,
+      subtitleZh: '终极试炼：全宇宙 + 停电 + 换位 + 腐化！',
+      subtitleEn: 'Final gauntlet: All universes + blackout + drift + corruption!',
+      level: {
+        ...EXPEDITION_NIGHTS[3].level,
+        zh: n4Title.zh,
+        en: n4Title.en,
+        shape: n4S,
+        drift: 22,
+        blackout: 24,
+        corrupt: 12,
+      },
+    },
+  ];
+}
+
+export interface EventChoiceEffect {
+  bonusTimeNext?: number;
+  bonusHints?: number;
+  bonusShuffles?: number;
+  bonusCoffee?: number;
+  scoreMultAdd?: number;
+  flatScore?: number;
+  shieldAdd?: number;
+}
+
+export interface ExpeditionEventChoice {
+  id: string;
+  labelZh: string;
+  labelEn: string;
+  outcomeZh: string;
+  outcomeEn: string;
+  effect: EventChoiceEffect;
+  risk?: boolean;
+}
+
+export interface ExpeditionEvent {
+  id: string;
+  mark: string;
+  titleZh: string;
+  titleEn: string;
+  promptZh: string;
+  promptEn: string;
+  choices: [ExpeditionEventChoice, ExpeditionEventChoice];
+}
+
+export const EXPEDITION_EVENTS: ExpeditionEvent[] = [
+  {
+    id: 'double_r_counter',
+    mark: '☕',
+    titleZh: '双 R 午夜柜台',
+    titleEn: 'Double R Midnight Counter',
+    promptZh: '霓虹雨夜里，诺玛为你留了最后一杯黑咖啡和一角樱桃派。',
+    promptEn: 'Rain taps the neon window. Norma holds a final mug of coffee and a slice of pie.',
+    choices: [
+      {
+        id: 'sip_coffee',
+        labelZh: '端走保温壶',
+        labelEn: 'Take the thermos',
+        outcomeZh: '下夜时间 +15 秒 · 咖啡 +1',
+        outcomeEn: '+15s next night · +1 Coffee',
+        effect: { bonusTimeNext: 15, bonusCoffee: 1 },
+      },
+      {
+        id: 'cherry_bet',
+        labelZh: '留张字条加注',
+        labelEn: 'Leave a tip & wager',
+        outcomeZh: '全局得分倍率 +15% · 提示 +1（不增加时间）',
+        outcomeEn: '+15% score mult · +1 Hint',
+        effect: { scoreMultAdd: 0.15, bonusHints: 1 },
+        risk: true,
+      },
+    ],
+  },
+  {
+    id: 'silencio_box_event',
+    mark: '⚷',
+    titleZh: '沉默俱乐部的蓝盒子',
+    titleEn: 'Blue Box at Club Silencio',
+    promptZh: '舞台上没有乐队，但丝绒手袋里的蓝色魔盒微微发烫。',
+    promptEn: 'There is no band, yet the blue box inside your purse hums warmly.',
+    choices: [
+      {
+        id: 'peek_key',
+        labelZh: '谨慎窥视钥匙孔',
+        labelEn: 'Peek inside carefully',
+        outcomeZh: '提示 +2 · 洗牌 +1',
+        outcomeEn: '+2 Hints · +1 Shuffle',
+        effect: { bonusHints: 2, bonusShuffles: 1 },
+      },
+      {
+        id: 'turn_key',
+        labelZh: '彻底拧开魔盒',
+        labelEn: 'Turn the key all the way',
+        outcomeZh: '立即获得 +900 分，全局倍率 +18% · 下夜 -8 秒',
+        outcomeEn: '+900 pts & +18% mult · -8s next night',
+        effect: { flatScore: 900, scoreMultAdd: 0.18, bonusTimeNext: -8 },
+        risk: true,
+      },
+    ],
+  },
+  {
+    id: 'roadhouse_chip',
+    mark: '◆',
+    titleZh: '路边酒吧的红筹码',
+    titleEn: 'Red Chip at the Roadhouse',
+    promptZh: '老赌徒把一枚磨亮的红筹码推到你的玻璃杯旁。',
+    promptEn: 'An old gambler slides a worn crimson chip beside your glass.',
+    choices: [
+      {
+        id: 'bank_chip',
+        labelZh: '收起筹码求稳',
+        labelEn: 'Pocket the chip',
+        outcomeZh: '立即 +600 分 · 下夜护盾 +1',
+        outcomeEn: '+600 pts · +1 Mistake shield next night',
+        effect: { flatScore: 600, shieldAdd: 1 },
+      },
+      {
+        id: 'double_down',
+        labelZh: '推回台面双倍下注',
+        labelEn: 'Double down',
+        outcomeZh: '立即 +1400 分 · 下夜 -10 秒',
+        outcomeEn: '+1400 pts · -10s next night',
+        effect: { flatScore: 1400, bonusTimeNext: -10 },
+        risk: true,
+      },
+    ],
+  },
+  {
+    id: 'lodge_tray',
+    mark: '〰',
+    titleZh: '黑屋侍者的托盘',
+    titleEn: 'The Waiter’s Silver Tray',
+    promptZh: '「你今晚需要冷静，还是需要速度？」他端着两杯不同的牛奶。',
+    promptEn: '“Do you seek stillness, or speed?” he asks beside the silver tray.',
+    choices: [
+      {
+        id: 'calm_glass',
+        labelZh: '喝下温牛奶',
+        labelEn: 'Drink the warm milk',
+        outcomeZh: '下夜护盾 +1 · 下夜时间 +12 秒',
+        outcomeEn: '+1 Shield · +12s next night',
+        effect: { shieldAdd: 1, bonusTimeNext: 12 },
+      },
+      {
+        id: 'black_coffee_tray',
+        labelZh: '索要浓缩黑咖啡',
+        labelEn: 'Ask for espresso',
+        outcomeZh: '咖啡 +2 · 全局得分倍率 +10%',
+        outcomeEn: '+2 Coffee · +10% score mult',
+        effect: { bonusCoffee: 2, scoreMultAdd: 0.1 },
+      },
+    ],
+  },
+  {
+    id: 'woodsman_match',
+    mark: '✦',
+    titleZh: '加油站木工的火柴',
+    titleEn: 'The Woodsman’s Matchbook',
+    promptZh: '电流噼啪作响，他低声问你：「借个火吗？」',
+    promptEn: 'Static crackles softly. He leans close: “Got a light?”',
+    choices: [
+      {
+        id: 'decline_walk',
+        labelZh: '转身离开雾中',
+        labelEn: 'Step back into the fog',
+        outcomeZh: '下夜时间 +10 秒 · 洗牌 +2',
+        outcomeEn: '+10s next night · +2 Shuffles',
+        effect: { bonusTimeNext: 10, bonusShuffles: 2 },
+      },
+      {
+        id: 'strike_match',
+        labelZh: '划亮一根火柴',
+        labelEn: 'Strike the match',
+        outcomeZh: '全局得分倍率 +22% · 下夜 -6 秒',
+        outcomeEn: '+22% score mult · -6s next night',
+        effect: { scoreMultAdd: 0.22, bonusTimeNext: -6 },
+        risk: true,
+      },
+    ],
+  },
+  {
+    id: 'great_northern_key',
+    mark: '▣',
+    titleZh: '大北方酒店 315 房钥匙',
+    titleEn: 'Great Northern Room 315 Key',
+    promptZh: '黄铜钥匙吊牌轻晃，房间里似乎藏着上一夜漏掉的线索。',
+    promptEn: 'The brass fob sways gently—someone left a note inside Room 315.',
+    choices: [
+      {
+        id: 'inspect_note',
+        labelZh: '抄录留言后锁门',
+        labelEn: 'Copy the note & lock up',
+        outcomeZh: '提示 +2 · 下夜时间 +8 秒',
+        outcomeEn: '+2 Hints · +8s next night',
+        effect: { bonusHints: 2, bonusTimeNext: 8 },
+      },
+      {
+        id: 'search_deep',
+        labelZh: '彻夜翻找暗格',
+        labelEn: 'Search the hidden panel',
+        outcomeZh: '立即 +1000 分 · 咖啡 +1 · 洗牌 +1',
+        outcomeEn: '+1000 pts · +1 Coffee · +1 Shuffle',
+        effect: { flatScore: 1000, bonusCoffee: 1, bonusShuffles: 1 },
+      },
+    ],
+  },
+];
+
+export interface ExpeditionEventBonus {
+  timeNext: number;
+  hints: number;
+  shuffles: number;
+  coffee: number;
+  scoreMultAdd: number;
+  shieldAdd: number;
+}
+
+export function emptyEventBonus(): ExpeditionEventBonus {
+  return { timeNext: 0, hints: 0, shuffles: 0, coffee: 0, scoreMultAdd: 0, shieldAdd: 0 };
+}
+
+/** 按种子无重复抽取夜幕抉择事件 */
+export function drawIntermissionEvent(
+  seed: number,
+  nightJustCleared: number,
+  usedIds: string[],
+): ExpeditionEvent {
+  const used = new Set(usedIds);
+  const avail = EXPEDITION_EVENTS.filter((e) => !used.has(e.id));
+  const pool = avail.length > 0 ? avail : EXPEDITION_EVENTS;
+  const rng = mulberry32((seed ^ (nightJustCleared * 2654435761)) >>> 0);
+  return pool[Math.floor(rng() * pool.length)];
+}
+
+/** 应用事件选项效果（纯函数） */
+export function applyEventChoice(
+  prevBonus: ExpeditionEventBonus,
+  prevTotalScore: number,
+  choice: ExpeditionEventChoice,
+): { bonus: ExpeditionEventBonus; totalScore: number } {
+  const ef = choice.effect;
+  return {
+    bonus: {
+      timeNext: prevBonus.timeNext + (ef.bonusTimeNext ?? 0),
+      hints: prevBonus.hints + (ef.bonusHints ?? 0),
+      shuffles: prevBonus.shuffles + (ef.bonusShuffles ?? 0),
+      coffee: prevBonus.coffee + (ef.bonusCoffee ?? 0),
+      scoreMultAdd: prevBonus.scoreMultAdd + (ef.scoreMultAdd ?? 0),
+      shieldAdd: prevBonus.shieldAdd + (ef.shieldAdd ?? 0),
+    },
+    totalScore: Math.max(0, prevTotalScore + (ef.flatScore ?? 0)),
+  };
+}

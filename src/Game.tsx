@@ -14,7 +14,9 @@ import {
   isSpriteUnlocked,
   nextRedeemTarget,
 } from './data/economy';
-import { audio } from './audio';
+import { audio, type AudioMood } from './audio';
+import { CHARACTER_QUOTES } from './data/quotes';
+import { emptyResonance, stepResonance, type ResonanceState } from './resonance';
 import { getLang, t } from './i18n';
 import {
   BANK_CAP,
@@ -306,6 +308,21 @@ const TileView = memo(function TileView({
 /** 触屏按下角色名的显示时长（毫秒） */
 const FLASH_MS = 1800;
 
+interface BoardVfx {
+  key: number;
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  strong?: boolean;
+  sparks?: boolean;
+}
+interface QuoteWhisper {
+  key: number;
+  text: string;
+  by: string;
+  color: string;
+}
 interface Ghost {
   key: number;
   t: string;
@@ -385,6 +402,12 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   const [shakeIds, setShakeIds] = useState<number[]>([]);
   const [maskedIds, setMaskedIds] = useState<number[]>([]);
   const [ghosts, setGhosts] = useState<Ghost[]>([]);
+  const [vfx, setVfx] = useState<BoardVfx[]>([]);
+  const [boardBump, setBoardBump] = useState(false);
+  const [whisper, setWhisper] = useState<QuoteWhisper | null>(null);
+  const resonanceRef = useRef<ResonanceState>(emptyResonance());
+  const usedWhispersRef = useRef<Set<string>>(new Set());
+  const lastWhisperAtRef = useRef(0);
   const [bolt, setBolt] = useState<{ key: number; pts: string; lucid?: boolean } | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   // 触屏没有悬停：按下一张牌后，角色名显示 FLASH_MS 毫秒再自动收起
@@ -557,6 +580,11 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   );
   const Gref = useRef(G);
   Gref.current = G;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const hintBtnRef = useRef<HTMLButtonElement>(null);
+  const shuffleBtnRef = useRef<HTMLButtonElement>(null);
+  const coffeeBtnRef = useRef<HTMLButtonElement>(null);
 
   /* ----- 计时与机制 ----- */
   useEffect(() => {
@@ -793,7 +821,27 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
     setDark(false);
     setMaskedIds([]);
   }, [phase, clearBlackout]);
-  useEffect(() => clearBlackout, [clearBlackout]);
+  useEffect(() => {
+    return () => {
+      clearBlackout();
+      audio.setMood('calm');
+    };
+  }, [clearBlackout]);
+
+  // 动态情绪配乐：随停电 / 清醒梦 / 最后 15 秒残局 / 连击实时切换
+  const isUrgent = run.timeLeft <= 15;
+  const isFlow = run.combo >= 3;
+  const isLucid = (run.lucidLeft ?? 0) > 0;
+  useEffect(() => {
+    let mood: AudioMood = 'calm';
+    if (phase === 'play') {
+      if (dark) mood = 'blackout';
+      else if (isLucid) mood = 'lucid';
+      else if (isUrgent) mood = 'urgent';
+      else if (isFlow) mood = 'flow';
+    }
+    audio.setMood(mood);
+  }, [phase, dark, isLucid, isUrgent, isFlow]);
 
   // 切后台自动暂停；Esc 暂停
   useEffect(() => {
@@ -801,7 +849,17 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       if (document.hidden && phaseRef.current === 'play') setPhase('pause');
     };
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPhase((p) => (p === 'play' ? 'pause' : p === 'pause' ? 'play' : p));
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+        setPhase((p) => (p === 'play' ? 'pause' : p === 'pause' ? 'play' : p));
+        return;
+      }
+      if (phaseRef.current !== 'play') return;
+      const k = e.key.toLowerCase();
+      if (k === 'h') hintBtnRef.current?.click();
+      else if (k === 's') shuffleBtnRef.current?.click();
+      else if (k === 'c') coffeeBtnRef.current?.click();
     };
     document.addEventListener('visibilitychange', vis);
     window.addEventListener('keydown', key);
@@ -1178,6 +1236,78 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       const pairGain = Math.round(100 * Math.min(combo, comboCap) * (perk?.scoreMult ?? 1));
       const rescueScore = rescuedCorrupt * 300;
       const rescueTime = rescuedCorrupt * 5;
+
+      // 同宇宙连消共鸣
+      const charInfo = CHAR_MAP[tile.t];
+      const uId = charInfo?.u;
+      const res = uId ? stepResonance(resonanceRef.current, uId) : null;
+      if (res) resonanceRef.current = res.next;
+      const resScore = res?.bonusScore ?? 0;
+      const resTime = res?.bonusTime ?? 0;
+      const resColor = uId ? UNI[uId].color : '#c41e1e';
+      if (res?.triggered) {
+        audio.resonance(res.streak);
+        if (res.bonusCharge > 0 && !lucidActive) {
+          nextLucidCharge = Math.min(targetCharge, nextLucidCharge + res.bonusCharge);
+        }
+        if (!isCausal && rescuedCorrupt === 0) {
+          const uLabel = en ? UNI[uId!].en : UNI[uId!].zh;
+          setNotice(
+            en
+              ? `◎ ${uLabel} Resonance ×${res.streak} · +${resScore} · +${resTime}s`
+              : `◎ ${uLabel} 共鸣 ×${res.streak} · +${resScore} 分 · +${resTime}s`,
+          );
+          later(() => setNotice(null), 1500);
+        }
+      }
+
+      // 空间落点飘字 & 火花粒子（上限 12 条，pointer-events: none）
+      const Gnow = Gref.current;
+      const [vr1, vc1] = projectCell(sp[0], sp[1], Gnow.transposed);
+      const [vr2, vc2] = projectCell(pos[0], pos[1], Gnow.transposed);
+      const fxX = Gnow.padX + ((vc1 + vc2) / 2) * Gnow.pw + Gnow.w / 2;
+      const fxY = Gnow.padY + ((vr1 + vr2) / 2) * Gnow.ph + Gnow.h / 2;
+      const totalPairGain = pairGain + causalScore + rescueScore + resScore;
+      const vk = keyN.current++;
+      const labelText = res?.triggered
+        ? `+${totalPairGain} ◎×${res.streak}`
+        : isCausal
+          ? `+${totalPairGain} ⚡×${nextCausalChain}`
+          : `+${totalPairGain}`;
+      setVfx((list) => [
+        ...list.slice(-11),
+        {
+          key: vk,
+          x: fxX,
+          y: fxY,
+          text: labelText,
+          color: res?.triggered ? resColor : isCausal ? '#d98a1c' : '#c41e1e',
+          strong: Boolean(res?.triggered || isCausal || combo >= 3),
+          sparks: Boolean(res?.triggered || isCausal || rescuedCorrupt > 0 || combo >= 3),
+        },
+      ]);
+      later(() => setVfx((list) => list.filter((it) => it.key !== vk)), 950);
+
+      // 高连击 / 共鸣 / 因果微震动
+      if (!settingsRef.current.reduceMotion && (combo >= 3 || isCausal || res?.triggered || rescuedCorrupt > 0)) {
+        setBoardBump(true);
+        later(() => setBoardBump(false), 180);
+      }
+
+      // 考证原片台词低语字幕（单局去重 + 至少 10 秒冷却）
+      const q = CHARACTER_QUOTES[tile.t];
+      if (q && !usedWhispersRef.current.has(tile.t) && now - lastWhisperAtRef.current >= 10000) {
+        usedWhispersRef.current.add(tile.t);
+        lastWhisperAtRef.current = now;
+        const wk = keyN.current++;
+        setWhisper({
+          key: wk,
+          text: en ? q.quoteEn : q.quoteZh,
+          by: en ? charInfo.en : charInfo.zh,
+          color: resColor,
+        });
+        later(() => setWhisper((w) => (w && w.key === wk ? null : w)), 3600);
+      }
       if (rescuedCorrupt > 0) {
         audio.rescue();
         setRescueFlash(true);
@@ -1199,8 +1329,8 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         grid,
         combo,
         maxCombo: Math.max(r.maxCombo, combo),
-        score: r.score + pairGain + causalScore + rescueScore,
-        timeLeft: r.timeLeft + timeRefund(level, combo) + causalTime + waveTimeBonus + rescueTime,
+        score: r.score + pairGain + causalScore + rescueScore + resScore,
+        timeLeft: r.timeLeft + timeRefund(level, combo) + causalTime + waveTimeBonus + rescueTime + resTime,
         hints: r.hints + bonusHint,
         pairsDone: nextPairsDone,
         pairsTotal: r.pairsTotal + wavePairsAdded,
@@ -1243,6 +1373,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       causalChain: 0,
       causalUnlocked: [],
     }));
+    resonanceRef.current = emptyResonance();
   };
   const useCoffee = () => {
     if (phase !== 'play' || run.coffee <= 0) return;
@@ -1455,6 +1586,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         <div
           className={[
             'board',
+            boardBump && 'is-bump',
             phase !== 'play' && 'hide',
             dark && 'dark',
             flicker && 'flicker',
@@ -1505,6 +1637,24 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
               </div>
             );
           })}
+          {vfx.length > 0 && (
+            <div className="vfx-layer" aria-hidden="true">
+              {vfx.map((item) => (
+                <div
+                  key={item.key}
+                  className={'vfx-float' + (item.strong ? ' is-strong' : '')}
+                  style={{ left: item.x, top: item.y, ['--vfx-c' as string]: item.color }}
+                >
+                  <span>{item.text}</span>
+                  {item.sparks && (
+                    <i className="vfx-sparks">
+                      <b /><b /><b /><b /><b /><b />
+                    </i>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
           {bolt && (
             <svg className="bolt-layer" width={G.W} height={G.H} key={bolt.key}>
               <polyline points={bolt.pts} stroke={bolt.lucid ? '#ffd27d' : uni.glow} strokeWidth={bolt.lucid ? '11' : '9'} opacity={bolt.lucid ? '.5' : '.35'} />
@@ -1518,6 +1668,18 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           )}
         </div>
       </div>
+      {whisper && phase === 'play' && (
+        <div
+          key={whisper.key}
+          className="quote-whisper"
+          style={{ ['--wq-c' as string]: whisper.color }}
+          role="status"
+          aria-live="polite"
+        >
+          <span className="quote-whisper-text">“{whisper.text}”</span>
+          <span className="quote-whisper-by">— {whisper.by}</span>
+        </div>
+      )}
       {(G.W > area.w + 8 || G.H > area.h + 8) && (phase === 'play' || phase === 'pause') && (
         <div className="scroll-hint" aria-hidden="true">
           {G.W > area.w + 8 && G.H > area.h + 8 ? '↔ 可滑动查看完整棋盘 ↕' : G.W > area.w + 8 ? '← 左右滑动查看完整棋盘 →' : '↑↓ 上下滑动查看完整棋盘'}
@@ -1525,13 +1687,13 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       )}
 
       <div className="dock">
-        <button className="btn sm" onClick={useHint} disabled={phase !== 'play' || run.hints <= 0}>
+        <button ref={hintBtnRef} className="btn sm" onClick={useHint} disabled={phase !== 'play' || run.hints <= 0}>
           {en ? 'Hint' : '提示'}<span className="n">{run.hints}</span>
         </button>
-        <button className="btn sm" onClick={useShuffle} disabled={phase !== 'play' || run.shuffles <= 0}>
+        <button ref={shuffleBtnRef} className="btn sm" onClick={useShuffle} disabled={phase !== 'play' || run.shuffles <= 0}>
           {en ? 'Shuffle' : '洗牌'}<span className="n">{run.shuffles}</span>
         </button>
-        <button className="btn sm" onClick={useCoffee} disabled={phase !== 'play' || run.coffee <= 0}>
+        <button ref={coffeeBtnRef} className="btn sm" onClick={useCoffee} disabled={phase !== 'play' || run.coffee <= 0}>
           ☕<span className="dock-coffee-label">{en ? ' Coffee' : ' 好咖啡'}</span><span className="n">{run.coffee}</span>
         </button>
         {cols > rows && (isCompact || orientPref !== 'auto') && (
