@@ -6,6 +6,24 @@ const BASE = import.meta.env.BASE_URL || './';
 /** 已完成加载并解码的图片 URL 集合（跨关卡持久化，二次进入零等待） */
 const decodedCache = new Set<string>();
 const inFlight = new Map<string, Promise<void>>();
+/**
+ * 保留已解码 HTMLImageElement 的强引用，防止移动端浏览器在预加载结束到
+ * 实际棋盘 <Portrait> 挂载之间回收解码位图，确保进入棋盘瞬间秒出所有卡片。
+ */
+const retainedImages = new Map<string, HTMLImageElement>();
+const MAX_RETAINED_IMAGES = 180;
+
+function retainImage(src: string, img: HTMLImageElement): void {
+  if (retainedImages.has(src)) {
+    retainedImages.delete(src);
+  }
+  retainedImages.set(src, img);
+  while (retainedImages.size > MAX_RETAINED_IMAGES) {
+    const oldest = retainedImages.keys().next().value;
+    if (!oldest) break;
+    retainedImages.delete(oldest);
+  }
+}
 
 export function portraitSrc(id: string, equippedSkins?: Record<string, string>): string {
   const skin = equippedSkins ? getEquippedSkin(id, equippedSkins) : undefined;
@@ -20,8 +38,8 @@ export function markPortraitReady(src: string): void {
   decodedCache.add(src);
 }
 
-/** 预加载并解码单张角色立绘（去重、失败不抛异常） */
-export function preloadSrc(src: string): Promise<void> {
+/** 预加载并解码单张角色立绘（去重、强引用保活、单张超时保护、失败不抛异常） */
+export function preloadSrc(src: string, perImageTimeoutMs = 10000): Promise<void> {
   if (
     typeof window === 'undefined' ||
     typeof Image === 'undefined' ||
@@ -30,7 +48,7 @@ export function preloadSrc(src: string): Promise<void> {
     decodedCache.add(src);
     return Promise.resolve();
   }
-  if (decodedCache.has(src)) return Promise.resolve();
+  if (decodedCache.has(src) && retainedImages.has(src)) return Promise.resolve();
   const existing = inFlight.get(src);
   if (existing) return existing;
 
@@ -38,28 +56,30 @@ export function preloadSrc(src: string): Promise<void> {
     const img = new Image();
     img.decoding = 'async';
     let settled = false;
+    const timer = window.setTimeout(() => done(false), perImageTimeoutMs);
     const done = (ok: boolean) => {
       if (settled) return;
       settled = true;
-      if (ok) decodedCache.add(src);
+      window.clearTimeout(timer);
+      if (ok) {
+        decodedCache.add(src);
+        retainImage(src, img);
+      }
       inFlight.delete(src);
       resolve();
     };
-    img.onload = () => {
+    const finishDecode = () => {
       if (typeof img.decode === 'function') {
         img.decode().then(() => done(true), () => done(true));
       } else {
         done(true);
       }
     };
+    img.onload = finishDecode;
     img.onerror = () => done(false);
     img.src = src;
     if (img.complete && img.naturalWidth > 0) {
-      if (typeof img.decode === 'function') {
-        img.decode().then(() => done(true), () => done(true));
-      } else {
-        done(true);
-      }
+      finishDecode();
     }
   });
 
@@ -67,15 +87,32 @@ export function preloadSrc(src: string): Promise<void> {
   return p;
 }
 
-/** 批量预加载一组角色 ID 对应的立绘 */
-export function preloadCharacterIds(ids: Iterable<string>, equippedSkins?: Record<string, string>): Promise<void> {
+/** 批量预加载一组角色 ID 对应的立绘，支持逐张进度回调 */
+export function preloadCharacterIds(
+  ids: Iterable<string>,
+  equippedSkins?: Record<string, string>,
+  onProgress?: (loaded: number, total: number) => void,
+): Promise<void> {
   const urls = new Set<string>();
   for (const id of ids) {
     if (!id) continue;
     urls.add(portraitSrc(id, equippedSkins));
   }
-  if (urls.size === 0) return Promise.resolve();
-  return Promise.all([...urls].map((u) => preloadSrc(u))).then(() => undefined);
+  const total = urls.size;
+  if (total === 0) {
+    onProgress?.(0, 0);
+    return Promise.resolve();
+  }
+  let loaded = 0;
+  onProgress?.(0, total);
+  return Promise.all(
+    [...urls].map((u) =>
+      preloadSrc(u).finally(() => {
+        loaded += 1;
+        onProgress?.(loaded, total);
+      }),
+    ),
+  ).then(() => undefined);
 }
 
 /** 提取棋盘中所有不重复的角色 ID 并并行预加载（含可选的同行者或额外角色） */
@@ -83,6 +120,7 @@ export function preloadBoardGrid(
   grid: Grid,
   equippedSkins?: Record<string, string>,
   extraIds?: string[],
+  onProgress?: (loaded: number, total: number) => void,
 ): Promise<void> {
   const ids = new Set<string>();
   for (const row of grid) {
@@ -95,11 +133,11 @@ export function preloadBoardGrid(
       if (id) ids.add(id);
     }
   }
-  return preloadCharacterIds(ids, equippedSkins);
+  return preloadCharacterIds(ids, equippedSkins, onProgress);
 }
 
-/** 带超时保护的预加载等待：避免极端弱网或离线异常卡住开局 */
-export function preloadWithTimeout(task: Promise<void>, timeoutMs = 2000): Promise<void> {
+/** 带超时保护的预加载等待：默认 15s，确保移动弱网也能完整加载全部卡面再入场 */
+export function preloadWithTimeout(task: Promise<void>, timeoutMs = 15000): Promise<void> {
   let timer: number | undefined;
   return Promise.race([
     task.finally(() => {

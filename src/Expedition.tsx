@@ -280,7 +280,7 @@ export function Expedition({
       const totalT = Math.max(20, Math.round(pairs * n.level.spp) + m.extraTime);
 
       setLoadingNight(true);
-      await preloadWithTimeout(preloadBoardGrid(b, profile.equippedSkins), 1800);
+      await preloadWithTimeout(preloadBoardGrid(b, profile.equippedSkins), 15000);
       setLoadingNight(false);
 
       setNightIdx(idx);
