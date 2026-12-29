@@ -3033,7 +3033,13 @@ input[type=range] { accent-color: var(--vermilion); width: 120px; }
 
 /* ---------- 第 1 关内联边玩边教条（不遮挡棋盘） ---------- */
 .l1-coach {
-  margin: 4px auto 0;
+  position: absolute;
+  top: calc(52px + env(safe-area-inset-top));
+  left: 50%;
+  translate: -50% 0;
+  z-index: 28;
+  width: max-content;
+  margin: 0;
   padding: 5px 12px;
   max-width: min(94vw, 680px);
   border-radius: 999px;
@@ -3041,8 +3047,9 @@ input[type=range] { accent-color: var(--vermilion); width: 120px; }
   letter-spacing: .02em;
   text-align: center;
   color: var(--ink);
-  background: rgba(196, 30, 30, .09);
-  border: 1px solid rgba(196, 30, 30, .28);
+  background: rgba(243, 239, 230, .95);
+  border: 1px solid rgba(196, 30, 30, .32);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .08);
   pointer-events: none;
 }
 
@@ -5121,13 +5128,20 @@ html.theme-red-room .companion-skin-chip.on {
   100% { transform: translate(0, 0); }
 }
 
-/* 4. 电影台词低语字幕 */
+/* 4. 电影台词低语字幕（绝对定位悬浮在底部安全区，绝不挤压 .board-area 导致卡片尺寸抖动） */
 .quote-whisper {
-  margin: 4px auto 2px;
-  max-width: min(92vw, 720px);
+  position: absolute;
+  left: 50%;
+  bottom: calc(64px + env(safe-area-inset-bottom));
+  translate: -50% 0;
+  z-index: 32;
+  margin: 0;
+  width: max-content;
+  max-width: min(92vw, 680px);
   padding: 5px 14px;
   border-left: 2px solid var(--wq-c, #c41e1e);
-  background: rgba(250, 247, 240, 0.9);
+  background: rgba(250, 247, 240, 0.94);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
   color: #1a1714;
   font-family: var(--serif);
   font-size: 13px;
@@ -5135,6 +5149,11 @@ html.theme-red-room .companion-skin-chip.on {
   text-align: center;
   pointer-events: none;
   animation: whisperFade 3.6s ease forwards;
+}
+.game.is-mobile-portrait .quote-whisper {
+  bottom: calc(56px + env(safe-area-inset-bottom));
+  font-size: 12px;
+  padding: 4px 10px;
 }
 .theme-red-room .quote-whisper {
   background: rgba(22, 8, 12, 0.88);

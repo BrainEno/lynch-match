@@ -433,6 +433,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   const [flicker, setFlicker] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [startingGame, setStartingGame] = useState(false);
+  const [loadProgress, setLoadProgress] = useState<{ loaded: number; total: number } | null>(null);
   const [result, setResult] = useState<{
     stars: number;
     bonus: number;
@@ -1991,15 +1992,26 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                       setRun(nextRun);
                     }
                     await preloadWithTimeout(
-                      preloadBoardGrid(targetGrid, profile.equippedSkins, companionId ? [companionId] : undefined),
-                      2000,
+                      preloadBoardGrid(
+                        targetGrid,
+                        profile.equippedSkins,
+                        companionId ? [companionId] : undefined,
+                        (loaded, total) => setLoadProgress({ loaded, total }),
+                      ),
+                      15000,
                     );
+                    await new Promise<void>((r) => requestAnimationFrame(() => r()));
+                    setLoadProgress(null);
                     setStartingGame(false);
                     setPhase('play');
                   }}
                 >
                   {startingGame
-                    ? (en ? 'Loading board…' : '牌面就绪中…')
+                    ? loadProgress && loadProgress.total > 0
+                      ? (en
+                          ? `Loading cards (${loadProgress.loaded}/${loadProgress.total})…`
+                          : `牌面加载中 (${loadProgress.loaded}/${loadProgress.total})…`)
+                      : (en ? 'Loading board…' : '牌面加载中…')
                     : selectedPacts.length > 0
                       ? (en ? `Start Pact (×${previewPactMult})` : `契约开始 (×${previewPactMult})`)
                       : isDaily

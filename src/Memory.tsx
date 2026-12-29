@@ -444,7 +444,7 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
     // 先把本局全部角色立绘解码到缓存再开启预览，避免短暂的记忆预览期被图片加载吃掉
     await preloadWithTimeout(
       preloadCharacterIds(deck.map((c) => c.char), profile.equippedSkins),
-      1800,
+      15000,
     );
     // 开局就记一局（中途离开也会计入累计局数）；今日每日挑战开局即消耗当日限定资格
     onProfile((p) => ({
