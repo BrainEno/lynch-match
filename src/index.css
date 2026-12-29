@@ -3599,6 +3599,7 @@ html.theme-red-room .char-quote-src a {
 }
 
 .exp-play-wrap {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -3655,14 +3656,24 @@ html.theme-red-room .char-quote-src a {
 }
 
 .exp-notice {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  pointer-events: none;
+  max-width: min(92vw, 520px);
+  text-align: center;
   padding: 6px 14px;
   background: var(--ink);
   color: var(--paper-card);
   font-size: 13px;
   font-weight: 700;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
 }
 
 .exp-stage {
+  position: relative;
   flex: 1;
   min-height: 240px;
   width: 100%;
@@ -3710,7 +3721,13 @@ html.theme-red-room .char-quote-src a {
 }
 
 .exp-caption {
-  min-height: 20px;
+  height: 22px;
+  line-height: 22px;
+  width: 100%;
+  max-width: 860px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-size: 12px;
   color: var(--ink-muted);
   text-align: center;
