@@ -217,14 +217,22 @@ export function Expedition({
   useEffect(() => {
     const sync = () => {
       const el = stageRef.current;
+      let nextW: number;
+      let nextH: number;
       if (el && el.clientWidth > 0 && el.clientHeight > 0) {
-        setStageArea({ w: el.clientWidth, h: el.clientHeight });
+        nextW = el.clientWidth;
+        nextH = el.clientHeight;
       } else if (typeof window !== 'undefined') {
-        setStageArea({
-          w: Math.max(300, window.innerWidth - 32),
-          h: Math.max(280, window.innerHeight - 230),
-        });
+        nextW = Math.max(300, window.innerWidth - 32);
+        nextH = Math.max(280, window.innerHeight - 230);
+      } else {
+        return;
       }
+      setStageArea((prev) =>
+        Math.abs(prev.w - nextW) < 2 && Math.abs(prev.h - nextH) < 2
+          ? prev
+          : { w: nextW, h: nextH },
+      );
     };
     sync();
     const el = stageRef.current;
@@ -945,9 +953,8 @@ export function Expedition({
             </div>
           )}
 
-          {notice && <div className="exp-notice" role="status">{notice}</div>}
-
           <div ref={stageRef} className="exp-stage">
+            {notice && <div className="exp-notice" role="status">{notice}</div>}
             <div
               className={'exp-board' + (dark ? ' is-dark' : '')}
               style={{
