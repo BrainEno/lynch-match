@@ -114,10 +114,17 @@ const mtof = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 
+export type AudioMood = 'calm' | 'flow' | 'lucid' | 'urgent' | 'blackout';
+
 export class AudioEngine {
   ctx: AudioContext | null = null;
   private master!: GainNode;
   private musicBus!: GainNode;
+  private moodFilter!: BiquadFilterNode;
+  private humGain!: GainNode;
+  private currentMood: AudioMood = 'calm';
+  private tapeNoiseSrc: AudioBufferSourceNode | null = null;
+  private tapeNoiseGain: GainNode | null = null;
   private sfxBus!: GainNode;
   private reverb!: ConvolverNode;
   private revIn!: GainNode;
@@ -210,7 +217,24 @@ export class AudioEngine {
 
     this.musicBus = ctx.createGain();
     this.musicBus.gain.value = 0;
-    this.musicBus.connect(this.master);
+    this.moodFilter = ctx.createBiquadFilter();
+    this.moodFilter.type = 'lowpass';
+    this.moodFilter.frequency.value = 18000;
+    this.moodFilter.Q.value = 0.7;
+    this.musicBus.connect(this.moodFilter).connect(this.master);
+
+    // 停电时的 60Hz 霓虹电流嗡鸣
+    const humOsc = ctx.createOscillator();
+    humOsc.type = 'sawtooth';
+    humOsc.frequency.value = 60;
+    const humLp = ctx.createBiquadFilter();
+    humLp.type = 'lowpass';
+    humLp.frequency.value = 190;
+    this.humGain = ctx.createGain();
+    this.humGain.gain.value = 0;
+    humOsc.connect(humLp).connect(this.humGain).connect(this.master);
+    humOsc.start();
+
     this.sfxBus = ctx.createGain();
     this.sfxBus.gain.value = this.sfxVol;
     this.sfxBus.connect(this.master);
@@ -895,6 +919,123 @@ export class AudioEngine {
     const t = this.ctx.currentTime;
     this.tone('sawtooth', 220, t, 2.2, 0.1, 0.8, 50);
     this.tone('sine', 110, t, 2.4, 0.16, 0.8, 38);
+  }
+
+  /** 动态情绪调度：随连击 / 清醒梦 / 停电 / 最后 15 秒残局无缝调整滤波与电流嗡鸣 */
+  setMood(mood: AudioMood) {
+    if (this.currentMood === mood) return;
+    this.currentMood = mood;
+    if (!this.ctx || !this.moodFilter || !this.humGain) return;
+    const t = this.ctx.currentTime;
+    const freqMap: Record<AudioMood, number> = {
+      calm: 18000,
+      flow: 14000,
+      lucid: 1450,
+      urgent: 3200,
+      blackout: 720,
+    };
+    const qMap: Record<AudioMood, number> = {
+      calm: 0.7,
+      flow: 1.0,
+      lucid: 3.2,
+      urgent: 1.2,
+      blackout: 1.6,
+    };
+    const humMap: Record<AudioMood, number> = {
+      calm: 0,
+      flow: 0,
+      lucid: 0.012,
+      urgent: 0.018,
+      blackout: 0.055,
+    };
+    this.moodFilter.frequency.cancelScheduledValues(t);
+    this.moodFilter.frequency.setTargetAtTime(freqMap[mood], t, 0.25);
+    this.moodFilter.Q.setTargetAtTime(qMap[mood], t, 0.25);
+    this.humGain.gain.cancelScheduledValues(t);
+    const targetHum = this.musicOn ? humMap[mood] * Math.max(0.25, this.musicVol) : 0;
+    this.humGain.gain.setTargetAtTime(targetHum, t, 0.22);
+  }
+
+  getMood(): AudioMood {
+    return this.currentMood;
+  }
+
+  /** 宇宙共鸣音效：柔和泛音和弦，随连续共鸣次数抬升 */
+  resonance(streak: number) {
+    if (!this.ctx || this.sfxVol <= 0.001) return;
+    const t = this.ctx.currentTime;
+    const base = 392 * Math.pow(2, Math.min(streak - 2, 5) / 12);
+    [1, 1.25, 1.5, 2].forEach((ratio, i) => {
+      this.tone('sine', base * ratio, t + i * 0.04, 0.9, 0.085, 0.85);
+    });
+  }
+
+  /** 磁带机物理按键咔哒声 */
+  tapeClick() {
+    if (this.sfxVol <= 0.001) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.tone('triangle', 1400, t, 0.025, 0.14, 0.1, 320);
+    this.tone('square', 220, t + 0.01, 0.03, 0.07, 0.12, 85);
+  }
+
+  /** 磁带倒带声 */
+  tapeRewind() {
+    if (this.sfxVol <= 0.001) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.tone('sawtooth', 980, t, 0.28, 0.05, 0.2, 260);
+    this.tone('triangle', 480, t + 0.06, 0.22, 0.06, 0.2, 1180);
+  }
+
+  /** 开启极轻磁带白噪底音（播放失踪磁带时使用） */
+  startTapeNoise() {
+    if (this.tapeNoiseSrc) return;
+    this.unlock();
+    if (!this.ctx || !this.noiseBuf) return;
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 1850;
+    bp.Q.value = 0.85;
+    const g = ctx.createGain();
+    g.gain.value = 0.0001;
+    src.connect(bp).connect(g).connect(this.master);
+    src.start();
+    const vol = Math.max(0.012, this.sfxVol * 0.042);
+    g.gain.setTargetAtTime(vol, ctx.currentTime, 0.18);
+    this.tapeNoiseSrc = src;
+    this.tapeNoiseGain = g;
+  }
+
+  /** 停止并彻底释放磁带白噪节点 */
+  stopTapeNoise() {
+    if (this.tapeNoiseGain && this.ctx) {
+      try {
+        this.tapeNoiseGain.gain.cancelScheduledValues(this.ctx.currentTime);
+        this.tapeNoiseGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.08);
+      } catch {
+        /* 静默 */
+      }
+    }
+    const oldSrc = this.tapeNoiseSrc;
+    this.tapeNoiseSrc = null;
+    this.tapeNoiseGain = null;
+    if (oldSrc) {
+      window.setTimeout(() => {
+        try {
+          oldSrc.stop();
+          oldSrc.disconnect();
+        } catch {
+          /* 静默 */
+        }
+      }, 160);
+    }
   }
 }
 

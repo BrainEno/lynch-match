@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { audio, TRACKS } from './audio';
 import { CHARACTERS, UNI, UNIVERSES, type UniverseId } from './data/characters';
 import { ARCHETYPES, CHARACTER_PROFILES, type ArchetypeId } from './data/characterProfiles';
 import { CHARACTER_QUOTES } from './data/quotes';
@@ -107,12 +108,94 @@ export function TitleScreen({
   const lang = getLang(profile.settings.lang);
   const tr = t(lang);
   const dailies = dailyDoneSummary(profile.progress, today, lang);
+  const curTrackIdx = Math.max(0, Math.min(TRACKS.length - 1, profile.settings.track ?? 0));
+  const curTrack = TRACKS[curTrackIdx];
+  const isDarkRoom = Boolean(profile.settings.darkRoom);
+  const musicOn = Boolean(profile.settings.music);
+
+  const toggleDarkRoom = () => {
+    onProfile((p) => ({
+      ...p,
+      settings: { ...p.settings, darkRoom: !p.settings.darkRoom },
+    }));
+  };
+
+  const cycleTrack = () => {
+    const next = (curTrackIdx + 1) % TRACKS.length;
+    audio.unlock();
+    audio.setTrack(next);
+    if (!musicOn) audio.start();
+    onProfile((p) => ({
+      ...p,
+      settings: { ...p.settings, track: next, music: true },
+    }));
+  };
+
+  const toggleMusic = () => {
+    const next = !musicOn;
+    audio.unlock();
+    if (next) audio.start();
+    else audio.stop();
+    onProfile((p) => ({
+      ...p,
+      settings: { ...p.settings, music: next },
+    }));
+  };
+
+  const toggleLang = () => {
+    onProfile((p) => ({
+      ...p,
+      settings: { ...p.settings, lang: lang === 'en' ? 'zh' : 'en' },
+    }));
+  };
+
   return (
     <div className="screen title-screen" style={{ ['--accent' as string]: '#c41e1e', ['--glow' as string]: '#c41e1e' }}>
-      <button type="button" className="title-ticket-pill" onClick={onGallery} title={tr.ticketBalanceTip}>
-        <span className="ticket-mark">{TICKET_SYMBOL}</span>
-        <b>{profile.credits}</b>
-      </button>
+      <header className="atmos-strip" aria-label={lang === 'en' ? 'Atmosphere controls' : '氛围快控'}>
+        <div className="atmos-left">
+          <span className="atmos-wordmark">{lang === 'en' ? 'LYNCH MATCH' : '红房间'}</span>
+          <button type="button" className="atmos-chip atmos-ticket" onClick={onGallery} title={tr.ticketBalanceTip}>
+            <span className="ticket-mark">{TICKET_SYMBOL}</span>
+            <b className="tabular-nums">{profile.credits}</b>
+          </button>
+        </div>
+        <div className="atmos-right">
+          <button
+            type="button"
+            className={'atmos-chip' + (isDarkRoom ? ' is-active' : '')}
+            onClick={toggleDarkRoom}
+            title={lang === 'en' ? 'Toggle Red Room dark theme' : '一键切换暗夜红房间'}
+          >
+            <span aria-hidden="true">{isDarkRoom ? '◐' : '◑'}</span>
+            <span>{isDarkRoom ? (lang === 'en' ? 'Paper' : '档案纸') : (lang === 'en' ? 'Red Room' : '红房间')}</span>
+          </button>
+          <button
+            type="button"
+            className="atmos-chip atmos-track"
+            onClick={cycleTrack}
+            title={lang === 'en' ? 'Next soundtrack' : '切换留声机曲目'}
+          >
+            <span aria-hidden="true">◎</span>
+            <span>{lang === 'en' ? curTrack.sub : curTrack.name}</span>
+          </button>
+          <button
+            type="button"
+            className={'atmos-chip atmos-mute' + (musicOn ? ' is-active' : '')}
+            onClick={toggleMusic}
+            aria-label={musicOn ? (lang === 'en' ? 'Mute music' : '静音背景音乐') : (lang === 'en' ? 'Play music' : '开启背景音乐')}
+          >
+            {musicOn ? '♪' : '♪̸'}
+          </button>
+          <button
+            type="button"
+            className="atmos-chip atmos-lang"
+            onClick={toggleLang}
+            title={lang === 'en' ? 'Switch to Chinese' : '切换为英文'}
+          >
+            {lang === 'en' ? 'ZH' : 'EN'}
+          </button>
+        </div>
+      </header>
       <div className="curtain" style={{ position: 'absolute', inset: 0 }} />
       <div className="floaters">
         {FLOATERS.map((f) => (
@@ -151,36 +234,18 @@ export function TitleScreen({
               </button>
             )}
 
-            <div className="menu-label">{tr.gamesLabel}</div>
-            <div className="shelf">
-              <button className="shelf-card" onClick={onStart}>
+            <div className="menu-label">{lang === 'en' ? 'FLAGSHIP FEATURES' : '双旗舰核心'}</div>
+            <div className="shelf shelf-flagship">
+              <button className="shelf-card shelf-card-flag" onClick={onStart}>
                 <span className="shelf-mark">01 / LINK</span>
                 <b>{tr.gameLink}</b>
                 <em>{tr.gameLinkDesc}</em>
                 <span className="shelf-meta">{tr.gameLinkMeta(levelCleared, LEVELS.length)}</span>
               </button>
-              <button className="shelf-card" onClick={onMemory}>
-                <span className="shelf-mark">02 / MEMORY</span>
-                <b>{tr.gameMemory}</b>
-                <em>{tr.gameMemoryDesc}</em>
-                <span className="shelf-meta">{tr.gameMemoryMeta(memoryWins)}</span>
-              </button>
-              <button className="shelf-card" onClick={onQuiz}>
-                <span className="shelf-mark">03 / QUIZ</span>
-                <b>{tr.gameQuiz}</b>
-                <em>{tr.gameQuizDesc}</em>
-                <span className="shelf-meta">{tr.gameQuizMeta(quizBest)}</span>
-              </button>
-              <button className="shelf-card" onClick={onDossier}>
-                <span className="shelf-mark">04 / DOSSIER</span>
-                <b>{tr.gameDossier}</b>
-                <em>{tr.gameDossierDesc}</em>
-                <span className="shelf-meta">{tr.gameDossierMeta(dossierBest)}</span>
-              </button>
-              <button className="shelf-card shelf-card-exp" onClick={onExpedition}>
-                <span className="shelf-mark">05 / EXPEDITION</span>
+              <button className="shelf-card shelf-card-exp shelf-card-flag" onClick={onExpedition}>
+                <span className="shelf-mark">02 / EXPEDITION</span>
                 <b>{lang === 'en' ? 'Red Room Expedition' : '红房间四夜远征'}</b>
-                <em>{lang === 'en' ? '4-night roguelike gauntlet + relics' : '四夜肉鸽连战 · 遗物三选一'}</em>
+                <em>{lang === 'en' ? 'Seeded 4-night roguelike · Synergies & events' : '动态四夜肉鸽 · 遗物羁绊与夜幕抉择'}</em>
                 <span className="shelf-meta">
                   {expBest?.wins
                     ? lang === 'en'
@@ -191,9 +256,31 @@ export function TitleScreen({
                         ? `Best Night ${expBest.bestNight}/4`
                         : `最高第 ${expBest.bestNight} / 4 夜`
                       : lang === 'en'
-                        ? 'New Roguelike Mode'
-                        : '全新肉鸽模式'}
+                        ? 'Roguelike 2.0'
+                        : '全新肉鸽 2.0'}
                 </span>
+              </button>
+            </div>
+
+            <div className="menu-label">{lang === 'en' ? 'DARKROOM CASE FILES' : '暗房专案三模式'}</div>
+            <div className="shelf shelf-cases">
+              <button className="shelf-card" onClick={onMemory}>
+                <span className="shelf-mark">03 / MEMORY</span>
+                <b>{tr.gameMemory}</b>
+                <em>{tr.gameMemoryDesc}</em>
+                <span className="shelf-meta">{tr.gameMemoryMeta(memoryWins)}</span>
+              </button>
+              <button className="shelf-card" onClick={onQuiz}>
+                <span className="shelf-mark">04 / QUIZ</span>
+                <b>{tr.gameQuiz}</b>
+                <em>{tr.gameQuizDesc}</em>
+                <span className="shelf-meta">{tr.gameQuizMeta(quizBest)}</span>
+              </button>
+              <button className="shelf-card" onClick={onDossier}>
+                <span className="shelf-mark">05 / DOSSIER</span>
+                <b>{tr.gameDossier}</b>
+                <em>{tr.gameDossierDesc}</em>
+                <span className="shelf-meta">{tr.gameDossierMeta(dossierBest)}</span>
               </button>
             </div>
 
