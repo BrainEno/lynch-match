@@ -53,10 +53,46 @@ export interface MemoryBest {
   stars: number;
 }
 
+/** 单局翻牌脑力记录（用于暗房脑力档案与近 10 局趋势） */
+export interface MemoryRunEntry {
+  date: string;
+  at: number;
+  size: string;
+  variant: string;
+  won: boolean;
+  groups: number;
+  matched: number;
+  moves: number;
+  seconds: number;
+  bestStreak: number;
+  /** 配对精准度（0–100，matched / moves） */
+  accuracy: number;
+  /** 回溯记忆命中（第 1 张牌的搭档之前已经翻开见过，且本步一次命中） */
+  recallHits?: number;
+  /** 回溯记忆机会总数 */
+  recallOpportunities?: number;
+}
+
+export const MAX_MEMORY_HISTORY = 15;
+
 export interface MemoryState {
   best: Record<string, MemoryBest>;
   games: number;
   wins: number;
+  /** 历史最长连对 */
+  bestStreak?: number;
+  /** 累计翻牌步数（含超时局） */
+  totalMoves?: number;
+  /** 累计成功配对组数 */
+  totalMatched?: number;
+  /** 累计翻牌用时（秒） */
+  totalSeconds?: number;
+  /** 累计回溯记忆命中次数 */
+  recallHits?: number;
+  /** 累计回溯记忆机会次数 */
+  recallOpportunities?: number;
+  /** 最近翻牌脑力记录（新的在前，最多 MAX_MEMORY_HISTORY 条） */
+  history?: MemoryRunEntry[];
 }
 
 export interface DossierState {
@@ -391,6 +427,13 @@ export interface MemoryResultInput {
   moves: number;
   seconds: number;
   stars: number;
+  variant?: string;
+  groups?: number;
+  matched?: number;
+  bestStreak?: number;
+  recallHits?: number;
+  recallOpportunities?: number;
+  date?: string;
 }
 
 /**
@@ -405,24 +448,153 @@ export function applyMemoryStart(p: Progress): Progress {
 export function applyMemoryResult(p: Progress, r: MemoryResultInput): Progress {
   const prev = p.memory ?? emptyMemory();
   const best = { ...prev.best };
+  const moves = Math.max(0, Math.floor(num(r.moves)));
+  const seconds = Math.max(0, Math.floor(num(r.seconds)));
+  const stars = Math.max(0, Math.min(3, Math.floor(num(r.stars))));
+  const groups = Math.max(0, Math.floor(num(r.groups)));
+  const matched = Math.max(0, Math.floor(num(r.matched, r.won ? groups : 0)));
+  const bestStreak = Math.max(0, Math.floor(num(r.bestStreak)));
+  const recallOpp = Math.max(0, Math.floor(num(r.recallOpportunities)));
+  const recallHits = Math.min(recallOpp, Math.max(0, Math.floor(num(r.recallHits))));
+
   if (r.won) {
     const cur = best[r.size];
-    const next: MemoryBest = {
-      moves: Math.max(0, Math.floor(num(r.moves))),
-      seconds: Math.max(0, Math.floor(num(r.seconds))),
-      stars: Math.max(0, Math.min(3, Math.floor(num(r.stars)))),
-    };
+    const next: MemoryBest = { moves, seconds, stars };
     if (!cur || next.stars > cur.stars || (next.stars === cur.stars && next.moves < cur.moves) || (next.stars === cur.stars && next.moves === cur.moves && next.seconds < cur.seconds)) {
       best[r.size] = next;
     }
   }
+
+  const nextBestStreak = Math.max(prev.bestStreak ?? 0, bestStreak);
+  const nextTotalMoves = (prev.totalMoves ?? 0) + moves;
+  const nextTotalMatched = (prev.totalMatched ?? 0) + matched;
+  const nextTotalSeconds = (prev.totalSeconds ?? 0) + seconds;
+  const nextRecallHits = (prev.recallHits ?? 0) + recallHits;
+  const nextRecallOpp = (prev.recallOpportunities ?? 0) + recallOpp;
+
+  const accuracy = moves > 0 && matched > 0 ? Math.min(100, Math.round((matched / moves) * 100)) : 0;
+  const shouldLogEntry = moves > 0 || matched > 0;
+  const prevHistory = prev.history ?? [];
+  const nextHistory: MemoryRunEntry[] = shouldLogEntry
+    ? [
+        {
+          date: typeof r.date === 'string' && isDateKey(r.date) ? r.date : '',
+          at: Date.now(),
+          size: r.size,
+          variant: typeof r.variant === 'string' && r.variant ? r.variant : 'classic',
+          won: Boolean(r.won),
+          groups: groups || matched,
+          matched,
+          moves,
+          seconds,
+          bestStreak,
+          accuracy,
+          ...(recallOpp > 0 ? { recallHits, recallOpportunities: recallOpp } : {}),
+        },
+        ...prevHistory,
+      ].slice(0, MAX_MEMORY_HISTORY)
+    : prevHistory;
+
   return {
     ...p,
     memory: {
       best,
       games: prev.games,
       wins: prev.wins + (r.won ? 1 : 0),
+      ...(nextBestStreak > 0 ? { bestStreak: nextBestStreak } : {}),
+      ...(nextTotalMoves > 0 ? { totalMoves: nextTotalMoves } : {}),
+      ...(nextTotalMatched > 0 ? { totalMatched: nextTotalMatched } : {}),
+      ...(nextTotalSeconds > 0 ? { totalSeconds: nextTotalSeconds } : {}),
+      ...(nextRecallOpp > 0 ? { recallHits: nextRecallHits, recallOpportunities: nextRecallOpp } : {}),
+      ...(nextHistory.length > 0 ? { history: nextHistory } : {}),
     },
+  };
+}
+
+export interface MemoryBrainSummary {
+  games: number;
+  wins: number;
+  winRatePct: number;
+  accuracyPct: number | null;
+  recallPct: number | null;
+  recallOpportunities: number;
+  avgSecPerGroup: number | null;
+  bestStreak: number;
+  clearedSizes: number;
+  threeStarSizes: number;
+  brainIndex: number;
+  rankZh: string;
+  rankEn: string;
+  /** 最近最多 10 局，按时间从旧到新排列，便于画趋势柱图 */
+  recentTrend: MemoryRunEntry[];
+}
+
+export function summarizeMemoryBrain(m: MemoryState | undefined, totalSizes = 7): MemoryBrainSummary {
+  const games = m?.games ?? 0;
+  const wins = m?.wins ?? 0;
+  const bestEntries = Object.values(m?.best ?? {});
+  const clearedSizes = bestEntries.length;
+  const threeStarSizes = bestEntries.filter((b) => b.stars >= 3).length;
+  const totalMoves = m?.totalMoves ?? 0;
+  const totalMatched = m?.totalMatched ?? 0;
+  const totalSeconds = m?.totalSeconds ?? 0;
+  const recallOpp = m?.recallOpportunities ?? 0;
+  const recallHits = Math.min(recallOpp, m?.recallHits ?? 0);
+  const bestStreak = m?.bestStreak ?? 0;
+  const history = m?.history ?? [];
+
+  const winRatePct = games > 0 ? Math.min(100, Math.round((wins / games) * 100)) : 0;
+  const accuracyPct = totalMoves > 0 && totalMatched > 0
+    ? Math.min(100, Math.round((totalMatched / totalMoves) * 100))
+    : null;
+  const recallPct = recallOpp > 0 ? Math.min(100, Math.round((recallHits / recallOpp) * 100)) : null;
+  const avgSecPerGroup = totalMatched > 0 && totalSeconds > 0
+    ? Math.round((totalSeconds / totalMatched) * 10) / 10
+    : null;
+
+  // 综合脑力指数（0–100）：精准度 40% + 回溯记忆 30% + 速度 15% + 棋盘覆盖 15%
+  let brainIndex = 0;
+  if (accuracyPct !== null || clearedSizes > 0) {
+    const accScore = accuracyPct ?? Math.min(85, 50 + threeStarSizes * 10);
+    const recScore = recallPct ?? accScore;
+    const speedScore = avgSecPerGroup !== null
+      ? Math.max(20, Math.min(100, Math.round(115 - avgSecPerGroup * 8)))
+      : 60;
+    const coverageScore = Math.min(100, Math.round((clearedSizes / Math.max(1, totalSizes)) * 70 + (threeStarSizes / Math.max(1, totalSizes)) * 30));
+    brainIndex = Math.max(1, Math.min(100, Math.round(accScore * 0.4 + recScore * 0.3 + speedScore * 0.15 + coverageScore * 0.15)));
+  }
+
+  let rankZh = '初入红幕';
+  let rankEn = 'Curtain Initiate';
+  if (brainIndex >= 88) {
+    rankZh = '黑屋记忆大师';
+    rankEn = 'Black Lodge Savant';
+  } else if (brainIndex >= 74) {
+    rankZh = '蓝玫瑰探员';
+    rankEn = 'Blue Rose Agent';
+  } else if (brainIndex >= 58) {
+    rankZh = '清醒梦行者';
+    rankEn = 'Lucid Dreamer';
+  } else if (brainIndex >= 35) {
+    rankZh = '暗房观测者';
+    rankEn = 'Darkroom Observer';
+  }
+
+  return {
+    games,
+    wins,
+    winRatePct,
+    accuracyPct,
+    recallPct,
+    recallOpportunities: recallOpp,
+    avgSecPerGroup,
+    bestStreak,
+    clearedSizes,
+    threeStarSizes,
+    brainIndex,
+    rankZh,
+    rankEn,
+    recentTrend: history.slice(0, 10).reverse(),
   };
 }
 
@@ -603,10 +775,45 @@ function normalizeMemory(x: unknown): MemoryState {
       };
     }
   }
+  const bestStreak = Math.floor(num(o.bestStreak));
+  const totalMoves = Math.floor(num(o.totalMoves));
+  const totalMatched = Math.floor(num(o.totalMatched));
+  const totalSeconds = Math.floor(num(o.totalSeconds));
+  const recallOpportunities = Math.floor(num(o.recallOpportunities));
+  const recallHits = Math.min(recallOpportunities, Math.floor(num(o.recallHits)));
+  const history: MemoryRunEntry[] = Array.isArray(o.history)
+    ? o.history
+        .filter((h): h is Record<string, unknown> => Boolean(h && typeof h === 'object'))
+        .map((h) => {
+          const hOpp = Math.floor(num(h.recallOpportunities));
+          const hHits = Math.min(hOpp, Math.floor(num(h.recallHits)));
+          return {
+            date: typeof h.date === 'string' && isDateKey(h.date) ? h.date : '',
+            at: Math.floor(num(h.at)),
+            size: typeof h.size === 'string' ? h.size.slice(0, 12) : '4x4',
+            variant: typeof h.variant === 'string' ? h.variant.slice(0, 20) : 'classic',
+            won: Boolean(h.won),
+            groups: Math.floor(num(h.groups)),
+            matched: Math.floor(num(h.matched)),
+            moves: Math.floor(num(h.moves)),
+            seconds: Math.floor(num(h.seconds)),
+            bestStreak: Math.floor(num(h.bestStreak)),
+            accuracy: Math.min(100, Math.floor(num(h.accuracy))),
+            ...(hOpp > 0 ? { recallHits: hHits, recallOpportunities: hOpp } : {}),
+          };
+        })
+        .slice(0, MAX_MEMORY_HISTORY)
+    : [];
   return {
     best,
     games: Math.floor(num(o.games)),
     wins: Math.floor(num(o.wins)),
+    ...(bestStreak > 0 ? { bestStreak } : {}),
+    ...(totalMoves > 0 ? { totalMoves } : {}),
+    ...(totalMatched > 0 ? { totalMatched } : {}),
+    ...(totalSeconds > 0 ? { totalSeconds } : {}),
+    ...(recallOpportunities > 0 ? { recallHits, recallOpportunities } : {}),
+    ...(history.length > 0 ? { history } : {}),
   };
 }
 

@@ -3,7 +3,7 @@ import { CHARACTERS, CHAR_MAP, UNI } from './data/characters';
 import { preloadCharacterIds, preloadWithTimeout } from './art/preload';
 import { Portrait } from './art/Sprite';
 import { audio } from './audio';
-import { applyMemoryResult, applyMemoryStart, dailyAttemptedOn, dailyMemoryDoneOn, markDailyAttempted, markDailyMemory } from './progress';
+import { applyMemoryResult, applyMemoryStart, dailyAttemptedOn, dailyMemoryDoneOn, markDailyAttempted, markDailyMemory, summarizeMemoryBrain } from './progress';
 import { seededRand } from './rng';
 import type { Save } from './storage';
 import { addCredits, addRecent } from './storage';
@@ -258,6 +258,9 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
     variant: MemoryVariant;
     won: boolean;
     matched: number;
+    accuracy: number;
+    recallHits: number;
+    recallOpportunities: number;
   } | null>(null);
   const [lastMatch, setLastMatch] = useState<string | null>(null);
   /** intro 页的两个页签：选牌桌 / 看成绩册 */
@@ -288,6 +291,10 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
   bestStreakRef.current = bestStreak;
   const secondsRef = useRef(seconds);
   secondsRef.current = seconds;
+  const seenCardIdsRef = useRef<Set<number>>(new Set());
+  const recallOppRef = useRef(0);
+  const recallHitsRef = useRef(0);
+  const stepHasRecallOppRef = useRef(false);
   const isTodayDaily = isDaily && dailyKey === dateKey();
   const dailyLocked = isTodayDaily && dailyAttemptedOn(profile.progress.daily, 'memory', dailyKey!);
   const variantRef = useRef<MemoryVariant>(activeVariant);
@@ -401,16 +408,44 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
             clearFlipBack();
             setLock(true);
             lockRef.current = true;
+            const lostMoves = movesRef.current;
+            const lostMatched = matchedRef.current;
+            const lostSeconds = secondsRef.current + 1;
+            const lostPairs = targetGroupsFor(size, 'rush');
+            const lostStreak = bestStreakRef.current;
+            const lostRecHits = recallHitsRef.current;
+            const lostRecOpp = recallOppRef.current;
+            const lostAccuracy = lostMoves > 0 && lostMatched > 0 ? Math.min(100, Math.round((lostMatched / lostMoves) * 100)) : 0;
             setResult({
               stars: 0,
-              moves: movesRef.current,
-              seconds: secondsRef.current + 1,
-              pairs: targetGroupsFor(size, 'rush'),
-              bestStreak: bestStreakRef.current,
+              moves: lostMoves,
+              seconds: lostSeconds,
+              pairs: lostPairs,
+              bestStreak: lostStreak,
               variant: 'rush',
               won: false,
-              matched: matchedRef.current,
+              matched: lostMatched,
+              accuracy: lostAccuracy,
+              recallHits: lostRecHits,
+              recallOpportunities: lostRecOpp,
             });
+            onProfile((p) => ({
+              ...p,
+              progress: applyMemoryResult(p.progress, {
+                size: size.id,
+                won: false,
+                moves: lostMoves,
+                seconds: lostSeconds,
+                stars: 0,
+                variant: 'rush',
+                groups: lostPairs,
+                matched: lostMatched,
+                bestStreak: lostStreak,
+                recallHits: lostRecHits,
+                recallOpportunities: lostRecOpp,
+                date: dailyKey ?? dateKey(),
+              }),
+            }));
             setPhase('lost');
             phaseRef.current = 'lost';
             audio.lose();
@@ -471,6 +506,10 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
     setMemNotice(null);
     setLock(true);
     lockRef.current = true;
+    seenCardIdsRef.current = new Set();
+    recallOppRef.current = 0;
+    recallHitsRef.current = 0;
+    stepHasRecallOppRef.current = false;
     setResult(null);
     setLastMatch(null);
     setPhase('peek');
@@ -506,11 +545,21 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
     setCards(nextCards);
     setFlipped(nextFlipped);
 
-    if (nextFlipped.length === 1) return;
+    if (nextFlipped.length === 1) {
+      const opened = nextCards[index];
+      // 若此时牌桌上已有另一张未消除且玩家曾亲手翻开看过的配对牌，则记为一次回溯记忆机会
+      const hasKnownMate = nextCards.some(
+        (c, i) => i !== index && c.state === 'down' && seenCardIdsRef.current.has(c.id) && cardsMatch(opened, c, curVariant),
+      );
+      stepHasRecallOppRef.current = hasKnownMate;
+      seenCardIdsRef.current.add(opened.id);
+      return;
+    }
 
     // 三连重影模式下：翻到第 2 张如果已经与第 1 张不同，直接判定失误合牌，不浪费第 3 次点击
     const firstCard = nextCards[nextFlipped[0]];
     const latestCard = nextCards[index];
+    seenCardIdsRef.current.add(latestCard.id);
     const pairOk = cardsMatch(firstCard, latestCard, curVariant);
 
     if (pairOk && nextFlipped.length < needCount) {
@@ -525,6 +574,11 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
     }
 
     const isMatch = pairOk && nextFlipped.length >= needCount;
+    if (stepHasRecallOppRef.current) {
+      recallOppRef.current += 1;
+      if (isMatch) recallHitsRef.current += 1;
+      stepHasRecallOppRef.current = false;
+    }
     const nextMoves = moves + 1;
     setMoves(nextMoves);
 
@@ -604,6 +658,9 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
         clearTimer();
         const stars = calcStars(nextMoves, totalGroups);
         const vMeta = MEMORY_VARIANTS.find((v) => v.id === curVariant) ?? MEMORY_VARIANTS[0];
+        const runAccuracy = nextMoves > 0 ? Math.min(100, Math.round((nextMatched / nextMoves) * 100)) : 100;
+        const runRecallHits = recallHitsRef.current;
+        const runRecallOpp = recallOppRef.current;
         setResult({
           stars,
           moves: nextMoves,
@@ -613,6 +670,9 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
           variant: curVariant,
           won: true,
           matched: nextMatched,
+          accuracy: runAccuracy,
+          recallHits: runRecallHits,
+          recallOpportunities: runRecallOpp,
         });
         setPhase('won');
         phaseRef.current = 'won';
@@ -627,6 +687,13 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
             moves: nextMoves,
             seconds,
             stars,
+            variant: curVariant,
+            groups: totalGroups,
+            matched: nextMatched,
+            bestStreak: nextBestStreak,
+            recallHits: runRecallHits,
+            recallOpportunities: runRecallOpp,
+            date: today,
           });
           const progress = isDaily && dailyKey ? { ...next, daily: markDailyMemory(next.daily, dailyKey) } : next;
           const baseScore = Math.max(200, 1000 - nextMoves * 10 + (curVariant === 'rush' ? timeLeft * 12 : 0));
@@ -732,6 +799,12 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
   };
 
   const best = profile.progress.memory?.best?.[size.id];
+  const brain = summarizeMemoryBrain(profile.progress.memory, SIZES.length);
+  const variantTitle = (vid: string) => {
+    const meta = MEMORY_VARIANTS.find((v) => v.id === vid);
+    if (!meta) return vid;
+    return en ? meta.en : meta.zh;
+  };
   const unitLabel = activeVariant === 'trio' ? (en ? 'Trios' : '三连') : (en ? 'Pairs' : '配对');
   const sizeSubForVariant = (s: SizeOption) => {
     if (activeVariant === 'trio') {
@@ -789,7 +862,7 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
                   {en ? 'Play & Modes' : '玩法与牌桌'}
                 </button>
                 <button className={'seg-btn' + (introTab === 'book' ? ' on' : '')} onClick={() => setIntroTab('book')}>
-                  {en ? 'Records' : '成绩册'} <span className="seg-n">{Object.keys(profile.progress.memory?.best ?? {}).length}/{SIZES.length}</span>
+                  {en ? 'Brain Profile' : '脑力档案'} <span className="seg-n">{brain.brainIndex > 0 ? `${brain.brainIndex}` : `${brain.clearedSizes}/${SIZES.length}`}</span>
                 </button>
               </div>
             )}
@@ -822,7 +895,63 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
               </>
             ) : introTab === 'book' ? (
               <>
-                <p>{en ? 'Your ledger across seven board sizes: fewest moves, fastest clear, and stars.' : '七张牌桌的账本。每一张都记下你的最少步数、最快时间与星级。'}</p>
+                <div className="brain-profile-panel">
+                  <div className="brain-profile-head">
+                    <div className="brain-index-box">
+                      <span className="brain-index-label">{en ? 'MEMORY INDEX' : '暗房脑力指数'}</span>
+                      <div className="brain-index-row">
+                        <b className="brain-index-num">{brain.brainIndex > 0 ? brain.brainIndex : '—'}</b>
+                        <span className="brain-rank-pill">{en ? brain.rankEn : brain.rankZh}</span>
+                      </div>
+                    </div>
+                    <div className="brain-win-meta">
+                      <span>{en ? `${brain.wins}/${brain.games} wins` : `胜场 ${brain.wins}/${brain.games}`}</span>
+                      {brain.games > 0 && <b>{brain.winRatePct}%</b>}
+                    </div>
+                  </div>
+                  <div className="brain-metrics-grid">
+                    <div className="brain-metric">
+                      <span>{en ? 'Accuracy' : '综合精准度'}</span>
+                      <b>{brain.accuracyPct !== null ? `${brain.accuracyPct}%` : '—'}</b>
+                    </div>
+                    <div className="brain-metric" title={en ? 'Hit rate when a matching card was already seen earlier in the run' : '翻开首张牌时其搭档此前已翻开看过，一步直接命中的比例'}>
+                      <span>{en ? 'Recall Hit' : '记过即中率'}</span>
+                      <b>{brain.recallPct !== null ? `${brain.recallPct}%` : '—'}</b>
+                    </div>
+                    <div className="brain-metric">
+                      <span>{en ? 'Pace' : '均速 / 对'}</span>
+                      <b>{brain.avgSecPerGroup !== null ? `${brain.avgSecPerGroup}s` : '—'}</b>
+                    </div>
+                    <div className="brain-metric">
+                      <span>{en ? 'Best Streak' : '最长连对'}</span>
+                      <b>{brain.bestStreak > 0 ? `×${brain.bestStreak}` : '—'}</b>
+                    </div>
+                  </div>
+                  {brain.recentTrend.length > 0 && (
+                    <div className="brain-trend-wrap">
+                      <div className="brain-trend-head">
+                        <span>{en ? `Recent ${brain.recentTrend.length} Runs · Accuracy` : `近 ${brain.recentTrend.length} 局精准度趋势`}</span>
+                        <span>{en ? 'Older → Latest' : '旧 → 新'}</span>
+                      </div>
+                      <div className="brain-trend-bars" role="img" aria-label={en ? 'Recent accuracy trend' : '近期翻牌精准度趋势'}>
+                        {brain.recentTrend.map((run, idx) => (
+                          <div
+                            key={`${run.at}-${idx}`}
+                            className={'brain-trend-col' + (run.won ? '' : ' is-lost')}
+                            title={`${run.date || ''} · ${run.size} · ${variantTitle(run.variant)} · ${run.accuracy}% (${run.matched}/${run.moves})`}
+                          >
+                            <span className="brain-trend-val">{run.accuracy}</span>
+                            <div className="brain-trend-track">
+                              <div className="brain-trend-fill" style={{ height: `${Math.max(8, run.accuracy)}%` }} />
+                            </div>
+                            <span className="brain-trend-size">{run.size}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <p className="brain-ledger-cap">{en ? 'Board Ledger · Fewest moves, fastest clear, and stars across 7 sizes.' : '七张牌桌账本 · 记录每种规格的最少步数、最快用时与星级。'}</p>
                 <div className="mem-book">
                   {SIZES.map((s) => {
                     const b = profile.progress.memory?.best?.[s.id];
@@ -995,6 +1124,21 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
                   : en ? `All ${result.pairs} pairs matched · Best streak ×${result.bestStreak}` : `${result.pairs} 对全部配对完成 · 最长连对 ×${result.bestStreak}`}
               </span>
             </p>
+            <div className="brain-result-strip">
+              <span>{en ? 'Accuracy' : '精准度'} <b>{result.accuracy}%</b></span>
+              <span>
+                {en ? 'Recall' : '记过即中'}{' '}
+                <b>
+                  {result.recallOpportunities > 0
+                    ? `${Math.round((result.recallHits / result.recallOpportunities) * 100)}%`
+                    : '—'}
+                </b>
+              </span>
+              <span>
+                {en ? 'Pace' : '均速'}{' '}
+                <b>{result.matched > 0 ? `${(Math.max(1, result.seconds) / result.matched).toFixed(1)}s` : '—'}</b>
+              </span>
+            </div>
             {isDaily ? (
               <div className="carry-note">{en ? 'Daily Memory logged. A new curtain drops tomorrow.' : '今日翻牌已记录。明天会换一张新的红幕。'}</div>
             ) : best && (
