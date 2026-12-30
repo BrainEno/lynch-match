@@ -103,8 +103,8 @@ export function findNextFocusTarget<T>(
       overlap = axisOverlap(currentRect.left, currentRect.right, r.left, r.right);
     }
 
-    // 正交轴有重叠（同一行/同一列）时给予极低惩罚；无重叠时加强惩罚避免斜向乱跳
-    const orthoPenalty = overlap > 0.15 ? ortho * 1.15 : ortho * 3.8 + 48;
+    // 正交轴有重叠（同一行/同一列）时给予极低惩罚；无重叠（斜向邻居）时使用温和惩罚，确保残局空洞下仍能顺利跳到斜下方/斜上方卡片
+    const orthoPenalty = overlap > 0.15 ? ortho * 0.9 : ortho * 1.85 + 24;
     const score = primary + orthoPenalty;
 
     if (score < bestScore) {
@@ -261,11 +261,14 @@ export function initTvGamepadNav(): () => void {
   const focusEl = (el: HTMLElement | null) => {
     if (!el) return;
     try {
-      el.focus({ preventScroll: false });
+      el.focus({ preventScroll: true });
     } catch {
       el.focus();
     }
-    el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    // 固定棋盘内的卡片不做 scrollIntoView，避免电视端抖动与掉帧
+    if (!el.closest('.board, .exp-board, .memory-board')) {
+      el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    }
     lastFocusedRect = toRect(el);
   };
 
@@ -389,6 +392,17 @@ export function initTvGamepadNav(): () => void {
   // DOM 变化后（切屏 / 消除卡片 / 弹窗打开），在 tv-nav-active 状态下自动续焦
   const scheduleRecover = () => {
     if (!active || recoverRaf !== null) return;
+    // 快速路径：若当前聚焦的仍是有效棋盘卡片且无新弹窗出现，跳过昂贵的 getComputedStyle 全量扫描
+    const curFast = document.activeElement;
+    if (
+      curFast instanceof HTMLElement &&
+      curFast.isConnected &&
+      !curFast.hasAttribute('disabled') &&
+      (curFast.classList.contains('tile') || curFast.classList.contains('exp-tile') || curFast.classList.contains('mcard')) &&
+      !document.querySelector(OVERLAY_SELECTOR)
+    ) {
+      return;
+    }
     recoverRaf = window.requestAnimationFrame(() => {
       recoverRaf = null;
       if (!active) return;
@@ -401,7 +415,7 @@ export function initTvGamepadNav(): () => void {
   };
 
   const observer = new MutationObserver(scheduleRecover);
-  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'class'] });
+  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
 
   // Web Gamepad API 轮询
   const syncGamepadConnection = () => {

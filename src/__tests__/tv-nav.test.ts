@@ -34,6 +34,13 @@ describe('tvNav 空间导航几何算法', () => {
     expect(findNextFocusTarget(top.rect, sparse, 'down', 'r0c1')).toBe('r2c1');
   });
 
+  it('残局仅剩斜下方卡片时，按方向键仍可顺利选中，不会返回 null 卡死', () => {
+    const diagonalOnly = [byId('r0c0'), byId('r1c1')];
+    const start = byId('r0c0');
+    expect(findNextFocusTarget(start.rect, diagonalOnly, 'down', 'r0c0')).toBe('r1c1');
+    expect(findNextFocusTarget(start.rect, diagonalOnly, 'right', 'r0c0')).toBe('r1c1');
+  });
+
   it('到达边界且该方向无候选元素时返回 null', () => {
     const topLeft = byId('r0c0');
     expect(findNextFocusTarget(topLeft.rect, grid, 'up', 'r0c0')).toBeNull();

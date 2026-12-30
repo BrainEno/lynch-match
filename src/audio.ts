@@ -239,14 +239,17 @@ export class AudioEngine {
     this.sfxBus.gain.value = this.sfxVol;
     this.sfxBus.connect(this.master);
 
-    // 混响
-    const len = Math.floor(ctx.sampleRate * 4);
-    const ir = ctx.createBuffer(2, len, ctx.sampleRate);
-    for (let ch = 0; ch < 2; ch++) {
+    // 混响：Android TV / 低算力设备改用轻量 0.8s 单声道混响，避免 MT5891 音频线程过载导致无声或卡顿
+    const isAndroid = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+    const revSecs = isAndroid ? 0.8 : 4;
+    const revChannels = isAndroid ? 1 : 2;
+    const len = Math.floor(ctx.sampleRate * revSecs);
+    const ir = ctx.createBuffer(revChannels, len, ctx.sampleRate);
+    for (let ch = 0; ch < revChannels; ch++) {
       const d = ir.getChannelData(ch);
       let prev = 0;
       for (let i = 0; i < len; i++) {
-        const v = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6);
+        const v = (Math.random() * 2 - 1) * Math.pow(1 - i / len, isAndroid ? 3.2 : 2.6);
         prev = prev * 0.45 + v * 0.55;
         d[i] = prev;
       }

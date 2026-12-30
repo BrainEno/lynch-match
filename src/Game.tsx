@@ -319,12 +319,6 @@ interface BoardVfx {
   strong?: boolean;
   sparks?: boolean;
 }
-interface QuoteWhisper {
-  key: number;
-  text: string;
-  by: string;
-  color: string;
-}
 interface Ghost {
   key: number;
   t: string;
@@ -406,7 +400,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   const [ghosts, setGhosts] = useState<Ghost[]>([]);
   const [vfx, setVfx] = useState<BoardVfx[]>([]);
   const [boardBump, setBoardBump] = useState(false);
-  const [whisper, setWhisper] = useState<QuoteWhisper | null>(null);
+  const lastQuoteRef = useRef<{ text: string; by: string; color: string } | null>(null);
   const resonanceRef = useRef<ResonanceState>(emptyResonance());
   const usedWhispersRef = useRef<Set<string>>(new Set());
   const lastWhisperAtRef = useRef(0);
@@ -449,6 +443,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
     cameoId: string | null;
     pactMult: number;
     maxCausal: number;
+    quote: { text: string; by: string; color: string } | null;
   } | null>(null);
   const [sharing, setSharing] = useState(false);
   const [inspectChar, setInspectChar] = useState<string | null>(null);
@@ -942,6 +937,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         cameoId,
         pactMult,
         maxCausal,
+        quote: lastQuoteRef.current,
       });
       if (!isDaily) writeRun(null);
       onProfile((p) => {
@@ -1305,19 +1301,16 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         later(() => setBoardBump(false), 180);
       }
 
-      // 考证原片台词低语字幕（单局去重 + 至少 10 秒冷却）
+      // 记录本局触发的原片台词，改为在局末结算画面统一展示，避免游戏进行中遮挡棋盘
       const q = CHARACTER_QUOTES[tile.t];
       if (q && !usedWhispersRef.current.has(tile.t) && now - lastWhisperAtRef.current >= 10000) {
         usedWhispersRef.current.add(tile.t);
         lastWhisperAtRef.current = now;
-        const wk = keyN.current++;
-        setWhisper({
-          key: wk,
+        lastQuoteRef.current = {
           text: en ? q.quoteEn : q.quoteZh,
           by: en ? charInfo.en : charInfo.zh,
           color: resColor,
-        });
-        later(() => setWhisper((w) => (w && w.key === wk ? null : w)), 3600);
+        };
       }
       if (rescuedCorrupt > 0) {
         audio.rescue();
@@ -1679,18 +1672,6 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           )}
         </div>
       </div>
-      {whisper && phase === 'play' && (
-        <div
-          key={whisper.key}
-          className="quote-whisper"
-          style={{ ['--wq-c' as string]: whisper.color }}
-          role="status"
-          aria-live="polite"
-        >
-          <span className="quote-whisper-text">“{whisper.text}”</span>
-          <span className="quote-whisper-by">— {whisper.by}</span>
-        </div>
-      )}
       {(G.W > area.w + 8 || G.H > area.h + 8) && (phase === 'play' || phase === 'pause') && (
         <div className="scroll-hint" aria-hidden="true">
           {G.W > area.w + 8 && G.H > area.h + 8 ? '↔ 可滑动查看完整棋盘 ↕' : G.W > area.w + 8 ? '← 左右滑动查看完整棋盘 →' : '↑↓ 上下滑动查看完整棋盘'}
@@ -2201,6 +2182,12 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
             {result.cameoId && hasSprite(result.cameoId) && (
               <div className="game-won-cameo" aria-label={en ? `${CHAR_MAP[result.cameoId]?.en ?? result.cameoId} celebration` : `${CHAR_MAP[result.cameoId]?.zh ?? result.cameoId} 亮相庆祝`}>
                 <SpriteCameo id={result.cameoId} variant={SPRITE_MAP[result.cameoId].motion} size={86} loop />
+              </div>
+            )}
+            {result.quote && (
+              <div className="result-quote-card" style={{ borderColor: result.quote.color }}>
+                <div className="result-quote-text">“{result.quote.text}”</div>
+                <div className="result-quote-by">— {result.quote.by}</div>
               </div>
             )}
             {result.found.length > 0 && (

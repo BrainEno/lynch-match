@@ -5945,38 +5945,73 @@ html.theme-red-room .brain-rank-pill {
 
 html.tv-nav-active :focus {
   outline: 3px solid var(--vermilion, #c8283a);
-  outline-offset: 3px;
-  box-shadow:
-    0 0 0 6px rgba(200, 40, 58, 0.24),
-    0 8px 22px rgba(0, 0, 0, 0.28);
+  outline-offset: 2px;
+  box-shadow: none;
   z-index: 6;
+}
+
+html.tv-nav-active .tile:hover,
+html.tv-nav-active .tile:focus,
+html.tv-nav-active .tile.sel,
+html.tv-nav-active .exp-tile:hover,
+html.tv-nav-active .exp-tile:focus,
+html.tv-nav-active .exp-tile.sel,
+html.tv-nav-active .mcard:hover,
+html.tv-nav-active .mcard:focus {
+  /* 严禁在电视端使用 scale / transform 缩放，避免卡片忽大忽小、破坏空间导航坐标及触发 MT5891 重绘卡顿 */
+  scale: none !important;
+  transform: none !important;
+  transition: none !important;
 }
 
 html.tv-nav-active .tile:focus,
 html.tv-nav-active .exp-tile:focus,
 html.tv-nav-active .mcard:focus {
   outline: 3.5px solid #ffd27d;
-  outline-offset: 2px;
-  box-shadow:
-    0 0 0 6px rgba(200, 40, 58, 0.52),
-    0 10px 24px rgba(0, 0, 0, 0.42);
-  transform: scale(1.04);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 2px rgba(200, 40, 58, 0.85);
   z-index: 12;
 }
 
 html.tv-nav-active .tile.sel:focus,
 html.tv-nav-active .exp-tile.sel:focus {
   outline-color: #ffffff;
-  box-shadow:
-    0 0 0 6px rgba(255, 210, 125, 0.65),
-    0 10px 26px rgba(200, 40, 58, 0.55);
+  box-shadow: 0 0 0 2px #ffd27d;
 }
 
 html.theme-red-room.tv-nav-active :focus {
   outline-color: #ffd27d;
-  box-shadow:
-    0 0 0 6px rgba(255, 210, 125, 0.28),
-    0 10px 26px rgba(0, 0, 0, 0.55);
+  box-shadow: none;
+}
+
+/* 电视低负载流畅模式：使用方向键/手柄时关闭高开销全屏滤镜与毛玻璃，避免 2GB 老电视掉帧 */
+html.tv-nav-active .fx-grain,
+html.tv-nav-active .fx-scan,
+html.tv-nav-active .fx-flicker {
+  display: none !important;
+}
+
+.result-quote-card {
+  margin: 10px auto 12px;
+  max-width: 460px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--vermilion, #c8283a);
+  background: var(--paper-2, rgba(255, 255, 255, 0.06));
+  text-align: left;
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.result-quote-text {
+  color: var(--ink);
+  font-style: italic;
+}
+
+.result-quote-by {
+  margin-top: 4px;
+  text-align: right;
+  font-size: 0.75rem;
+  color: var(--ink-2);
 }
 
 .tv-nav-hud {
@@ -5988,15 +6023,13 @@ html.theme-red-room.tv-nav-active :focus {
   align-items: center;
   gap: 8px;
   padding: 6px 12px;
-  background: rgba(18, 8, 10, 0.88);
+  background: rgba(18, 8, 10, 0.92);
   color: #f4e6cf;
   border: 1px solid rgba(255, 210, 125, 0.42);
   border-radius: 999px;
   font-size: 0.72rem;
   letter-spacing: 0.03em;
   pointer-events: none;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
-  backdrop-filter: blur(6px);
 }
 
 .tv-nav-badge {
