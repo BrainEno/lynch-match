@@ -530,7 +530,9 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       const w = el.offsetWidth;
       const h = el.offsetHeight;
       if (w <= 0 || h <= 0) return;
-      setArea((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+      setArea((prev) =>
+        Math.abs(prev.w - w) < 2 && Math.abs(prev.h - h) < 2 ? prev : { w, h },
+      );
     };
     upd();
     const ro = new ResizeObserver(upd);
