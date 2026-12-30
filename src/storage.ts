@@ -1,6 +1,6 @@
 import { CHAR_MAP } from './data/characters';
 import { calcLoginReward } from './data/economy';
-import { SKIN_MAP } from './data/skins';
+import { MAX_SHOWCASE_SKINS, SKIN_MAP } from './data/skins';
 import { LEVELS } from './levels';
 import { countTiles, type Bank, type Cell, type Grid, type Run, type Tile } from './game';
 import { sanitizePacts } from './strategy';
@@ -92,6 +92,8 @@ export interface Save {
   unlockedSkins: string[];
   /** 每个角色当前装备的皮肤 ID（charId -> skinId，全模式生效） */
   equippedSkins: Record<string, string>;
+  /** 收藏馆橱窗展示的已解锁皮肤 ID 列表（最多 4 个） */
+  showcaseSkins: string[];
   /** 当前携带的红房间同行者角色 ID（须已解锁动态雪碧图，连连看主线生效） */
   companion?: string | null;
   /** 上次每日登录签到日期（YYYY-MM-DD） */
@@ -124,6 +126,7 @@ export const defaultSave = (): Save => ({
   unlockedSprites: [],
   unlockedSkins: [],
   equippedSkins: {},
+  showcaseSkins: [],
   companion: null,
   lastLoginDate: '',
   loginStreak: 0,
@@ -229,6 +232,16 @@ export function normalizeSave(input: unknown): Save {
       }
     }
   }
+  const showcaseSkins = Array.isArray(d.showcaseSkins)
+    ? Array.from(
+        new Set(
+          d.showcaseSkins.filter(
+            (x): x is string =>
+              typeof x === 'string' && Boolean(SKIN_MAP[x]) && unlockedSkins.includes(x),
+          ),
+        ),
+      ).slice(0, MAX_SHOWCASE_SKINS)
+    : [];
   const companion =
     typeof d.companion === 'string' && CHAR_MAP[d.companion] && unlockedSprites.includes(d.companion)
       ? d.companion
@@ -293,6 +306,7 @@ export function normalizeSave(input: unknown): Save {
     unlockedSprites,
     unlockedSkins,
     equippedSkins,
+    showcaseSkins,
     companion,
     lastLoginDate: typeof d.lastLoginDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.lastLoginDate) ? d.lastLoginDate : '',
     loginStreak: int(d.loginStreak, 0, 0, 9999),
@@ -404,6 +418,18 @@ export function equipSkin(s: Save, charId: string, skinId: string | null): Save 
     ...s,
     equippedSkins: { ...s.equippedSkins, [charId]: skinId },
   };
+}
+
+/** 切换某件已解锁皮肤在「收藏馆橱窗」（最多 4 展位）中的陈列状态 */
+export function toggleShowcaseSkin(s: Save, skinId: string): Save {
+  const skin = SKIN_MAP[skinId];
+  if (!skin || !s.unlockedSkins.includes(skinId)) return s;
+  const cur = s.showcaseSkins ?? [];
+  if (cur.includes(skinId)) {
+    return { ...s, showcaseSkins: cur.filter((id) => id !== skinId) };
+  }
+  if (cur.length >= MAX_SHOWCASE_SKINS) return s;
+  return { ...s, showcaseSkins: [...cur, skinId] };
 }
 
 function isPrevDay(prev: string, today: string): boolean {

@@ -6,14 +6,14 @@ import { ARCHETYPES, getCharacterProfile, getConnectedCharacters } from '../data
 import { getCompanionPerk } from '../data/companions';
 import { getSpriteCost, isSpriteUnlocked, TICKET_SYMBOL } from '../data/economy';
 import { CHARACTER_QUOTES } from '../data/quotes';
-import { getSkinsForChar, type CharacterSkin } from '../data/skins';
+import { MAX_SHOWCASE_SKINS, getSkinsForChar, skinTierLabel, type CharacterSkin } from '../data/skins';
 import { hasSprite, SPRITE_MAP } from '../data/sprites';
 import { getCharacterTier, TIERS, UNIVERSE_FIRST_LEVEL } from '../data/tiers';
 import { DOSSIER_CLUES } from '../dossier/clues';
 import { DOSSIER_CLUES_EN } from '../dossier/clues.en';
 import { charLine, charWork } from '../data/lines.en';
 import { getLang, t, tierLabel, universeLevelLabel } from '../i18n';
-import { equipSkin, redeemSprite, unlockSkin, type Save } from '../storage';
+import { equipSkin, redeemSprite, toggleShowcaseSkin, unlockSkin, type Save } from '../storage';
 import { audio } from '../audio';
 
 export interface CharacterDossierModalProps {
@@ -80,6 +80,14 @@ export function CharacterDossierModal({
   const previewSkinEquipped = activePreviewSkin
     ? equippedSkinId === activePreviewSkin.id
     : equippedSkinId === null;
+  const showcaseIds = profile.showcaseSkins ?? [];
+  const previewSkinInShowcase = activePreviewSkin ? showcaseIds.includes(activePreviewSkin.id) : false;
+  const showcaseFull = showcaseIds.length >= MAX_SHOWCASE_SKINS;
+
+  const handleToggleShowcase = (skinId: string) => {
+    if (!onProfile) return;
+    onProfile((p) => toggleShowcaseSkin(p, skinId));
+  };
 
   const handleUnlockSkin = (skin: CharacterSkin) => {
     if (!onProfile) return;
@@ -266,6 +274,9 @@ export function CharacterDossierModal({
                       >
                         <div className="skin-thumb">
                           <Portrait id={dc.id} skinId={skin.id} className="skin-thumb-img" />
+                          <span className={`skin-tier-corner is-${skin.tier}`}>
+                            {skin.tier === 'prestige' ? 'Ⅲ' : skin.tier === 'collector' ? 'Ⅱ' : 'Ⅰ'}
+                          </span>
                           {isEq ? (
                             <span className="skin-badge is-on">✓</span>
                           ) : !owned ? (
@@ -283,6 +294,9 @@ export function CharacterDossierModal({
                       <>
                         <div className="skin-detail-title">
                           <b>{lang === 'en' ? activePreviewSkin.en : activePreviewSkin.name}</b>
+                          <span className={`skin-tier-pill is-${activePreviewSkin.tier}`}>
+                            {skinTierLabel(activePreviewSkin.tier, lang)}
+                          </span>
                           <span className="skin-era-tag">{lang === 'en' ? activePreviewSkin.eraEn : activePreviewSkin.era}</span>
                         </div>
                         <p className="skin-detail-note">{lang === 'en' ? activePreviewSkin.noteEn : activePreviewSkin.note}</p>
@@ -311,13 +325,40 @@ export function CharacterDossierModal({
                           </button>
                         )
                       ) : previewSkinUnlocked ? (
-                        previewSkinEquipped ? (
-                          <span className="skin-status-pill">{lang === 'en' ? '✓ Equipped' : '✓ 已装备 · 全模式生效'}</span>
-                        ) : (
-                          <button type="button" className="btn sm primary" onClick={() => handleEquipSkin(activePreviewSkin.id)}>
-                            {lang === 'en' ? 'Equip Skin' : '装备此皮肤'}
+                        <div className="skin-action-group">
+                          {previewSkinEquipped ? (
+                            <span className="skin-status-pill">{lang === 'en' ? '✓ Equipped' : '✓ 已装备 · 全模式生效'}</span>
+                          ) : (
+                            <button type="button" className="btn sm primary" onClick={() => handleEquipSkin(activePreviewSkin.id)}>
+                              {lang === 'en' ? 'Equip Skin' : '装备此皮肤'}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className={'btn sm' + (previewSkinInShowcase ? ' on' : '')}
+                            disabled={!previewSkinInShowcase && showcaseFull}
+                            onClick={() => handleToggleShowcase(activePreviewSkin.id)}
+                            title={
+                              !previewSkinInShowcase && showcaseFull
+                                ? lang === 'en'
+                                  ? `Showcase full (${MAX_SHOWCASE_SKINS}/${MAX_SHOWCASE_SKINS})`
+                                  : `橱窗已满（${MAX_SHOWCASE_SKINS}/${MAX_SHOWCASE_SKINS}）`
+                                : undefined
+                            }
+                          >
+                            {previewSkinInShowcase
+                              ? lang === 'en'
+                                ? '★ In Showcase'
+                                : '★ 撤下橱窗'
+                              : showcaseFull
+                                ? lang === 'en'
+                                  ? `Showcase Full (${MAX_SHOWCASE_SKINS}/${MAX_SHOWCASE_SKINS})`
+                                  : `橱窗已满 (${MAX_SHOWCASE_SKINS}/${MAX_SHOWCASE_SKINS})`
+                                : lang === 'en'
+                                  ? '☆ Pin to Showcase'
+                                  : '☆ 放入橱窗'}
                           </button>
-                        )
+                        </div>
                       ) : profile.credits >= activePreviewSkin.cost ? (
                         <button type="button" className="btn sm primary" onClick={() => handleUnlockSkin(activePreviewSkin)}>
                           {lang === 'en'

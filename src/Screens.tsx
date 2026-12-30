@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { audio, TRACKS } from './audio';
-import { CHARACTERS, UNI, UNIVERSES, type UniverseId } from './data/characters';
+import { CHARACTERS, CHAR_MAP, UNI, UNIVERSES, type UniverseId } from './data/characters';
 import { ARCHETYPES, CHARACTER_PROFILES, type ArchetypeId } from './data/characterProfiles';
 import { CHARACTER_QUOTES } from './data/quotes';
 import { evaluateStoryTapes } from './data/storyTapes';
@@ -8,7 +8,15 @@ import { TALISMANS } from './expedition/logic';
 import { CharacterDossierModal } from './components/CharacterDossierModal';
 import { CHAPTERS, CHAPTER_MASTERY_STARS, LEVELS } from './levels';
 import { Portrait } from './art/Sprite';
-import { getSkinsForChar } from './data/skins';
+import {
+  CHARACTER_SKINS,
+  MAX_SHOWCASE_SKINS,
+  PLANNED_SKINS,
+  SKIN_MAP,
+  getHighestSkinTier,
+  getSkinsForChar,
+  skinTierLabel,
+} from './data/skins';
 import { hasSprite } from './data/sprites';
 import {
   TIERS,
@@ -31,7 +39,7 @@ import { HowTo } from './HowTo';
 import { SaveTools } from './SaveTools';
 import { guestCount, type Run } from './game';
 import { getBossConfig } from './strategy';
-import type { Save } from './storage';
+import { toggleShowcaseSkin, type Save } from './storage';
 import { dailyDoneSummary, dateKey, dailyPlan } from './daily';
 import { currentStreak, dailyDoneOn, dailyDossierDoneOn, dailyQuizDoneOn, dailyMemoryDoneOn, collectionSummary } from './progress';
 
@@ -717,6 +725,71 @@ export function Gallery({
         </div>
       ) : (
         <>
+          <section className="gallery-showcase" aria-label={en ? 'Gallery Showcase' : '收藏馆橱窗'}>
+            <div className="showcase-head">
+              <div className="showcase-title-group">
+                <b>{en ? 'Gallery Showcase' : '收藏馆橱窗'}</b>
+                <span className="showcase-meta">
+                  {(profile.showcaseSkins ?? []).length}/{MAX_SHOWCASE_SKINS} {en ? 'pinned' : '陈列'}
+                  {' · '}
+                  {en
+                    ? `${profile.unlockedSkins.length}/${CHARACTER_SKINS.length} skins owned`
+                    : `已解锁皮肤 ${profile.unlockedSkins.length}/${CHARACTER_SKINS.length}`}
+                </span>
+              </div>
+              <span className="showcase-hint">
+                {en
+                  ? 'Open any character dossier to pin unlocked skins'
+                  : '打开角色档案即可将已解锁皮肤放入展柜'}
+              </span>
+            </div>
+            <div className="showcase-grid">
+              {Array.from({ length: MAX_SHOWCASE_SKINS }, (_, idx) => {
+                const skinId = (profile.showcaseSkins ?? [])[idx];
+                const skin = skinId ? SKIN_MAP[skinId] : undefined;
+                const char = skin ? CHAR_MAP[skin.charId] : undefined;
+                if (!skin || !char) {
+                  return (
+                    <div key={`empty-${idx}`} className="showcase-slot is-empty">
+                      <span className="showcase-slot-idx">0{idx + 1}</span>
+                      <span className="showcase-empty-label">{en ? 'Empty Plinth' : '空展位'}</span>
+                    </div>
+                  );
+                }
+                return (
+                  <div key={skin.id} className={`showcase-slot is-filled is-${skin.tier}`}>
+                    <button
+                      type="button"
+                      className="showcase-slot-main"
+                      onClick={() => openDetail(skin.charId)}
+                      title={en ? `Open ${char.en}` : `查看「${char.zh}」档案`}
+                    >
+                      <div className="showcase-thumb">
+                        <Portrait id={skin.charId} skinId={skin.id} className="showcase-thumb-img" />
+                        <span className={`skin-tier-corner is-${skin.tier}`}>
+                          {skin.tier === 'prestige' ? 'Ⅲ' : skin.tier === 'collector' ? 'Ⅱ' : 'Ⅰ'}
+                        </span>
+                      </div>
+                      <div className="showcase-copy">
+                        <span className="showcase-char">{en ? char.en : char.zh}</span>
+                        <span className="showcase-skin">{en ? skin.en : skin.name}</span>
+                        <span className={`skin-tier-pill is-${skin.tier}`}>{skinTierLabel(skin.tier, lang)}</span>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      className="showcase-unpin"
+                      aria-label={en ? `Remove ${skin.en} from showcase` : `撤下「${skin.name}」`}
+                      title={en ? 'Remove from showcase' : '撤下橱窗'}
+                      onClick={() => onProfile?.((p) => toggleShowcaseSkin(p, skin.id))}
+                    >
+                      ×
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
           <div className="tabs">
         <button className={'tab' + (tab === 'all' ? ' on' : '')} style={{ ['--c' as string]: '#141210' }} onClick={() => setTab('all')}>
           {tr.all}
@@ -797,6 +870,7 @@ export function Gallery({
               const unlocked = animated && isSpriteUnlocked(c.id, profile.unlockedSprites);
               const cost = animated ? getSpriteCost(c.id) : 0;
               const charSkins = getSkinsForChar(c.id);
+              const highestSkinTier = getHighestSkinTier(c.id);
               const hasEquippedSkin = Boolean(profile.equippedSkins?.[c.id]);
               return (
                 <button
@@ -808,7 +882,7 @@ export function Gallery({
                 >
                   <span className={`gal-tier-badge tier-${tier}`}>{tierMeta.short} · {tierLabel(tier, lang)}</span>
                   {charSkins.length > 0 && (
-                    <span className={`gal-skin-badge${hasEquippedSkin ? ' is-equipped' : ''}`}>
+                    <span className={`gal-skin-badge${hasEquippedSkin ? ' is-equipped' : ''}${highestSkinTier ? ` is-${highestSkinTier}` : ''}`}>
                       {hasEquippedSkin
                         ? lang === 'en'
                           ? '✦ Skin'
@@ -834,6 +908,39 @@ export function Gallery({
               );
             })}
           </div>
+        )}
+        {tab === 'all' && tierFilter === 'all' && archFilter === 'all' && filter === 'all' && !query.trim() && (
+          <section className="planned-skins-section" aria-label={en ? 'Upcoming Darkroom Skins' : '第二批暗房皮肤预告'}>
+            <div className="planned-skins-head">
+              <b>{en ? 'Batch 2 Darkroom Preview' : '第二批典藏皮肤 · 暗房预告'}</b>
+              <span>{en ? `${PLANNED_SKINS.length} iconic editions developing` : `共 ${PLANNED_SKINS.length} 款稀有角色皮肤冲印中`}</span>
+            </div>
+            <div className="planned-skins-grid">
+              {PLANNED_SKINS.map((ps) => {
+                const ch = CHAR_MAP[ps.charId];
+                if (!ch) return null;
+                return (
+                  <div key={ps.id} className={`planned-skin-card is-${ps.tier}`}>
+                    <div className="planned-skin-thumb">
+                      <Portrait id={ps.charId} className="planned-skin-img" />
+                      <span className={`skin-tier-corner is-${ps.tier}`}>
+                        {ps.tier === 'prestige' ? 'Ⅲ' : ps.tier === 'collector' ? 'Ⅱ' : 'Ⅰ'}
+                      </span>
+                    </div>
+                    <div className="planned-skin-info">
+                      <div className="planned-skin-top">
+                        <span className={`skin-tier-pill is-${ps.tier}`}>{skinTierLabel(ps.tier, lang)}</span>
+                        <span className="planned-skin-status">{en ? 'Developing' : '冲印中'}</span>
+                      </div>
+                      <b className="planned-skin-name">{en ? ch.en : ch.zh}</b>
+                      <span className="planned-skin-title">{en ? ps.en : ps.name}</span>
+                      <p className="planned-skin-note">{en ? ps.noteEn : ps.note}</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
         )}
       </div>
       {detail && (
