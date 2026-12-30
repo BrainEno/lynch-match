@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findNearestCandidate, findNextFocusTarget, type Rect, type SpatialCandidate } from '../tvNav';
+import { findNearestCandidate, findNextFocusTarget, findWrapFocusTarget, type Rect, type SpatialCandidate } from '../tvNav';
 // @ts-expect-error -- 纯 Node ESM 构建脚本，无独立 .d.ts 声明文件
 import { generateTvBannerPng, patchAndroidManifestXml } from '../../scripts/patch-android-tv.mjs';
 
@@ -39,6 +39,13 @@ describe('tvNav 空间导航几何算法', () => {
     const start = byId('r0c0');
     expect(findNextFocusTarget(start.rect, diagonalOnly, 'down', 'r0c0')).toBe('r1c1');
     expect(findNextFocusTarget(start.rect, diagonalOnly, 'right', 'r0c0')).toBe('r1c1');
+  });
+
+  it('棋盘边缘按方向键时，findWrapFocusTarget 可环绕到同行/同列对侧边缘', () => {
+    expect(findWrapFocusTarget(byId('r1c2').rect, grid, 'right', 'r1c2')).toBe('r1c0');
+    expect(findWrapFocusTarget(byId('r1c0').rect, grid, 'left', 'r1c0')).toBe('r1c2');
+    expect(findWrapFocusTarget(byId('r2c1').rect, grid, 'down', 'r2c1')).toBe('r0c1');
+    expect(findWrapFocusTarget(byId('r0c1').rect, grid, 'up', 'r0c1')).toBe('r2c1');
   });
 
   it('到达边界且该方向无候选元素时返回 null', () => {

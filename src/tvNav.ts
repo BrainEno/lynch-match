@@ -117,6 +117,49 @@ export function findNextFocusTarget<T>(
 }
 
 /**
+ * 纯函数：当在棋盘最右/最左/最上/最下边缘继续按方向键时，平滑循环回对侧边缘（例如最右列按右键跳回同一行最左列）。
+ */
+export function findWrapFocusTarget<T>(
+  currentRect: Rect,
+  candidates: SpatialCandidate<T>[],
+  dir: NavDir,
+  exclude?: T,
+): T | null {
+  const [cx, cy] = centerOf(currentRect);
+  let bestItem: T | null = null;
+  let bestScore = Infinity;
+
+  for (const cand of candidates) {
+    if (exclude !== undefined && cand.item === exclude) continue;
+    const r = cand.rect;
+    if (r.width <= 0 || r.height <= 0) continue;
+    const [tx, ty] = centerOf(r);
+
+    let score = Infinity;
+    if (dir === 'right') {
+      // 跳到最左侧、尽量同行
+      score = tx + Math.abs(ty - cy) * 2.5;
+    } else if (dir === 'left') {
+      // 跳到最右侧、尽量同行
+      score = -tx + Math.abs(ty - cy) * 2.5;
+    } else if (dir === 'down') {
+      // 跳到最上方、尽量同列
+      score = ty + Math.abs(tx - cx) * 2.5;
+    } else {
+      // 跳到最下方、尽量同列
+      score = -ty + Math.abs(tx - cx) * 2.5;
+    }
+
+    if (score < bestScore) {
+      bestScore = score;
+      bestItem = cand.item;
+    }
+  }
+
+  return bestItem;
+}
+
+/**
  * 纯函数：当原聚焦卡片被消除或禁用时，寻找几何中心距离上次焦点最近的可用候选元素。
  */
 export function findNearestCandidate<T>(
@@ -312,6 +355,23 @@ export function initTvGamepadNav(): () => void {
 
     const currentRect = toRect(current);
     lastFocusedRect = currentRect;
+    const board = current.closest('.board, .exp-board, .memory-board');
+    if (board && (current.classList.contains('tile') || current.classList.contains('exp-tile') || current.classList.contains('mcard'))) {
+      const boardTiles = elements.filter((el) => board.contains(el));
+      const tileCandidates = boardTiles.map((item) => ({ item, rect: toRect(item) }));
+      const direct = findNextFocusTarget(currentRect, tileCandidates, dir, current);
+      if (direct) {
+        focusEl(direct);
+        return;
+      }
+      // 到达棋盘边缘时优先环绕到对侧（避免误跳到底部 cardSize 滑块导致画面忽大忽小）
+      const wrapped = findWrapFocusTarget(currentRect, tileCandidates, dir, current);
+      if (wrapped) {
+        focusEl(wrapped);
+        return;
+      }
+    }
+
     const candidates = elements.map((item) => ({ item, rect: toRect(item) }));
     const next = findNextFocusTarget(currentRect, candidates, dir, current);
     if (next) {

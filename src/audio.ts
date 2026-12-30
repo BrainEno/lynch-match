@@ -300,55 +300,64 @@ export class AudioEngine {
     return s;
   }
 
+  private isLowPowerAndroid(): boolean {
+    return typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+  }
+
   private startAmbience() {
     const ctx = this.ctx!;
     this.ambGain = ctx.createGain();
     this.ambGain.gain.value = 1;
     this.ambGain.connect(this.musicBus);
-    // 风
-    const wind = this.noiseSrc(true);
-    const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.value = 520;
-    bp.Q.value = 0.8;
-    const wg = ctx.createGain();
-    wg.gain.value = 0.035;
-    const lfo = ctx.createOscillator();
-    lfo.frequency.value = 0.06;
-    const lg = ctx.createGain();
-    lg.gain.value = 260;
-    lfo.connect(lg).connect(bp.frequency);
-    const lfo2 = ctx.createOscillator();
-    lfo2.frequency.value = 0.09;
-    const lg2 = ctx.createGain();
-    lg2.gain.value = 0.02;
-    lfo2.connect(lg2).connect(wg.gain);
-    wind.connect(bp).connect(wg).connect(this.ambGain);
-    wg.connect(this.revIn);
-    wind.start();
-    lfo.start();
-    lfo2.start();
+    const lite = this.isLowPowerAndroid();
+    // 风（Android TV 低算力端跳过常驻噪声+双 LFO，避免 AudioFlinger 持续节流卡顿）
+    if (!lite) {
+      const wind = this.noiseSrc(true);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 520;
+      bp.Q.value = 0.8;
+      const wg = ctx.createGain();
+      wg.gain.value = 0.035;
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 0.06;
+      const lg = ctx.createGain();
+      lg.gain.value = 260;
+      lfo.connect(lg).connect(bp.frequency);
+      const lfo2 = ctx.createOscillator();
+      lfo2.frequency.value = 0.09;
+      const lg2 = ctx.createGain();
+      lg2.gain.value = 0.02;
+      lfo2.connect(lg2).connect(wg.gain);
+      wind.connect(bp).connect(wg).connect(this.ambGain);
+      wg.connect(this.revIn);
+      wind.start();
+      lfo.start();
+      lfo2.start();
+    }
     // 低频嗡鸣
     const hum = ctx.createOscillator();
     hum.frequency.value = 60;
-    const hum2 = ctx.createOscillator();
-    hum2.frequency.value = 120.4;
     const hg = ctx.createGain();
     hg.gain.value = 0.012;
     hum.connect(hg);
-    hum2.connect(hg);
+    if (!lite) {
+      const hum2 = ctx.createOscillator();
+      hum2.frequency.value = 120.4;
+      hum2.connect(hg);
+      hum2.start();
+    }
     hg.connect(this.ambGain);
     hum.start();
-    hum2.start();
     // 次低音
     const t = TRACKS[this.trackIdx];
-    for (const detune of [-5, 5]) {
+    for (const detune of lite ? [0] : [-5, 5]) {
       const o = ctx.createOscillator();
       o.type = 'sine';
       o.frequency.value = mtof(t.root - 24);
       o.detune.value = detune;
       const g = ctx.createGain();
-      g.gain.value = 0.06;
+      g.gain.value = lite ? 0.08 : 0.06;
       o.connect(g).connect(this.ambGain);
       o.start();
       this.droneOscs.push(o);
@@ -383,27 +392,31 @@ export class AudioEngine {
     env.gain.linearRampToValueAtTime(vol, t + attack);
     env.gain.setTargetAtTime(0.0001, t + dur - 0.2, 1.4);
     lp.connect(env);
+    const lite = this.isLowPowerAndroid();
     freqs.forEach((f) => {
-      for (const dt of [-6, 6]) {
+      const detunes = lite ? [0] : [-6, 6];
+      for (const dt of detunes) {
         const o = ctx.createOscillator();
-        o.type = 'triangle';
+        o.type = lite ? 'sine' : 'triangle';
         o.frequency.value = f;
         o.detune.value = dt;
-        const vib = ctx.createOscillator();
-        vib.frequency.value = rnd(3.5, 5);
-        const vg = ctx.createGain();
-        vg.gain.value = 3;
-        vib.connect(vg).connect(o.detune);
         const g = ctx.createGain();
         g.gain.value = 1 / freqs.length;
         o.connect(g).connect(lp);
         o.start(t);
-        vib.start(t);
-        o.stop(t + dur + 6);
-        vib.stop(t + dur + 6);
+        o.stop(t + dur + (lite ? 1.5 : 6));
+        if (!lite) {
+          const vib = ctx.createOscillator();
+          vib.frequency.value = rnd(3.5, 5);
+          const vg = ctx.createGain();
+          vg.gain.value = 3;
+          vib.connect(vg).connect(o.detune);
+          vib.start(t);
+          vib.stop(t + dur + 6);
+        }
       }
     });
-    this.out(env, 0.7, 0.1);
+    this.out(env, lite ? 0.25 : 0.7, lite ? 0 : 0.1);
   }
 
   private bass(f: number, t: number, dur: number, vol: number) {
