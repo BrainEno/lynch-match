@@ -7,6 +7,15 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      android_abi:
+        description: "Android APK 架构（默认 aarch64 精简包；老款32位电视盒子可选 aarch64+armv7）"
+        required: false
+        default: "aarch64"
+        type: choice
+        options:
+          - "aarch64"
+          - "aarch64+armv7"
   pull_request:
     paths:
       - "src/**"
@@ -75,7 +84,7 @@ jobs:
         run: cargo check --manifest-path src-tauri/Cargo.toml
 
   android:
-    name: Android 调试 APK
+    name: Android / Android TV 精简 APK
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -100,7 +109,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+          targets: aarch64-linux-android,armv7-linux-androideabi
 
       - uses: swatinem/rust-cache@v2
         with:
@@ -116,24 +125,54 @@ jobs:
       - name: 生成 Android 工程
         run: npx tauri android init
 
-      - name: 构建调试 APK
-        run: npx tauri android build --debug --apk
+      - name: 注入 Android TV (Leanback) 清单与电视桌面 Banner
+        run: node scripts/patch-android-tv.mjs src-tauri/gen/android
 
-      - name: 找到并重命名 APK
+      - name: 构建 Release 精简 APK（支持手机与 Android TV）
+        run: |
+          ABI="${{ inputs.android_abi || 'aarch64' }}"
+          if [ "$ABI" = "aarch64+armv7" ]; then
+            npx tauri android build --apk --target aarch64 --target armv7
+          else
+            npx tauri android build --apk --target aarch64
+          fi
+
+      - name: 对齐、签名并重命名 APK（可直接 U 盘侧载到电视与手机）
         id: apk
         run: |
-          apk=$(find src-tauri/gen/android -name "*.apk" -path "*debug*" | head -n 1)
-          if [ -z "$apk" ]; then echo "未找到 debug APK"; exit 1; fi
+          apk=$(find src-tauri/gen/android -name "*.apk" -path "*release*" | head -n 1)
+          if [ -z "$apk" ]; then
+            apk=$(find src-tauri/gen/android -name "*.apk" | head -n 1)
+          fi
+          if [ -z "$apk" ]; then echo "未找到 APK 产物"; exit 1; fi
+
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/34.0.0"
+          KS="$RUNNER_TEMP/lynch-sideload.keystore"
+          keytool -genkeypair -v -keystore "$KS" -storepass android -keypass android \
+            -alias lynchmatch -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=LynchMatch,OU=TV,O=LynchMatch,L=RedRoom,S=WA,C=US" >/dev/null 2>&1
+
+          ALIGNED="$RUNNER_TEMP/aligned.apk"
+          "$BUILD_TOOLS/zipalign" -f -p 4 "$apk" "$ALIGNED"
+
           VER="${GITHUB_REF_NAME#v}"
           if [[ "$GITHUB_REF" != refs/tags/v* ]]; then VER="0.1.0-dev"; fi
-          OUT="LynchMatch_${VER}_android-debug.apk"
-          cp "$apk" "$OUT"
+          ABI="${{ inputs.android_abi || 'aarch64' }}"
+          if [ "$ABI" = "aarch64+armv7" ]; then
+            OUT="LynchMatch_${VER}_android-tv-arm64-armv7.apk"
+          else
+            OUT="LynchMatch_${VER}_android-tv-arm64.apk"
+          fi
+
+          "$BUILD_TOOLS/apksigner" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android \
+            --ks-key-alias lynchmatch --out "$OUT" "$ALIGNED"
+          "$BUILD_TOOLS/apksigner" verify "$OUT"
+          ls -lh "$OUT"
           echo "path=$OUT" >> "$GITHUB_OUTPUT"
-          echo "$OUT"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: LynchMatch-debug-apk
+          name: LynchMatch-android-tv-apk
           path: ${{ steps.apk.outputs.path }}
 
       - name: 上传 Android APK 到 GitHub Release

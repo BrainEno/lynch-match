@@ -737,7 +737,7 @@ export function Expedition({
   const rows = grid.length;
   const cols = grid[0]?.length ?? 0;
 
-  // 键盘快捷键：Esc 暂停/继续或关闭弹窗，H 提示，R 洗牌，C 黑咖啡
+  // 键盘快捷键：Esc 取消选中 / 暂停继续或关闭弹窗，P 暂停，H 提示，S/R 洗牌，C 黑咖啡
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
@@ -752,6 +752,10 @@ export function Expedition({
           return;
         }
         if (phase === 'playing') {
+          if (sel !== null) {
+            setSel(null);
+            return;
+          }
           setPaused((p) => !p);
           return;
         }
@@ -760,10 +764,14 @@ export function Expedition({
         }
         return;
       }
+      if ((e.key === 'p' || e.key === 'P') && phase === 'playing' && !showSet && !sharing) {
+        setPaused((p) => !p);
+        return;
+      }
       if (phase !== 'playing' || paused || showSet || loadingNight) return;
       const k = e.key.toLowerCase();
       if (k === 'h') useHint();
-      else if (k === 'r') useShuffle();
+      else if (k === 'r' || k === 's') useShuffle();
       else if (k === 'c') useCoffee();
     };
     window.addEventListener('keydown', onKeyDown);
@@ -994,6 +1002,8 @@ export function Expedition({
                       onClick={() => handleTileClick(r, c)}
                       onMouseEnter={() => vis && setHoverId(cell.t)}
                       onMouseLeave={() => setHoverId((cur) => (cur === cell.t ? null : cur))}
+                      onFocus={() => vis && setHoverId(cell.t)}
+                      onBlur={() => setHoverId((cur) => (cur === cell.t ? null : cur))}
                       aria-label={vis && ch ? (lang === 'en' ? ch.en : ch.zh) : 'Hidden'}
                     >
                       {vis ? <Portrait id={cell.t} className="art" /> : <span className="veil-mark">?</span>}

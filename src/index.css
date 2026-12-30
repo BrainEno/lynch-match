@@ -5937,3 +5937,75 @@ html.theme-red-room .brain-rank-pill {
   color: #f2d492;
   border-color: rgba(224, 176, 82, 0.5);
 }
+
+/* ============================================================================
+ * Android TV / 遥控器方向键 & 游戏手柄高对比网格光标
+ * 仅在检测到方向键或手柄输入后（html.tv-nav-active）显现，鼠标/触屏零打扰
+ * ============================================================================ */
+
+html.tv-nav-active :focus {
+  outline: 3px solid var(--vermilion, #c8283a);
+  outline-offset: 3px;
+  box-shadow:
+    0 0 0 6px rgba(200, 40, 58, 0.24),
+    0 8px 22px rgba(0, 0, 0, 0.28);
+  z-index: 6;
+}
+
+html.tv-nav-active .tile:focus,
+html.tv-nav-active .exp-tile:focus,
+html.tv-nav-active .mcard:focus {
+  outline: 3.5px solid #ffd27d;
+  outline-offset: 2px;
+  box-shadow:
+    0 0 0 6px rgba(200, 40, 58, 0.52),
+    0 10px 24px rgba(0, 0, 0, 0.42);
+  transform: scale(1.04);
+  z-index: 12;
+}
+
+html.tv-nav-active .tile.sel:focus,
+html.tv-nav-active .exp-tile.sel:focus {
+  outline-color: #ffffff;
+  box-shadow:
+    0 0 0 6px rgba(255, 210, 125, 0.65),
+    0 10px 26px rgba(200, 40, 58, 0.55);
+}
+
+html.theme-red-room.tv-nav-active :focus {
+  outline-color: #ffd27d;
+  box-shadow:
+    0 0 0 6px rgba(255, 210, 125, 0.28),
+    0 10px 26px rgba(0, 0, 0, 0.55);
+}
+
+.tv-nav-hud {
+  position: fixed;
+  right: 16px;
+  bottom: 12px;
+  z-index: 80;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: rgba(18, 8, 10, 0.88);
+  color: #f4e6cf;
+  border: 1px solid rgba(255, 210, 125, 0.42);
+  border-radius: 999px;
+  font-size: 0.72rem;
+  letter-spacing: 0.03em;
+  pointer-events: none;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(6px);
+}
+
+.tv-nav-badge {
+  font-size: 0.86rem;
+  line-height: 1;
+}
+
+@media (max-width: 640px) {
+  .tv-nav-hud {
+    display: none;
+  }
+}

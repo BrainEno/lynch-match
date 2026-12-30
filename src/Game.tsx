@@ -274,6 +274,8 @@ const TileView = memo(function TileView({
       // 若不过滤 pointerType，手指一抬起名字就消失，所以只处理鼠标的悬停事件。
       onPointerEnter={(e) => e.pointerType === 'mouse' && !tile.veil && !masked && !silent && onHover(tile.t)}
       onPointerLeave={(e) => e.pointerType === 'mouse' && onHover(null)}
+      onFocus={() => !tile.veil && !masked && !silent && onHover(tile.t)}
+      onBlur={() => onHover(null)}
       // 触屏：按下一张牌时短暂显示它的角色名（由 Game 负责计时收起）
       onPointerDown={(e) => e.pointerType !== 'mouse' && !tile.veil && !masked && !silent && onFlash(tile.t)}
     >
@@ -852,14 +854,22 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
     const key = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+      if (e.key === 'Escape') {
+        if (phaseRef.current === 'play' && selRef.current !== null) {
+          setSel(null);
+          return;
+        }
+        setPhase((p) => (p === 'play' ? 'pause' : p === 'pause' ? 'play' : p));
+        return;
+      }
+      if (e.key === 'p' || e.key === 'P') {
         setPhase((p) => (p === 'play' ? 'pause' : p === 'pause' ? 'play' : p));
         return;
       }
       if (phaseRef.current !== 'play') return;
       const k = e.key.toLowerCase();
       if (k === 'h') hintBtnRef.current?.click();
-      else if (k === 's') shuffleBtnRef.current?.click();
+      else if (k === 's' || k === 'r') shuffleBtnRef.current?.click();
       else if (k === 'c') coffeeBtnRef.current?.click();
     };
     document.addEventListener('visibilitychange', vis);

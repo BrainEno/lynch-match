@@ -19,6 +19,7 @@ import { getLang, t } from './i18n';
 import { dailyBoard, dailyDossierSeed, dailyMemoryPlan, dailyQuizPlan, dateKey, type DailyMemorySizeId } from './daily';
 import { loadRun, loadSave, resetAll, writeRun, writeSave, defaultSave, claimDailyLogin, type Save } from './storage';
 import { TICKET_SYMBOL } from './data/economy';
+import { initTvGamepadNav, TV_NAV_EVENT, type TvNavState } from './tvNav';
 import type { Grid, Run } from './game';
 
 type Screen = 'title' | 'levels' | 'game' | 'gallery' | 'quiz' | 'memory' | 'dossier' | 'expedition' | 'tapes' | 'case' | 'journal' | 'admin';
@@ -187,6 +188,22 @@ export default function App() {
       window.removeEventListener('keydown', onGesture, true);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('pageshow', onVisible);
+    };
+  }, []);
+
+  const [tvNav, setTvNav] = useState<TvNavState>({ active: false, gamepadConnected: false, gamepadName: '' });
+
+  // 电视遥控器方向键 & 游戏手柄全局空间导航
+  useEffect(() => {
+    const onState = (e: Event) => {
+      const detail = (e as CustomEvent<TvNavState>).detail;
+      if (detail) setTvNav(detail);
+    };
+    window.addEventListener(TV_NAV_EVENT, onState);
+    const cleanup = initTvGamepadNav();
+    return () => {
+      window.removeEventListener(TV_NAV_EVENT, onState);
+      cleanup();
     };
   }, []);
 
@@ -423,6 +440,24 @@ export default function App() {
         >
           <span>{lang === 'en' ? 'New version available — Tap to refresh' : '检测到新版本档案已就绪 · 点击刷新加载'}</span>
         </button>
+      )}
+      {(tvNav.active || tvNav.gamepadConnected) && !showSplash && (
+        <div className="tv-nav-hud" aria-hidden="true">
+          <span className="tv-nav-badge">{tvNav.gamepadConnected ? '🎮' : '⌨'}</span>
+          <span>
+            {screen === 'game' || screen === 'expedition'
+              ? lang === 'en'
+                ? 'D-Pad Move · A Pick · B Cancel/Pause · X Hint · Y Shuffle · LB Coffee'
+                : '方向键/摇杆 移动 · A 选牌 · B 取消/暂停 · X 提示 · Y 洗牌 · LB 咖啡'
+              : screen === 'memory'
+                ? lang === 'en'
+                  ? 'D-Pad Move · A Flip · B Back · X Flash Peek'
+                  : '方向键/摇杆 移动 · A 翻牌 · B 返回 · X 瞬时微光'
+                : lang === 'en'
+                  ? 'D-Pad/Stick Move · A Confirm · B Back'
+                  : '方向键/摇杆 移动 · A 确认 · B 返回'}
+          </span>
+        </div>
       )}
       <div className="app-bg" aria-hidden="true" />
       {fxOn && !reduce && <div className="fx-grain" style={{ backgroundImage: 'var(--grain)' }} />}

@@ -38,7 +38,7 @@
     "dev:ios": "bash scripts/dev_ios.sh",
     "build:ios": "bash scripts/build_ios.sh",
     "clean": "bash scripts/clean.sh",
-    "lint:scripts": "node scripts/lint-ps1.mjs && node scripts/lint-sh.mjs && node scripts/verify-config.mjs --selftest && node --check scripts/doctor.mjs && node --check scripts/android-dev.mjs && node --check scripts/android-emulator.mjs && node --check scripts/setup.mjs && node --check scripts/lib/android.mjs"
+    "lint:scripts": "node scripts/lint-ps1.mjs && node scripts/lint-sh.mjs && node scripts/verify-config.mjs --selftest && node --check scripts/doctor.mjs && node --check scripts/android-dev.mjs && node --check scripts/android-emulator.mjs && node --check scripts/setup.mjs && node --check scripts/lib/android.mjs && node --check scripts/patch-android-tv.mjs"
   },
   "dependencies": {
     "@netlify/blobs": "^11.1.15",
