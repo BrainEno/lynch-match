@@ -243,7 +243,9 @@ function pickDefaultFocusElement(elements: HTMLElement[]): HTMLElement | null {
 }
 
 function dispatchSyntheticKey(key: string): void {
-  const target = document.activeElement instanceof HTMLElement ? document.activeElement : window;
+  const active = document.activeElement;
+  const target: EventTarget =
+    active instanceof HTMLElement && active.isConnected ? active : window;
   const ev = new KeyboardEvent('keydown', {
     key,
     bubbles: true,
@@ -308,9 +310,9 @@ export function initTvGamepadNav(): () => void {
     } catch {
       el.focus();
     }
-    // 固定棋盘内的卡片不做 scrollIntoView，避免电视端抖动与掉帧
+    // 固定棋盘内的卡片不做 scrollIntoView，避免电视端抖动与掉帧；其余页面居中滚动确保底部按钮不被裁切
     if (!el.closest('.board, .exp-board, .memory-board')) {
-      el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      el.scrollIntoView?.({ block: 'center', inline: 'nearest' });
     }
     lastFocusedRect = toRect(el);
   };
@@ -514,17 +516,21 @@ export function initTvGamepadNav(): () => void {
         emitState();
       }
 
-      const prev = prevButtons.get(pad.index) ?? [];
-      const curr = pad.buttons.map((b) => Boolean(b?.pressed));
-      const justPressed = (idx: number) => Boolean(curr[idx]) && !prev[idx];
+      let prev = prevButtons.get(pad.index);
+      if (!prev || prev.length !== pad.buttons.length) {
+        prev = new Array<boolean>(pad.buttons.length).fill(false);
+        prevButtons.set(pad.index, prev);
+      }
+      const isPressed = (idx: number) => Boolean(pad.buttons[idx]?.pressed);
+      const justPressed = (idx: number) => isPressed(idx) && !prev![idx];
 
       // 方向输入：D-Pad (12/13/14/15) 或左摇杆 (axes 0/1)
       const ax = pad.axes[0] ?? 0;
       const ay = pad.axes[1] ?? 0;
-      if (curr[12] || ay < -STICK_DEADZONE) activeDir = 'up';
-      else if (curr[13] || ay > STICK_DEADZONE) activeDir = 'down';
-      else if (curr[14] || ax < -STICK_DEADZONE) activeDir = 'left';
-      else if (curr[15] || ax > STICK_DEADZONE) activeDir = 'right';
+      if (isPressed(12) || ay < -STICK_DEADZONE) activeDir = 'up';
+      else if (isPressed(13) || ay > STICK_DEADZONE) activeDir = 'down';
+      else if (isPressed(14) || ax < -STICK_DEADZONE) activeDir = 'left';
+      else if (isPressed(15) || ax > STICK_DEADZONE) activeDir = 'right';
 
       // 功能按键映射（标准 Xbox / PlayStation / Switch / Android TV 手柄布局）
       if (justPressed(0)) {
@@ -553,7 +559,9 @@ export function initTvGamepadNav(): () => void {
         dispatchSyntheticKey('p');
       }
 
-      prevButtons.set(pad.index, curr);
+      for (let i = 0; i < pad.buttons.length; i++) {
+        prev[i] = Boolean(pad.buttons[i]?.pressed);
+      }
     }
 
     // 方向连发处理

@@ -168,8 +168,17 @@ export class AudioEngine {
       const src = ctx.createBufferSource();
       src.buffer = buf;
       src.connect(ctx.destination);
+      src.onended = () => {
+        try {
+          src.disconnect();
+        } catch {
+          /* ignore */
+        }
+      };
       src.start(0);
-      this.silentUnlocked = true;
+      if ((ctx.state as string) === 'running') {
+        this.silentUnlocked = true;
+      }
     } catch {
       /* 静默忽略 */
     }
@@ -208,12 +217,18 @@ export class AudioEngine {
         this.musicBus.gain.setTargetAtTime(this.musicVol, ctx.currentTime, 0.35);
       }
     });
-    const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -14;
-    comp.ratio.value = 3;
+    const isAndroid = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
     this.master = ctx.createGain();
     this.master.gain.value = 0.9;
-    this.master.connect(comp).connect(ctx.destination);
+    if (isAndroid) {
+      // Android TV 低算力端直连输出，跳过 DynamicsCompressor 避免 MT5891 音频线程过载无声
+      this.master.connect(ctx.destination);
+    } else {
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -14;
+      comp.ratio.value = 3;
+      this.master.connect(comp).connect(ctx.destination);
+    }
 
     this.musicBus = ctx.createGain();
     this.musicBus.gain.value = 0;
@@ -240,7 +255,6 @@ export class AudioEngine {
     this.sfxBus.connect(this.master);
 
     // 混响：Android TV / 低算力设备直接跳过 ConvolverNode，用极低开销的低通衰减节点替代，避免老芯片音频线程过载无声或卡顿
-    const isAndroid = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
     const revOut = ctx.createGain();
     revOut.gain.value = isAndroid ? 0.22 : 0.9;
     this.revIn = ctx.createGain();
@@ -367,6 +381,7 @@ export class AudioEngine {
   private out(node: AudioNode, wet = 0.4, dly = 0, bus: GainNode = this.musicBus) {
     const ctx = this.ctx!;
     node.connect(bus);
+    if (this.isLowPowerAndroid()) return;
     if (wet > 0) {
       const g = ctx.createGain();
       g.gain.value = wet;
@@ -714,6 +729,9 @@ export class AudioEngine {
   /* ---------------- 音效 ---------------- */
   private tone(type: OscillatorType, f: number, t: number, dur: number, vol: number, wet = 0.5, f2?: number) {
     const ctx = this.ctx!;
+    if ((ctx.state as string) === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
     const o = ctx.createOscillator();
     o.type = type;
     o.frequency.setValueAtTime(f, t);
@@ -723,6 +741,14 @@ export class AudioEngine {
     g.gain.linearRampToValueAtTime(vol, t + 0.01);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g);
+    o.onended = () => {
+      try {
+        o.disconnect();
+        g.disconnect();
+      } catch {
+        /* ignore */
+      }
+    };
     o.start(t);
     o.stop(t + dur + 0.05);
     this.out(g, wet, 0, this.sfxBus);

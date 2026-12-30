@@ -187,8 +187,8 @@ html.theme-red-room .fx-vig.fx-on {
 
 /* ---------- 标题页（瑞士美术馆展览海报风格） ---------- */
 .title-screen { background: transparent; }
-.title-scroll { position: relative; z-index: 2; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; padding-bottom: 36px; }
-.title-wrap { position: relative; z-index: 2; margin: auto; text-align: center; padding: 28px 24px 32px; }
+.title-scroll { position: relative; z-index: 2; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; }
+.title-wrap { position: relative; z-index: 2; margin: auto; text-align: center; padding: 28px 24px 88px; }
 .title-h {
   margin: 12px 0 0;
   font-family: var(--serif);
@@ -6022,8 +6022,45 @@ html.theme-red-room.tv-nav-active :focus {
 /* 电视低负载流畅模式：使用方向键/手柄时关闭高开销全屏滤镜、毛玻璃与大面积阴影，避免 2GB 老电视掉帧 */
 html.tv-nav-active .fx-grain,
 html.tv-nav-active .fx-scan,
-html.tv-nav-active .fx-flicker {
+html.tv-nav-active .fx-flicker,
+html.tv-nav-active .floaters {
   display: none !important;
+}
+
+html.tv-nav-active .title-wrap {
+  padding-bottom: 96px;
+}
+
+/* 锁定电视端 HUD 与底栏为单行固定高度，杜绝消除/连击/角色名变化挤压棋盘导致卡片忽大忽小 */
+html.tv-nav-active .game .hud {
+  height: 44px;
+  flex: 0 0 44px;
+  flex-wrap: nowrap;
+  padding: 4px 16px;
+  overflow: hidden;
+}
+
+html.tv-nav-active .game .dock {
+  height: 44px;
+  flex: 0 0 44px;
+  flex-wrap: nowrap;
+  padding: 4px 16px;
+  overflow: hidden;
+}
+
+html.tv-nav-active .game .dock .hovername {
+  flex: 0 1 160px;
+  height: 1.3em;
+}
+
+html.tv-nav-active .tile,
+html.tv-nav-active .board,
+html.tv-nav-active .board.is-bump,
+html.tv-nav-active .combo,
+html.tv-nav-active .timebar.low > i {
+  animation: none !important;
+  transition: none !important;
+  box-shadow: none !important;
 }
 
 html.tv-nav-active *,

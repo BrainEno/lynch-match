@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { audio, TRACKS } from './audio';
 import { CHARACTERS, CHAR_MAP, UNI, UNIVERSES, type UniverseId } from './data/characters';
 import { ARCHETYPES, CHARACTER_PROFILES, type ArchetypeId } from './data/characterProfiles';
@@ -97,6 +97,17 @@ export function TitleScreen({
 }) {
   const [showSet, setShowSet] = useState(false);
   const [showHow, setShowHow] = useState(false);
+  useEffect(() => {
+    if (!showSet && !showHow) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      if (showSet) setShowSet(false);
+      else if (showHow) setShowHow(false);
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [showSet, showHow]);
   const tapeSummary = evaluateStoryTapes(profile);
   const expBest = profile.expeditionBest;
   const seenN = collectionSummary(profile.seen).have;

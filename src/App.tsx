@@ -207,6 +207,29 @@ export default function App() {
     };
   }, []);
 
+  // 全局返回键兜底：处理无专属 Escape 监听的二级页面（选关/图鉴/问答/案件墙/日志/磁带/后台）
+  useEffect(() => {
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || showSplash) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (
+        screen === 'levels' ||
+        screen === 'gallery' ||
+        screen === 'quiz' ||
+        screen === 'case' ||
+        screen === 'journal' ||
+        screen === 'tapes' ||
+        screen === 'admin'
+      ) {
+        e.preventDefault();
+        setScreen('title');
+      }
+    };
+    window.addEventListener('keydown', onEscape);
+    return () => window.removeEventListener('keydown', onEscape);
+  }, [screen, showSplash]);
+
   // 菜单与常规 UI 按钮统一点击音效（跳过连连看卡片，避免与 audio.select() 重复）
   useEffect(() => {
     const onUiClick = (e: MouseEvent) => {

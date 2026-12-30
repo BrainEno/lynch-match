@@ -852,6 +852,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.key === 'Escape') {
+        e.preventDefault();
         if (phaseRef.current === 'play' && selRef.current !== null) {
           setSel(null);
           return;
@@ -1297,8 +1298,9 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       ]);
       later(() => setVfx((list) => list.filter((it) => it.key !== vk)), 950);
 
-      // 高连击 / 共鸣 / 因果微震动
-      if (!settingsRef.current.reduceMotion && (combo >= 3 || isCausal || res?.triggered || rescuedCorrupt > 0)) {
+      // 高连击 / 共鸣 / 因果微震动（电视端关闭避免棋盘抖动与重绘）
+      const isTvMode = typeof document !== 'undefined' && document.documentElement.classList.contains('tv-nav-active');
+      if (!isTvMode && !settingsRef.current.reduceMotion && (combo >= 3 || isCausal || res?.triggered || rescuedCorrupt > 0)) {
         setBoardBump(true);
         later(() => setBoardBump(false), 180);
       }
