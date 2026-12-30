@@ -18,7 +18,7 @@ import { defaultSave, equipSkin, normalizeSave, toggleShowcaseSkin, unlockSkin }
 
 describe('rare character skins', () => {
   it('defines valid iconic character skins with unique IDs and existing WebP assets', () => {
-    expect(CHARACTER_SKINS.length).toBeGreaterThanOrEqual(8);
+    expect(CHARACTER_SKINS.length).toBeGreaterThanOrEqual(16);
     const seenIds = new Set<string>();
     const publicDir = path.resolve(process.cwd(), 'public');
 
@@ -86,16 +86,18 @@ describe('rare character skins', () => {
     expect(cleaned.showcaseSkins).toEqual(['cooper_25yr']);
   });
 
-  it('supports 3-tier classification, planned Batch 2 previews including mfap Evolution of the Arm, and showcase pin limit', () => {
+  it('supports 3-tier classification, Batch 2 skins including mfap Evolution of the Arm, and showcase pin limit', () => {
     expect(getHighestSkinTier('cooper')).toBe('prestige');
     expect(getHighestSkinTier('audrey')).toBe('classic');
     expect(getHighestSkinTier('gordon')).toBe('collector');
+    expect(getHighestSkinTier('mfap')).toBe('prestige');
 
-    const mfapPlanned = PLANNED_SKINS.find((s) => s.charId === 'mfap');
-    expect(mfapPlanned).toBeDefined();
-    expect(mfapPlanned?.tier).toBe('prestige');
-    expect(mfapPlanned?.name).toContain('进化之树');
-    expect(mfapPlanned?.en).toContain('Evolution of the Arm');
+    const mfapSkin = SKIN_MAP.mfap_evolution;
+    expect(mfapSkin).toBeDefined();
+    expect(mfapSkin.charId).toBe('mfap');
+    expect(mfapSkin.tier).toBe('prestige');
+    expect(mfapSkin.name).toContain('进化之树');
+    expect(mfapSkin.en).toContain('Evolution of the Arm');
 
     for (const ps of PLANNED_SKINS) {
       expect(CHAR_MAP[ps.charId]).toBeDefined();

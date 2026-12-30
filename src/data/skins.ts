@@ -176,13 +176,6 @@ export const CHARACTER_SKINS: CharacterSkin[] = [
     cost: 220,
     image: 'cards/skins/henry_radiator.webp',
   },
-];
-
-/**
- * 第二批皮肤预告清单（资产尚未落盘到 public/cards/skins/，仅用于收藏馆预告展示，
- * 避免在图片文件缺失时污染 CHARACTER_SKINS 或导致 skins.test.ts 校验失败）。
- */
-export const PLANNED_SKINS: PlannedSkinPreview[] = [
   {
     id: 'mfap_evolution',
     charId: 'mfap',
@@ -193,7 +186,8 @@ export const PLANNED_SKINS: PlannedSkinPreview[] = [
     eraEn: 'Twin Peaks: The Return · 2017',
     note: '二十五年后，「手臂」化作在红幕与人字纹地砖之间低语的神经脉络之树，顶端的肉瘤随电流明灭。',
     noteEn: 'Twenty-five years later, the Arm evolves into a trembling nervous-system tree crackling between the red curtains.',
-    expectedImage: 'cards/skins/mfap_evolution.webp',
+    cost: 360,
+    image: 'cards/skins/mfap_evolution.webp',
   },
   {
     id: 'frank_joyride',
@@ -205,7 +199,8 @@ export const PLANNED_SKINS: PlannedSkinPreview[] = [
     eraEn: 'Blue Velvet · Classic',
     note: '暗夜霓虹与蓝丝绒布片交错，失控的呼吸面罩在阴影里低鸣。',
     noteEn: 'Neon darkness and blue velvet scraps flashing past the trembling breathing mask.',
-    expectedImage: 'cards/skins/frank_joyride.webp',
+    cost: 200,
+    image: 'cards/skins/frank_joyride.webp',
   },
   {
     id: 'dorothy_stage',
@@ -217,7 +212,8 @@ export const PLANNED_SKINS: PlannedSkinPreview[] = [
     eraEn: 'Blue Velvet · Classic',
     note: '湛蓝舞台光柱中的丝绒长裙与低沉吟唱。',
     noteEn: 'Deep velvet gown illuminated by a single blue spotlight on the Slow Club stage.',
-    expectedImage: 'cards/skins/dorothy_stage.webp',
+    cost: 260,
+    image: 'cards/skins/dorothy_stage.webp',
   },
   {
     id: 'rita_silencio',
@@ -227,9 +223,10 @@ export const PLANNED_SKINS: PlannedSkinPreview[] = [
     en: 'Club Silencio · Blue Key',
     era: '穆赫兰道 · 经典半身',
     eraEn: 'Mulholland Dr. · Classic',
-    note: '金发与深红唇色在剧院冷蓝灯光中摇曳，指间紧握未知的蓝钥匙。',
-    noteEn: 'Dramatic spotlight across the theater balcony, gripping the mysterious blue key.',
-    expectedImage: 'cards/skins/rita_silencio.webp',
+    note: '冷蓝舞台光映照暗红唇色，手套指间紧握未知的蓝钥匙。',
+    noteEn: 'Dramatic blue stage light across the theater balcony, gripping the mysterious blue key.',
+    cost: 260,
+    image: 'cards/skins/rita_silencio.webp',
   },
   {
     id: 'mystery_phone',
@@ -241,7 +238,8 @@ export const PLANNED_SKINS: PlannedSkinPreview[] = [
     eraEn: 'Lost Highway · Classic',
     note: '「现在就在你家里。」无眉苍白面孔与老式手持电话构成的梦魇对称。',
     noteEn: '"I am at your house right now." A pale, unblinking gaze paired with the black handset.',
-    expectedImage: 'cards/skins/mystery_phone.webp',
+    cost: 360,
+    image: 'cards/skins/mystery_phone.webp',
   },
   {
     id: 'merrick_stage',
@@ -253,7 +251,8 @@ export const PLANNED_SKINS: PlannedSkinPreview[] = [
     eraEn: 'The Elephant Man · Classic',
     note: '银盐颗粒感的剧院包厢轮廓，温暖灯火照亮他仰望舞台的侧影。',
     noteEn: 'Silver-gelatin grain inside the Victorian box seat, warmly lit against the London stage.',
-    expectedImage: 'cards/skins/merrick_stage.webp',
+    cost: 260,
+    image: 'cards/skins/merrick_stage.webp',
   },
   {
     id: 'bob_mirror',
@@ -265,7 +264,8 @@ export const PLANNED_SKINS: PlannedSkinPreview[] = [
     eraEn: 'Twin Peaks · Classic',
     note: '破碎镜面中的长发与冷冽目光，在黑白人字纹裂隙间若隐若现。',
     noteEn: 'Long dark hair and staring eyes glimpsed behind a fractured mirror frame.',
-    expectedImage: 'cards/skins/bob_mirror.webp',
+    cost: 260,
+    image: 'cards/skins/bob_mirror.webp',
   },
   {
     id: 'mrc_doppelganger',
@@ -277,9 +277,15 @@ export const PLANNED_SKINS: PlannedSkinPreview[] = [
     eraEn: 'Twin Peaks: The Return · 2017',
     note: '漆黑长发与旧皮夹克，在远光灯切开的荒漠公路尽头沉默前行。',
     noteEn: 'Dark leather jacket and black hair emerging from desert highway headlights.',
-    expectedImage: 'cards/skins/mrc_doppelganger.webp',
+    cost: 360,
+    image: 'cards/skins/mrc_doppelganger.webp',
   },
 ];
+
+/**
+ * 后续批次皮肤预告清单（资产尚未落盘到 public/cards/skins/ 时用于暗房预告展示）。
+ */
+export const PLANNED_SKINS: PlannedSkinPreview[] = [];
 
 export const SKIN_MAP: Record<string, CharacterSkin> = Object.fromEntries(
   CHARACTER_SKINS.map(s => [s.id, s]),

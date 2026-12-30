@@ -909,7 +909,7 @@ export function Gallery({
             })}
           </div>
         )}
-        {tab === 'all' && tierFilter === 'all' && archFilter === 'all' && filter === 'all' && !query.trim() && (
+        {PLANNED_SKINS.length > 0 && tab === 'all' && tierFilter === 'all' && archFilter === 'all' && filter === 'all' && !query.trim() && (
           <section className="planned-skins-section" aria-label={en ? 'Upcoming Darkroom Skins' : '第二批暗房皮肤预告'}>
             <div className="planned-skins-head">
               <b>{en ? 'Batch 2 Darkroom Preview' : '第二批典藏皮肤 · 暗房预告'}</b>
