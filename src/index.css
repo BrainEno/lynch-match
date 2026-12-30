@@ -6019,11 +6019,22 @@ html.theme-red-room.tv-nav-active :focus {
   box-shadow: none;
 }
 
-/* 电视低负载流畅模式：使用方向键/手柄时关闭高开销全屏滤镜与毛玻璃，避免 2GB 老电视掉帧 */
+/* 电视低负载流畅模式：使用方向键/手柄时关闭高开销全屏滤镜、毛玻璃与大面积阴影，避免 2GB 老电视掉帧 */
 html.tv-nav-active .fx-grain,
 html.tv-nav-active .fx-scan,
 html.tv-nav-active .fx-flicker {
   display: none !important;
+}
+
+html.tv-nav-active *,
+html.tv-nav-active *::before,
+html.tv-nav-active *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html.tv-nav-active .bolt-layer {
+  filter: none !important;
 }
 
 .result-quote-card {

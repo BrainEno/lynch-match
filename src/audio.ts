@@ -126,7 +126,7 @@ export class AudioEngine {
   private tapeNoiseSrc: AudioBufferSourceNode | null = null;
   private tapeNoiseGain: GainNode | null = null;
   private sfxBus!: GainNode;
-  private reverb!: ConvolverNode;
+  private reverb?: ConvolverNode;
   private revIn!: GainNode;
   private delayIn!: GainNode;
   private noiseBuf!: AudioBuffer;
@@ -239,29 +239,34 @@ export class AudioEngine {
     this.sfxBus.gain.value = this.sfxVol;
     this.sfxBus.connect(this.master);
 
-    // 混响：Android TV / 低算力设备改用轻量 0.8s 单声道混响，避免 MT5891 音频线程过载导致无声或卡顿
+    // 混响：Android TV / 低算力设备直接跳过 ConvolverNode，用极低开销的低通衰减节点替代，避免老芯片音频线程过载无声或卡顿
     const isAndroid = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
-    const revSecs = isAndroid ? 0.8 : 4;
-    const revChannels = isAndroid ? 1 : 2;
-    const len = Math.floor(ctx.sampleRate * revSecs);
-    const ir = ctx.createBuffer(revChannels, len, ctx.sampleRate);
-    for (let ch = 0; ch < revChannels; ch++) {
-      const d = ir.getChannelData(ch);
-      let prev = 0;
-      for (let i = 0; i < len; i++) {
-        const v = (Math.random() * 2 - 1) * Math.pow(1 - i / len, isAndroid ? 3.2 : 2.6);
-        prev = prev * 0.45 + v * 0.55;
-        d[i] = prev;
-      }
-    }
-    this.reverb = ctx.createConvolver();
-    this.reverb.buffer = ir;
     const revOut = ctx.createGain();
-    revOut.gain.value = 0.9;
-    this.reverb.connect(revOut).connect(this.master);
+    revOut.gain.value = isAndroid ? 0.22 : 0.9;
     this.revIn = ctx.createGain();
     this.revIn.gain.value = 1;
-    this.revIn.connect(this.reverb);
+    if (isAndroid) {
+      const liteLp = ctx.createBiquadFilter();
+      liteLp.type = 'lowpass';
+      liteLp.frequency.value = 1400;
+      this.revIn.connect(liteLp).connect(revOut).connect(this.master);
+    } else {
+      const len = Math.floor(ctx.sampleRate * 4);
+      const ir = ctx.createBuffer(2, len, ctx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = ir.getChannelData(ch);
+        let prev = 0;
+        for (let i = 0; i < len; i++) {
+          const v = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6);
+          prev = prev * 0.45 + v * 0.55;
+          d[i] = prev;
+        }
+      }
+      this.reverb = ctx.createConvolver();
+      this.reverb.buffer = ir;
+      this.reverb.connect(revOut).connect(this.master);
+      this.revIn.connect(this.reverb);
+    }
 
     // 回声
     const dly = ctx.createDelay(2);
