@@ -12,6 +12,11 @@ const __dirname = path.dirname(__filename);
 export default defineConfig({
   // 相对路径：同一份构建产物可部署到任意子路径，也可被 Tauri 直接加载
   base: "./",
+  build: {
+    // 兼容 Android 9 旧版内置 WebView（如索尼 BRAVIA 4K GB 自带的 Chrome 66）
+    target: ["es2018", "chrome66"],
+    cssTarget: ["chrome66"],
+  },
   plugins: [react(), tailwindcss(), viteSingleFile()],
   resolve: {
     alias: {
