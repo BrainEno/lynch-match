@@ -1,6 +1,8 @@
 /* 完全由 Web Audio 实时合成的林奇式配乐：
    慢速的暗黑爵士和弦、颤音吉他、罗德斯电钢琴、低频嗡鸣、风声与偶发的电流。 */
 
+import { isTvMode } from './tvMode';
+
 interface Chord {
   bass: number;
   pad: number[];
@@ -197,7 +199,8 @@ export class AudioEngine {
     if (this.ctx) return;
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AC) return;
-    const ctx = new AC();
+    const tvMode = isTvMode();
+    const ctx = tvMode ? new AC({ latencyHint: 'playback' }) : new AC();
     this.ctx = ctx;
     ctx.addEventListener?.('statechange', () => {
       if ((ctx.state as string) === 'running' && this.musicOn) {
@@ -239,27 +242,41 @@ export class AudioEngine {
     this.sfxBus.gain.value = this.sfxVol;
     this.sfxBus.connect(this.master);
 
-    // 混响
-    const len = Math.floor(ctx.sampleRate * 4);
-    const ir = ctx.createBuffer(2, len, ctx.sampleRate);
-    for (let ch = 0; ch < 2; ch++) {
-      const d = ir.getChannelData(ch);
-      let prev = 0;
-      for (let i = 0; i < len; i++) {
-        const v = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6);
-        prev = prev * 0.45 + v * 0.55;
-        d[i] = prev;
-      }
-    }
-    this.reverb = ctx.createConvolver();
-    this.reverb.buffer = ir;
-    const revOut = ctx.createGain();
-    revOut.gain.value = 0.9;
-    this.reverb.connect(revOut).connect(this.master);
+    // 混响（TV 端 Android 9 WebView ARMv7 跑 4 秒立体声 ConvolverNode 会导致音频线程超时无声，改用轻量暖回声总线）
     this.revIn = ctx.createGain();
     this.revIn.gain.value = 1;
-    this.revIn.connect(this.reverb);
-
+    if (tvMode) {
+      const tvRevDly = ctx.createDelay(1);
+      tvRevDly.delayTime.value = 0.24;
+      const tvRevLp = ctx.createBiquadFilter();
+      tvRevLp.type = 'lowpass';
+      tvRevLp.frequency.value = 1500;
+      const tvRevFb = ctx.createGain();
+      tvRevFb.gain.value = 0.32;
+      const tvRevOut = ctx.createGain();
+      tvRevOut.gain.value = 0.55;
+      this.revIn.connect(tvRevDly);
+      tvRevDly.connect(tvRevLp).connect(tvRevFb).connect(tvRevDly);
+      tvRevLp.connect(tvRevOut).connect(this.master);
+    } else {
+      const len = Math.floor(ctx.sampleRate * 4);
+      const ir = ctx.createBuffer(2, len, ctx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = ir.getChannelData(ch);
+        let prev = 0;
+        for (let i = 0; i < len; i++) {
+          const v = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6);
+          prev = prev * 0.45 + v * 0.55;
+          d[i] = prev;
+        }
+      }
+      this.reverb = ctx.createConvolver();
+      this.reverb.buffer = ir;
+      const revOut = ctx.createGain();
+      revOut.gain.value = 0.9;
+      this.reverb.connect(revOut).connect(this.master);
+      this.revIn.connect(this.reverb);
+    }
     // 回声
     const dly = ctx.createDelay(2);
     dly.delayTime.value = 0.46;
@@ -375,7 +392,19 @@ export class AudioEngine {
     env.gain.linearRampToValueAtTime(vol, t + attack);
     env.gain.setTargetAtTime(0.0001, t + dur - 0.2, 1.4);
     lp.connect(env);
+    const tvMode = isTvMode();
     freqs.forEach((f) => {
+      if (tvMode) {
+        const o = ctx.createOscillator();
+        o.type = 'triangle';
+        o.frequency.value = f;
+        const g = ctx.createGain();
+        g.gain.value = 1.4 / freqs.length;
+        o.connect(g).connect(lp);
+        o.start(t);
+        o.stop(t + dur + 2.2);
+        return;
+      }
       for (const dt of [-6, 6]) {
         const o = ctx.createOscillator();
         o.type = 'triangle';

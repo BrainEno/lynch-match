@@ -66,6 +66,8 @@ export function TitleScreen({
   onGallery,
   onJournal,
   onReset,
+  isTv = false,
+  onExitApp,
 }: {
   profile: Save;
   onProfile: (f: (p: Save) => Save) => void;
@@ -86,6 +88,8 @@ export function TitleScreen({
   onGallery: () => void;
   onJournal: () => void;
   onReset: () => void;
+  isTv?: boolean;
+  onExitApp?: () => void;
 }) {
   const [showSet, setShowSet] = useState(false);
   const [showHow, setShowHow] = useState(false);
@@ -194,6 +198,17 @@ export function TitleScreen({
           >
             {lang === 'en' ? 'ZH' : 'EN'}
           </button>
+          {isTv && onExitApp && (
+            <button
+              type="button"
+              className="atmos-chip atmos-exit"
+              onClick={onExitApp}
+              title={lang === 'en' ? 'Exit Game' : '退出游戏'}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ display: 'inline-block', verticalAlign: '-2px', marginRight: '4px' }}><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+              <span>{lang === 'en' ? 'Exit' : '退出游戏'}</span>
+            </button>
+          )}
         </div>
       </header>
       <div className="curtain" style={{ position: 'absolute', inset: 0 }} />
@@ -224,11 +239,11 @@ export function TitleScreen({
           </p>
           <div className="menu">
             {savedRun ? (
-              <button className="btn primary menu-main" onClick={onContinue}>
+              <button className="btn primary menu-main" data-tv-autofocus="true" onClick={onContinue}>
                 {tr.continueGame(savedRun.levelId)}
               </button>
             ) : (
-              <button className="btn primary menu-main" onClick={onStart}>
+              <button className="btn primary menu-main" data-tv-autofocus="true" onClick={onStart}>
                 {tr.startLink}
                 <span className="btn-sub">{tr.startSub(CHARACTERS.length, LEVELS.length)}</span>
               </button>
@@ -340,7 +355,19 @@ export function TitleScreen({
                 {tr.settings}
               </button>
             </div>
+            {isTv && onExitApp && (
+              <button className="btn btn-tv-exit" data-tv-exit="true" onClick={onExitApp}>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ display: 'inline-block', verticalAlign: '-2px', marginRight: '4px' }}><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>{lang === 'en' ? 'Exit Game' : '退出游戏'}
+              </button>
+            )}
           </div>
+          {isTv && (
+            <div className="tv-remote-bar" aria-hidden="true">
+              <span><kbd>▲▼◀▶</kbd>{lang === 'en' ? 'Move' : '选择'}</span>
+              <span><kbd>OK</kbd>{lang === 'en' ? 'Confirm' : '确认'}</span>
+              <span><kbd>{lang === 'en' ? 'BACK' : '返回'}</kbd>{lang === 'en' ? 'Back / Pause' : '返回 / 暂停'}</span>
+            </div>
+          )}
           {!interacted && <div className="title-sound-hint">{tr.soundHint}</div>}
           <p className="title-disclaimer">{tr.disclaimer}</p>
         </div>
@@ -355,10 +382,14 @@ export function TitleScreen({
             <div className="eyebrow">SETTINGS</div>
             <h2>{tr.settingsTitle}</h2>
             <SettingsPanel profile={profile} onProfile={onProfile} />
-            <h4 className="settings-subhead">
-              {tr.saveDataHead}
-            </h4>
-            <SaveTools profile={profile} lang={lang} onImport={(next) => onProfile(() => next)} />
+            {!isTv && (
+              <>
+                <h4 className="settings-subhead">
+                  {tr.saveDataHead}
+                </h4>
+                <SaveTools profile={profile} lang={lang} onImport={(next) => onProfile(() => next)} />
+              </>
+            )}
             <div className="row">
               <button
                 className="btn sm"

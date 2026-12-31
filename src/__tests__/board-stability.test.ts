@@ -47,8 +47,10 @@ describe('board layout stability: zero resize jitter across gameplay modes', () 
     const dockSelRule = extractRule('.dock-sel-pill');
     expect(dockSelRule).toContain('position: absolute');
 
-    const whisperRule = extractRule('.quote-whisper');
-    expect(whisperRule).toContain('position: absolute');
+    const whisperSlotRule = extractRule('.whisper-slot');
+    expect(whisperSlotRule).toContain('flex: none');
+    expect(whisperSlotRule).toContain('height: 28px');
+    expect(whisperSlotRule).toContain('overflow: hidden');
 
     const coachRule = extractRule('.l1-coach');
     expect(coachRule).toContain('position: absolute');
@@ -58,6 +60,7 @@ describe('board layout stability: zero resize jitter across gameplay modes', () 
 
     expect(gameTsx).toContain('el.offsetWidth');
     expect(gameTsx).toContain('el.offsetHeight');
+    expect(gameTsx).not.toContain('new ResizeObserver');
   });
 
   it('Memory: .memory-peek-banner floats over .memory-stage so board never shifts on peek end', () => {

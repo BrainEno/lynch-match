@@ -20,6 +20,7 @@ import { dailyBoard, dailyDossierSeed, dailyMemoryPlan, dailyQuizPlan, dateKey, 
 import { loadRun, loadSave, resetAll, writeRun, writeSave, defaultSave, claimDailyLogin, type Save } from './storage';
 import { TICKET_SYMBOL } from './data/economy';
 import type { Grid, Run } from './game';
+import { exitTvApp, initTvNavigation, isTvMode } from './tvMode';
 
 type Screen = 'title' | 'levels' | 'game' | 'gallery' | 'quiz' | 'memory' | 'dossier' | 'expedition' | 'tapes' | 'case' | 'journal' | 'admin';
 
@@ -39,6 +40,7 @@ function makeGrain() {
 }
 
 export default function App() {
+  const tvMode = useMemo(() => isTvMode(), []);
   const [profile, setProfile] = useState<Save>(() => loadSave());
   const [screen, setScreen] = useState<Screen>(() => {
     if (typeof window !== 'undefined') {
@@ -64,6 +66,7 @@ export default function App() {
   const [dossierDailySeed, setDossierDailySeed] = useState<number | undefined>(undefined);
   /** 每次打开页面先播放一次红房间开场动画（跳过 admin 页面） */
   const [showSplash, setShowSplash] = useState(() => {
+    if (isTvMode()) return false;
     if (typeof window !== 'undefined') {
       const sp = new URLSearchParams(window.location.search);
       if (sp.get('admin') === '1' || window.location.hash === '#/admin') return false;
@@ -72,7 +75,9 @@ export default function App() {
   });
   const [loginToast, setLoginToast] = useState<{ reward: number; streak: number } | null>(null);
   const [pwaReg, setPwaReg] = useState<ServiceWorkerRegistration | null>(null);
-  const grain = useMemo(() => makeGrain(), []);
+  const grain = useMemo(() => (tvMode ? '' : makeGrain()), [tvMode]);
+
+  useEffect(() => (tvMode ? initTvNavigation() : undefined), [tvMode]);
 
   useEffect(() => {
     const onUpdate = (e: Event) => {
@@ -96,14 +101,15 @@ export default function App() {
     });
   }, []);
 
-  // 空闲时低优先级分批预热全部 136 张角色卡面，显著减少大棋盘关卡首帧图片加载等待
+  // 空闲时低优先级分批预热全部 136 张角色卡面，显著减少大棋盘关卡首帧图片加载等待（TV 端按需加载以避免低内存电视卡顿）
   useEffect(() => {
+    if (tvMode) return;
     return warmPortraitsInBackground(
       CHARACTERS.map((c) => c.id),
       profile.equippedSkins,
       6,
     );
-  }, [profile.equippedSkins]);
+  }, [profile.equippedSkins, tvMode]);
 
   useEffect(() => {
     if (!loginToast) return;
@@ -172,6 +178,11 @@ export default function App() {
         audio.unlock();
       }
     };
+    (window as unknown as { __lynchTvUnlockAudio?: () => void }).__lynchTvUnlockAudio = onGesture;
+    if (tvMode) {
+      // TV 容器已关闭 setMediaPlaybackRequiresUserGesture，直接预解锁音频管线
+      try { onGesture(); } catch { /* ignore */ }
+    }
     window.addEventListener('touchstart', onGesture, { capture: true, passive: true });
     window.addEventListener('touchend', onGesture, { capture: true, passive: true });
     window.addEventListener('pointerdown', onGesture, { capture: true, passive: true });
@@ -287,8 +298,8 @@ export default function App() {
   const isDaily = dailyKey !== null && screen === 'game';
 
   // 滤镜开关：关闭后不再渲染扫描线 / 颗粒 / 闪烁，界面更「干净」，也省电
-  const fxOn = s.fxScanlines === true;
-  const reduce = s.reduceMotion === true;
+  const fxOn = !tvMode && s.fxScanlines === true;
+  const reduce = tvMode || s.reduceMotion === true;
 
   return (
     <EquippedSkinsProvider value={profile.equippedSkins}>
@@ -322,6 +333,8 @@ export default function App() {
           onCase={() => setScreen('case')}
           onGallery={() => setScreen('gallery')}
           onJournal={() => setScreen('journal')}
+          isTv={tvMode}
+          onExitApp={exitTvApp}
           onReset={() => {
             resetAll();
             setProfile(defaultSave());

@@ -15,6 +15,7 @@ import {
   nextRedeemTarget,
 } from './data/economy';
 import { audio, type AudioMood } from './audio';
+import { isTvMode } from './tvMode';
 import { CHARACTER_QUOTES } from './data/quotes';
 import { emptyResonance, stepResonance, type ResonanceState } from './resonance';
 import { getLang, t } from './i18n';
@@ -270,6 +271,10 @@ const TileView = memo(function TileView({
       style={style}
       aria-label={silent || masked ? '红房间角色牌' : CHAR_MAP[tile.t]?.zh}
       onClick={() => onPick(tile.id)}
+      onFocus={() => !tile.veil && !masked && !silent && onHover(tile.t)}
+      data-tile-id={tile.id}
+      data-tile-x={Math.round(x)}
+      data-tile-y={Math.round(y)}
       // 鼠标：悬停即显示角色名。触屏/触控笔的 pointerenter 与 pointerleave 会在按下/抬起时各触发一次，
       // 若不过滤 pointerType，手指一抬起名字就消失，所以只处理鼠标的悬停事件。
       onPointerEnter={(e) => e.pointerType === 'mouse' && !tile.veil && !masked && !silent && onHover(tile.t)}
@@ -383,7 +388,12 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       syncIds(resume.grid);
       return resume;
     }
-    return createStrategicRun(level, isDaily ? EMPTY_BANK : (profile.bank ?? EMPTY_BANK), [], dailyGrid, isDaily);
+    const r0 = createStrategicRun(level, isDaily ? EMPTY_BANK : (profile.bank ?? EMPTY_BANK), [], dailyGrid, isDaily);
+    if (isTvMode()) {
+      const tvBonus = Math.max(30, Math.round(r0.totalTime * 0.5));
+      return { ...r0, totalTime: r0.totalTime + tvBonus, timeLeft: r0.timeLeft + tvBonus };
+    }
+    return r0;
   });
   const runRef = useRef(run);
   runRef.current = run;
@@ -522,11 +532,21 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
     };
   }, [isDaily]);
 
-  /* ----- 尺寸自适应（布局阶段同步测量；使用 offsetWidth/offsetHeight 免疫滚动条显隐引起的 ResizeObserver 振荡） ----- */
+  const tvMode = useMemo(() => isTvMode(), []);
+
+  /* ----- 分设备首帧自适应后锁定尺寸（全平台移除 ResizeObserver，杜绝消除/连击/清醒梦/HUD 变动引起棋盘抖动重绘） ----- */
   useLayoutEffect(() => {
+    if (tvMode) {
+      const vw = window.innerWidth || 1280;
+      const vh = window.innerHeight || 720;
+      setArea({ w: Math.max(640, vw - 24), h: Math.max(360, vh - 160) });
+      return;
+    }
     const el = areaRef.current;
     if (!el) return;
-    const upd = () => {
+    let lastVw = window.innerWidth;
+    let lastVh = window.innerHeight;
+    const measure = () => {
       const w = el.offsetWidth;
       const h = el.offsetHeight;
       if (w <= 0 || h <= 0) return;
@@ -534,12 +554,29 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         Math.abs(prev.w - w) < 2 && Math.abs(prev.h - h) < 2 ? prev : { w, h },
       );
     };
-    upd();
-    const ro = new ResizeObserver(upd);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
+    measure();
+    let raf = 0;
+    const onWinResize = () => {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      // 仅在窗口真实大幅缩放或旋转横竖屏时重新计算，忽略移动端地址栏微调与 HUD 内部变化
+      if (Math.abs(vw - lastVw) < 24 && Math.abs(vh - lastVh) < 64) return;
+      lastVw = vw;
+      lastVh = vh;
+      if (raf) cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        measure();
+      });
+    };
+    window.addEventListener('resize', onWinResize);
+    window.addEventListener('orientationchange', onWinResize);
+    return () => {
+      window.removeEventListener('resize', onWinResize);
+      window.removeEventListener('orientationchange', onWinResize);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [tvMode]);
   const { cols, rows } = level;
   const [orientPref, setOrientPref] = useState<BoardOrientationPref>('auto');
   const isCompact = area.w <= 640;
@@ -561,9 +598,9 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
     // 触屏设备：宁可让棋盘可滚动，也不把卡片缩到手指点不准的尺寸。
     const coarse = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
     const minFit = coarse ? (area.w >= 400 ? FIT_MIN_TOUCH_WIDE : FIT_MIN_TOUCH) : FIT_MIN_MOUSE;
-    let lo = minFit;
-    let hi = FIT_MAX;
-    let best = minFit;
+    let lo = tvMode ? 48 : area.w >= 1024 ? 36 : minFit;
+    let hi = tvMode ? 132 : area.w >= 1024 ? 116 : area.w > 640 ? 96 : FIT_MAX;
+    let best = lo;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
       const g = calcSizedBoardGeo(cols, rows, mid, isCompact, transposed);
@@ -575,11 +612,11 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       }
     }
     return best;
-  }, [portraitGeo, area.w, area.h, cols, rows, isCompact, transposed]);
-  const size = settings.auto ? fit : settings.cardSize;
+  }, [tvMode, portraitGeo, area.w, area.h, cols, rows, isCompact, transposed]);
+  const size = fit;
   const G = useMemo(
-    () => (portraitGeo && settings.auto ? portraitGeo : calcSizedBoardGeo(cols, rows, size, isCompact, transposed)),
-    [portraitGeo, settings.auto, cols, rows, size, isCompact, transposed],
+    () => (!tvMode && portraitGeo ? portraitGeo : calcSizedBoardGeo(cols, rows, size, isCompact, transposed)),
+    [tvMode, portraitGeo, cols, rows, size, isCompact, transposed],
   );
   const Gref = useRef(G);
   Gref.current = G;
@@ -1387,7 +1424,6 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
     setRun((r) => ({ ...r, coffee: r.coffee - 1, timeLeft: r.timeLeft + sec }));
   };
 
-  const setSize = (v: number) => onProfile((p) => ({ ...p, settings: { ...p.settings, cardSize: v, auto: false } }));
   const timePct = Math.max(0, Math.min(1, run.timeLeft / run.totalTime));
   const hoverChar = !silentPact && hover ? CHAR_MAP[hover] : null;
   const lucidLeft = run.lucidLeft ?? 0;
@@ -1671,18 +1707,19 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           )}
         </div>
       </div>
-      {whisper && phase === 'play' && (
-        <div
-          key={whisper.key}
-          className="quote-whisper"
-          style={{ ['--wq-c' as string]: whisper.color }}
-          role="status"
-          aria-live="polite"
-        >
-          <span className="quote-whisper-text">“{whisper.text}”</span>
-          <span className="quote-whisper-by">— {whisper.by}</span>
-        </div>
-      )}
+      <div className="whisper-slot" aria-live="polite">
+        {whisper && phase === 'play' && (
+          <div
+            key={whisper.key}
+            className="quote-whisper"
+            style={{ ['--wq-c' as string]: whisper.color }}
+            role="status"
+          >
+            <span className="quote-whisper-text">“{whisper.text}”</span>
+            <span className="quote-whisper-by">— {whisper.by}</span>
+          </div>
+        )}
+      </div>
       {(G.W > area.w + 8 || G.H > area.h + 8) && (phase === 'play' || phase === 'pause') && (
         <div className="scroll-hint" aria-hidden="true">
           {G.W > area.w + 8 && G.H > area.h + 8 ? '↔ 可滑动查看完整棋盘 ↕' : G.W > area.w + 8 ? '← 左右滑动查看完整棋盘 →' : '↑↓ 上下滑动查看完整棋盘'}
@@ -1755,23 +1792,6 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           ) : (
             <span className="hover-hint">{en ? 'Hover or tap a card for name' : '点按卡片查看角色名'}</span>
           )}
-        </div>
-        <div className="sizer">
-          <span className="sizer-label">{en ? 'Size' : '卡片'}</span>
-          <input type="range" min={24} max={110} value={size} onChange={(e) => setSize(+e.target.value)} aria-label={en ? 'Card size' : '卡片大小'} />
-          <span className="sizer-val">{size}</span>
-          <button
-            className="btn sm"
-            onClick={() =>
-              onProfile((p) => ({
-                ...p,
-                settings: { ...p.settings, auto: !p.settings.auto, cardSize: p.settings.auto ? size : p.settings.cardSize },
-              }))
-            }
-            style={settings.auto ? { borderColor: uni.glow } : undefined}
-          >
-            {en ? 'Auto' : '自适应'}
-          </button>
         </div>
       </div>
 
@@ -1988,7 +2008,8 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                     }
                     let targetGrid = runRef.current.grid;
                     if (!isDaily && (selectedPacts.length > 0 || companionPerk)) {
-                      const fresh = createStrategicRun(level, profile.bank ?? EMPTY_BANK, selectedPacts, dailyGrid, false);
+                      const fresh0 = createStrategicRun(level, profile.bank ?? EMPTY_BANK, selectedPacts, dailyGrid, false);
+                      const fresh = isTvMode() ? (() => { const b = Math.max(30, Math.round(fresh0.totalTime * 0.5)); return { ...fresh0, totalTime: fresh0.totalTime + b, timeLeft: fresh0.timeLeft + b }; })() : fresh0;
                       const nextRun = applyCompanionToRun(fresh, companionPerk);
                       targetGrid = nextRun.grid;
                       setRun(nextRun);
