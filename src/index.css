@@ -454,7 +454,7 @@ html.theme-red-room .fx-vig.fx-on {
 .hud {
   position: relative; z-index: 6;
   display: flex; align-items: center; gap: 12px;
-  padding: 10px 18px 8px; flex-wrap: wrap;
+  padding: 10px 18px 8px; flex-wrap: nowrap; min-height: 50px; box-sizing: border-box;
   background: rgba(243, 239, 230, 0.94);
   border-bottom: 1px solid var(--rule);
 }
@@ -617,7 +617,7 @@ html.theme-red-room .fx-vig.fx-on {
 .dock {
   position: relative; z-index: 6;
   display: flex; align-items: center; gap: 10px;
-  padding: 8px 18px 12px; flex-wrap: wrap; justify-content: center;
+  padding: 8px 18px 12px; flex-wrap: nowrap; justify-content: center; min-height: 52px; box-sizing: border-box;
   background: rgba(243, 239, 230, 0.94);
   border-top: 1px solid var(--rule);
 }
@@ -5128,50 +5128,67 @@ html.theme-red-room .companion-skin-chip.on {
   100% { transform: translate(0, 0); }
 }
 
-/* 4. 电影台词低语字幕（绝对定位悬浮在底部安全区，绝不挤压 .board-area 导致卡片尺寸抖动） */
+/* 4. 电影台词低语字幕（固定高度预留槽位，位于棋盘下方与底栏之间：绝不遮挡底部卡片，也绝不挤压 .board-area 导致抖动） */
+.whisper-slot {
+  flex: none;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 6;
+}
+.game.is-mobile-portrait .whisper-slot {
+  height: 24px;
+  padding: 0 8px;
+}
 .quote-whisper {
-  position: absolute;
-  left: 50%;
-  bottom: calc(64px + env(safe-area-inset-bottom));
-  translate: -50% 0;
-  z-index: 32;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
   margin: 0;
-  width: max-content;
-  max-width: min(92vw, 680px);
-  padding: 5px 14px;
+  max-width: min(92vw, 720px);
+  padding: 2px 12px;
   border-left: 2px solid var(--wq-c, #c41e1e);
-  background: rgba(250, 247, 240, 0.94);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  background: rgba(250, 247, 240, 0.92);
   color: #1a1714;
   font-family: var(--serif);
   font-size: 13px;
-  line-height: 1.4;
-  text-align: center;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   pointer-events: none;
   animation: whisperFade 3.6s ease forwards;
 }
+.quote-whisper-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .game.is-mobile-portrait .quote-whisper {
-  bottom: calc(56px + env(safe-area-inset-bottom));
-  font-size: 12px;
-  padding: 4px 10px;
+  font-size: 11.5px;
+  padding: 1px 8px;
 }
 .theme-red-room .quote-whisper {
   background: rgba(22, 8, 12, 0.88);
   color: #f4ece0;
 }
 .quote-whisper-by {
-  margin-left: 8px;
+  flex: none;
+  margin-left: 4px;
   font-family: var(--sans);
   font-size: 11px;
   opacity: 0.72;
 }
 @keyframes whisperFade {
-  0% { opacity: 0; transform: translateY(4px); }
+  0% { opacity: 0; transform: translateY(3px); }
   10% { opacity: 1; transform: translateY(0); }
   85% { opacity: 1; transform: translateY(0); }
   100% { opacity: 0; transform: translateY(-2px); }
 }
-
 /* 5. 四夜远征 2.0：羁绊高亮 & 夜幕抉择事件 */
 .exp-relic-chip.is-synergy {
   border-color: #d98a1c;

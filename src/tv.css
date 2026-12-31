@@ -1,0 +1,286 @@
+/* ==========================================================================
+   LYNCH MATCH — DEDICATED ANDROID TV PERFORMANCE & 10-FOOT UX LAYER
+   Applies ONLY when <html class="tv-mode"> is active.
+   Web & Mobile/Phone layouts and effects remain 100% untouched.
+   ========================================================================== */
+
+/* 1. Kill GPU-heavy blur, backdrop-filter, grain, floating cards & idle pulses */
+html.tv-mode .floaters,
+html.tv-mode .fx-grain,
+html.tv-mode .fx-scan,
+html.tv-mode .fx-flicker,
+html.tv-mode .fx-vig,
+html.tv-mode .vfx-sparks,
+html.tv-mode .confetti-layer,
+html.tv-mode .sizer,
+html.tv-mode .scroll-hint {
+  display: none !important;
+}
+
+html.tv-mode .atmos-strip,
+html.tv-mode .overlay,
+html.tv-mode .exp-hud,
+html.tv-mode .panel,
+html.tv-mode .dock,
+html.tv-mode .topbar {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html.tv-mode .atmos-strip {
+  background: rgba(243, 239, 230, 0.98) !important;
+}
+html.tv-mode.theme-red-room .atmos-strip {
+  background: rgba(18, 6, 8, 0.98) !important;
+}
+
+html.tv-mode .overlay {
+  background: rgba(14, 10, 11, 0.84) !important;
+  padding: 20px 28px !important;
+}
+
+/* 2. ZERO BOARD JITTER: float ALL dynamic banners outside flex flow so
+      "清醒梦时刻", hints, coach text, and quotes NEVER shift or resize cards! */
+html.tv-mode .lucidbanner,
+html.tv-mode .notice,
+html.tv-mode .l1-coach {
+  position: fixed !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  z-index: 75 !important;
+  pointer-events: none !important;
+  margin: 0 !important;
+  max-width: 78vw !important;
+}
+
+html.tv-mode .lucidbanner,
+html.tv-mode .notice {
+  top: 58px !important;
+}
+
+/* Keep Level-1 coach bar neatly above the board so it never covers top-left tiles */
+html.tv-mode .l1-coach {
+  top: 58px !important;
+  padding: 5px 14px !important;
+  font-size: 0.82rem !important;
+  opacity: 0.94 !important;
+}
+
+
+html.tv-mode .board-area {
+  overflow: hidden !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+/* Replace expensive blur(12px) on paused board with cheap opacity */
+html.tv-mode .board.hide {
+  filter: none !important;
+  opacity: 0.18 !important;
+}
+
+/* Disable costly CSS filters and continuous keyframe repaints on Android TV GPU */
+html.tv-mode .bolt-layer {
+  filter: none !important;
+}
+
+html.tv-mode .tile,
+html.tv-mode .tile .art,
+html.tv-mode .btn,
+html.tv-mode .shelf-card,
+html.tv-mode .mcard,
+html.tv-mode .lv,
+html.tv-mode .atmos-chip {
+  transition: none !important;
+}
+
+html.tv-mode .tile.hint,
+html.tv-mode .tile.corrupt,
+html.tv-mode .tile.fresh,
+html.tv-mode .tile.deja-reveal,
+html.tv-mode .tile.deja-shift,
+html.tv-mode .timebar.low > i,
+html.tv-mode .retry-btn,
+html.tv-mode .companion-pet,
+html.tv-mode .title-h {
+  animation: none !important;
+}
+
+html.tv-mode .tile.hint {
+  box-shadow: inset 0 0 0 4px #d97706 !important;
+}
+html.tv-mode .tile.corrupt {
+  box-shadow: inset 0 0 0 4px #d91c2b !important;
+}
+
+/* 3. Crisp, zero-blur 10-foot TV Focus Ring (instant, zero reflow!) */
+html.tv-mode button,
+html.tv-mode [role="button"],
+html.tv-mode input[type="range"],
+html.tv-mode a[href] {
+  scroll-margin-top: 76px !important;
+  scroll-margin-bottom: 96px !important;
+}
+
+html.tv-mode button:focus,
+html.tv-mode button:focus-visible,
+html.tv-mode [role="button"]:focus,
+html.tv-mode .tv-focused {
+  outline: 3px solid #ffd27d !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 6px #c41e1e !important;
+  position: relative;
+  z-index: 40 !important;
+}
+
+/* Dedicated high-visibility focus styling for range sliders (Music / SFX Volume) */
+html.tv-mode input[type="range"] {
+  height: 12px !important;
+  width: 240px !important;
+  accent-color: #c41e1e !important;
+  border-radius: 999px !important;
+  padding: 6px 4px !important;
+  cursor: pointer;
+}
+
+html.tv-mode input[type="range"]:focus,
+html.tv-mode input[type="range"].tv-focused {
+  outline: 3px solid #ffd27d !important;
+  outline-offset: 4px !important;
+  box-shadow: 0 0 0 6px #c41e1e !important;
+  background: rgba(196, 30, 30, 0.14) !important;
+}
+
+html.tv-mode .tv-vol-val {
+  font-style: normal;
+  font-weight: 700;
+  color: #c41e1e;
+  font-size: 0.82rem;
+  letter-spacing: 0.02em;
+}
+html.tv-mode.theme-red-room .tv-vol-val {
+  color: #ffd27d;
+}
+
+/* Board tile TV focus: NO scale transform so zero visual jitter when gliding rapidly! */
+html.tv-mode .tile:focus,
+html.tv-mode .tile.tv-focused {
+  outline: 4px solid #ffd27d !important;
+  outline-offset: -1px !important;
+  box-shadow: 0 0 0 3px #c41e1e !important;
+  transform: none !important;
+  z-index: 50 !important;
+}
+
+html.tv-mode .tile.sel {
+  outline: 4px solid #c41e1e !important;
+  outline-offset: -1px !important;
+}
+html.tv-mode .tile.sel.tv-focused {
+  outline: 4px solid #ffd27d !important;
+  box-shadow: 0 0 0 4px #c41e1e !important;
+}
+
+/* 4. 1080p TV Layout Adaptation — NO clipping on Home screen, Settings, or Intro Modals */
+html.tv-mode .title-scroll {
+  padding-bottom: 120px !important;
+}
+html.tv-mode .title-wrap {
+  padding-bottom: 64px !important;
+}
+
+html.tv-mode .panel {
+  width: min(760px, 88vw) !important;
+  max-width: 760px !important;
+  max-height: 88vh !important;
+  padding: 22px 30px 34px !important;
+  overflow-y: auto !important;
+}
+
+html.tv-mode .panel h2 {
+  margin-top: 2px !important;
+  margin-bottom: 10px !important;
+  font-size: 1.45rem !important;
+}
+
+html.tv-mode .panel .settings h4 {
+  margin-top: 10px !important;
+  margin-bottom: 6px !important;
+}
+
+html.tv-mode .panel .settings .line {
+  padding: 6px 0 !important;
+}
+
+html.tv-mode .panel .tracks {
+  margin: 6px 0 8px !important;
+  gap: 8px !important;
+}
+
+html.tv-mode .panel .row {
+  margin-top: 14px !important;
+  padding-bottom: 8px !important;
+}
+
+html.tv-mode .panel .panel-footnote {
+  margin-top: 8px !important;
+  margin-bottom: 0 !important;
+}
+
+/* Keep Level Intro modal compact so Start button is always visible on 1080p */
+html.tv-mode .pact-grid {
+  gap: 8px !important;
+}
+html.tv-mode .pact-card {
+  padding: 8px 12px !important;
+}
+
+/* 5. TV Title Screen Exit Button & Remote Legend */
+html.tv-mode .atmos-chip.atmos-exit {
+  border-color: #c41e1e;
+  color: #c41e1e;
+  font-weight: 700;
+}
+html.tv-mode.theme-red-room .atmos-chip.atmos-exit {
+  border-color: #f87171;
+  color: #fca5a5;
+}
+
+html.tv-mode .btn-tv-exit {
+  margin-top: 12px;
+  border-color: rgba(196, 30, 30, 0.55);
+  color: #b91c1c;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+html.tv-mode.theme-red-room .btn-tv-exit {
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #fca5a5;
+}
+
+html.tv-mode .tv-remote-bar {
+  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+  font-size: 0.78rem;
+  opacity: 0.75;
+  letter-spacing: 0.04em;
+}
+
+html.tv-mode .tv-remote-bar kbd {
+  display: inline-block;
+  padding: 2px 7px;
+  margin-right: 4px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 0.72rem;
+}
+
+html.tv-mode .board {
+  overflow: visible !important;
+}

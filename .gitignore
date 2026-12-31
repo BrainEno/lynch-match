@@ -6,6 +6,9 @@ dist/
 # Tauri (Rust) 构建产物
 src-tauri/target/
 src-tauri/gen/
+# Android TV 构建中间产物
+android-tv/build/
+android-tv/assets/
 # 调试脚本输出的 APK / 安装包（scripts/build_android_apk.sh）
 release/
 
