@@ -1,6 +1,6 @@
 name: 桌面端构建
 
-# 推送 v* 标签（如 v1.0.0）时，在 Windows / macOS（Intel + Apple Silicon）/ Linux 上构建并发布可下载安装包。
+# 推送 v* 标签（如 v1.2.0）时，在 Windows / macOS（Intel + Apple Silicon）/ Linux 上构建并发布可下载安装包。
 # Actions 手动运行只创建草稿 Release，供维护者检查产物。
 on:
   push:
@@ -66,11 +66,18 @@ jobs:
           tagName: ${{ github.event_name == 'push' && github.ref_name || 'v__VERSION__' }}
           releaseName: LynchMatch ${{ github.event_name == 'push' && github.ref_name || 'v__VERSION__' }}
           releaseBody: |
-            预发行版 / 多平台离线安装包。
+            ## 更新与修复说明
 
-            - **桌面端（完全离线运行）**：Windows、macOS（请按芯片选择 Apple Silicon `aarch64` 或 Intel `x86_64` 的 `.dmg`）、Linux。桌面包未签名，首次打开方法见 README。
-            - **Android**：`*-android-debug.apk`（调试签名，可直接侧载安装）。
-            - **iOS**：`*-ios-unsigned.ipa`（未签名，请通过 AltStore / SideStore 等自签工具使用个人 Apple ID 安装，7 天有效期需续签）。
+            - **全平台棋盘防抖动与布局锁定**：连连看主棋盘移除 `ResizeObserver`，改为按设备首帧自适应后锁定尺寸，彻底解决消除卡片、连击、清醒梦时刻弹层导致的棋盘重绘抖动与卡片忽大忽小问题；同时移除易误触的卡片大小滑块，并将消除台词移入固定高度独立槽位（不再遮挡底部卡片）。
+            - **新增 Android TV 电视专版（与手机端独立分包）**：适配 1080p 电视大屏与遥控器方向键极速导航、音量滑块左右键直接调节、首页与设置弹窗完整防裁切、退出游戏按钮、轻量暖回声音频管线（修复旧版 Android TV 无声问题）以及电视端专属更充裕的关卡倒计时与红房间横幅图标。
+            - **安装包体积深度瘦身**：Android 手机端改用 Release + LTO + `opt-level="z"` + `strip` 单架构（`arm64-v8a`）打包，Android TV 端采用纯 WebView 轻量容器并剔除多余 PWA 资源，桌面端与 iOS 同步启用体积最优编译与最高级别压缩。
+
+            ## 各平台安装包说明
+
+            - **桌面端（完全离线）**：Windows（`*_x64.exe`）、macOS（Apple Silicon 选 `aarch64.dmg`，Intel 选 `x64.dmg`）、Linux（`amd64.deb` / `amd64.AppImage`）。桌面包未签名，首次打开方法见 README。
+            - **Android 手机端**：`*_android-phone-arm64.apk`（仅适配手机触屏，体积已极致精简，直接侧载安装）。
+            - **Android TV 电视端**：`*_android-tv.apk`（电视专版，兼容 ARMv7/ARM64 电视盒子与智能电视，支持遥控器与桌面 Banner 图标）。
+            - **iOS**：`*_ios-unsigned.ipa`（未签名，请通过 AltStore / SideStore 使用个人 Apple ID 自签安装）。
           releaseDraft: ${{ github.event_name == 'workflow_dispatch' }}
           prerelease: ${{ contains(github.ref_name, '-') }}
           assetNamePattern: 'LynchMatch_[version]_[arch][ext]'

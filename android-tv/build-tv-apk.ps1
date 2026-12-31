@@ -34,7 +34,7 @@ New-Item -ItemType Directory -Force -Path "$buildDir\res_flat", "$buildDir\gen",
 
 # Copy dist/* to assets/web/ (exclude sw.js & icons not needed inside webview)
 Copy-Item -Recurse -Force "$root\dist\*" $assetsWeb
-Remove-Item -Force -ErrorAction SilentlyContinue "$assetsWeb\sw.js"
+Remove-Item -Force -ErrorAction SilentlyContinue "$assetsWeb\sw.js", "$assetsWeb\manifest.webmanifest", "$assetsWeb\icon-512.png", "$assetsWeb\icon-192.png", "$assetsWeb\icon.svg"
 
 # 3. Generate cinematic Red Room TV Banner (640x360) and App Icon (256x256)
 Add-Type -AssemblyName System.Drawing

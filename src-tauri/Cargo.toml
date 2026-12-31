@@ -1,6 +1,6 @@
 [package]
 name = "lynch-match"
-version = "1.1.0"
+version = "1.2.0"
 description = "Lynch Match（离线，桌面端与移动端）"
 authors = ["BrainEno"]
 edition = "2021"
@@ -20,6 +20,6 @@ tauri = { version = "2", features = [] }
 [profile.release]
 codegen-units = 1
 lto = true
-opt-level = "s"
+opt-level = "z"
 panic = "abort"
 strip = true
