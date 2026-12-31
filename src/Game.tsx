@@ -550,7 +550,9 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       const w = el.offsetWidth;
       const h = el.offsetHeight;
       if (w <= 0 || h <= 0) return;
-      setArea((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+      setArea((prev) =>
+        Math.abs(prev.w - w) < 2 && Math.abs(prev.h - h) < 2 ? prev : { w, h },
+      );
     };
     measure();
     let raf = 0;
@@ -610,12 +612,11 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       }
     }
     return best;
-  }, [portraitGeo, area.w, area.h, cols, rows, isCompact, transposed]);
-  const useCustomMobileZoom = !tvMode && isCompact && isPortraitScreen && !settings.auto;
-  const size = useCustomMobileZoom ? settings.cardSize : fit;
+  }, [tvMode, portraitGeo, area.w, area.h, cols, rows, isCompact, transposed]);
+  const size = fit;
   const G = useMemo(
-    () => (!tvMode && portraitGeo && !useCustomMobileZoom ? portraitGeo : calcSizedBoardGeo(cols, rows, size, isCompact, transposed)),
-    [tvMode, portraitGeo, settings.auto, cols, rows, size, isCompact, transposed],
+    () => (!tvMode && portraitGeo ? portraitGeo : calcSizedBoardGeo(cols, rows, size, isCompact, transposed)),
+    [tvMode, portraitGeo, cols, rows, size, isCompact, transposed],
   );
   const Gref = useRef(G);
   Gref.current = G;

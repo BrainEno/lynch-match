@@ -5,7 +5,10 @@ import { Journal } from '../Journal';
 import { dateKey, isReplayableDailyKey } from '../daily';
 import { defaultSave } from '../storage';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe('梦境日志的每日挑战回放', () => {
   it('只允许合法的今天或过去日期，拒绝未来日期与不合法日期', () => {
@@ -38,6 +41,8 @@ describe('梦境日志的每日挑战回放', () => {
   });
 
   it('未来日期即使被点选也不暴露回放入口', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 15, 12, 0, 0));
     const profile = defaultSave();
     profile.settings.lang = 'zh';
     const now = new Date();

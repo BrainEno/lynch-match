@@ -1,0 +1,73 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const css = readFileSync(resolve(__dirname, '../index.css'), 'utf8');
+const expeditionTsx = readFileSync(resolve(__dirname, '../Expedition.tsx'), 'utf8');
+const gameTsx = readFileSync(resolve(__dirname, '../Game.tsx'), 'utf8');
+
+function extractRule(selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`(?:^|\\n)\\s*${escaped}\\s*\\{([^}]*)\\}`, 'gm');
+  return Array.from(css.matchAll(re), (m) => m[1]).join('\n');
+}
+
+describe('board layout stability: zero resize jitter across gameplay modes', () => {
+  it('Expedition: .exp-notice floats out of flex flow and stage locks height via offsetWidth/offsetHeight', () => {
+    const noticeRule = extractRule('.exp-notice');
+    expect(noticeRule).toContain('position: absolute');
+    expect(noticeRule).toContain('pointer-events: none');
+
+    const playingRule = extractRule('.expedition-screen.is-playing');
+    expect(playingRule).toContain('overflow: hidden');
+
+    const stageRule = extractRule('.exp-stage');
+    expect(stageRule).toContain('position: relative');
+    expect(stageRule).toContain('min-height: 0');
+    expect(stageRule).toContain('overflow: hidden');
+
+    const captionRule = extractRule('.exp-caption');
+    expect(captionRule).toContain('height: 22px');
+    expect(captionRule).toContain('white-space: nowrap');
+
+    const toolsRule = extractRule('.exp-tools');
+    expect(toolsRule).toContain('flex-wrap: nowrap');
+
+    expect(expeditionTsx).toContain('useLayoutEffect');
+    expect(expeditionTsx).toContain('el.offsetWidth');
+    expect(expeditionTsx).toContain('el.offsetHeight');
+    expect(expeditionTsx).not.toContain('el.clientWidth');
+    expect(expeditionTsx).not.toContain('el.clientHeight');
+  });
+
+  it('Main Link-Match (Game): .hud never wraps and dynamic overlays stay out of flex flow', () => {
+    const hudRule = extractRule('.hud');
+    expect(hudRule).toContain('flex-wrap: nowrap');
+
+    const dockSelRule = extractRule('.dock-sel-pill');
+    expect(dockSelRule).toContain('position: absolute');
+
+    const whisperSlotRule = extractRule('.whisper-slot');
+    expect(whisperSlotRule).toContain('flex: none');
+    expect(whisperSlotRule).toContain('height: 28px');
+    expect(whisperSlotRule).toContain('overflow: hidden');
+
+    const coachRule = extractRule('.l1-coach');
+    expect(coachRule).toContain('position: absolute');
+
+    const streakRule = extractRule('.mobile-streak-ribbon');
+    expect(streakRule).toContain('position: absolute');
+
+    expect(gameTsx).toContain('el.offsetWidth');
+    expect(gameTsx).toContain('el.offsetHeight');
+    expect(gameTsx).not.toContain('new ResizeObserver');
+  });
+
+  it('Memory: .memory-peek-banner floats over .memory-stage so board never shifts on peek end', () => {
+    const memStageRule = extractRule('.memory-stage');
+    expect(memStageRule).toContain('position: relative');
+
+    const peekRule = extractRule('.memory-peek-banner');
+    expect(peekRule).toContain('position: absolute');
+  });
+});

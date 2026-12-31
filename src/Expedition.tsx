@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { preloadBoardGrid, preloadWithTimeout } from './art/preload';
 import { Portrait } from './art/Sprite';
 import { audio, type AudioMood } from './audio';
@@ -214,17 +214,25 @@ export function Expedition({
     audio.setMood(mood);
   }, [phase, dark, expUrgent, expFlow]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const sync = () => {
       const el = stageRef.current;
-      if (el && el.clientWidth > 0 && el.clientHeight > 0) {
-        setStageArea({ w: el.clientWidth, h: el.clientHeight });
+      let nextW: number;
+      let nextH: number;
+      if (el && el.offsetWidth > 0 && el.offsetHeight > 0) {
+        nextW = el.offsetWidth;
+        nextH = el.offsetHeight;
       } else if (typeof window !== 'undefined') {
-        setStageArea({
-          w: Math.max(300, window.innerWidth - 32),
-          h: Math.max(280, window.innerHeight - 230),
-        });
+        nextW = Math.max(300, window.innerWidth - 32);
+        nextH = Math.max(280, window.innerHeight - 230);
+      } else {
+        return;
       }
+      setStageArea((prev) =>
+        Math.abs(prev.w - nextW) < 2 && Math.abs(prev.h - nextH) < 2
+          ? prev
+          : { w: nextW, h: nextH },
+      );
     };
     sync();
     const el = stageRef.current;
@@ -767,8 +775,8 @@ export function Expedition({
       calcExpeditionBoardGeo({
         cols: cols || 6,
         rows: rows || 4,
-        areaW: stageArea.w,
-        areaH: stageArea.h,
+        areaW: Math.max(200, stageArea.w - 10),
+        areaH: Math.max(180, stageArea.h - 10),
         orientPref,
         autoFit: profile.settings.auto,
         cardSize: profile.settings.cardSize,
@@ -808,7 +816,7 @@ export function Expedition({
   const best = profile.expeditionBest;
 
   return (
-    <div className="screen expedition-screen">
+    <div className={'screen expedition-screen' + (phase === 'playing' ? ' is-playing' : '')}>
       <div className="topbar">
         <button type="button" className="btn sm" onClick={onBack}>
           ← {lang === 'en' ? 'Back' : '返回'}
@@ -945,9 +953,8 @@ export function Expedition({
             </div>
           )}
 
-          {notice && <div className="exp-notice" role="status">{notice}</div>}
-
-          <div ref={stageRef} className="exp-stage">
+          <div ref={stageRef} className={'exp-stage' + (!profile.settings.auto ? ' is-manual-size' : '')}>
+            {notice && <div className="exp-notice" role="status">{notice}</div>}
             <div
               className={'exp-board' + (dark ? ' is-dark' : '')}
               style={{

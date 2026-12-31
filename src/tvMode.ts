@@ -295,12 +295,12 @@ export function initTvNavigation(): () => void {
         return;
       }
     }
-    if (document.querySelector('.game-screen')) {
+    if (document.querySelector('.screen.game, .game-screen')) {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       return;
     }
     const backBtn =
-      document.querySelector<HTMLElement>('[data-tv-back], .top .back, .topbar .back, button.back') ||
+      document.querySelector<HTMLElement>('[data-tv-back], .hud .hud-back, .top .back, .topbar .back, button.back') ||
       Array.from(document.querySelectorAll<HTMLElement>('.topbar button, .top button')).find((b) => {
         const txt = (b.textContent || '').trim();
         return txt.startsWith('←') || txt === '返回' || txt === 'Back';
@@ -362,7 +362,7 @@ export function initTvNavigation(): () => void {
         if (isRepeat || dir === 'left' || dir === 'right') {
           return;
         }
-        const targetContainer = dir === 'down' ? scope.querySelector<HTMLElement>('.dock') : scope.querySelector<HTMLElement>('.topbar');
+        const targetContainer = dir === 'down' ? scope.querySelector<HTMLElement>('.dock') : scope.querySelector<HTMLElement>('.hud, .topbar');
         if (targetContainer) {
           const btns = getFocusables(targetContainer);
           if (btns.length > 0) {
@@ -396,7 +396,7 @@ export function initTvNavigation(): () => void {
     }
 
     if (key === 'Menu' || key === 'Info') {
-      if (document.querySelector('.game-screen')) {
+      if (document.querySelector('.screen.game, .game-screen')) {
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }));
       }
     }

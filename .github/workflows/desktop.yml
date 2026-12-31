@@ -64,7 +64,7 @@ jobs:
         with:
           projectPath: .
           tagName: ${{ github.event_name == 'push' && github.ref_name || 'v__VERSION__' }}
-          releaseName: Lynch Match ${{ github.event_name == 'push' && github.ref_name || 'v__VERSION__' }}
+          releaseName: LynchMatch ${{ github.event_name == 'push' && github.ref_name || 'v__VERSION__' }}
           releaseBody: |
             预发行版 / 多平台离线安装包。
 
@@ -73,5 +73,5 @@ jobs:
             - **iOS**：`*-ios-unsigned.ipa`（未签名，请通过 AltStore / SideStore 等自签工具使用个人 Apple ID 安装，7 天有效期需续签）。
           releaseDraft: ${{ github.event_name == 'workflow_dispatch' }}
           prerelease: ${{ contains(github.ref_name, '-') }}
-          assetNamePattern: 'lynch-match_[version]_[arch][ext]'
+          assetNamePattern: 'LynchMatch_[version]_[arch][ext]'
           args: ${{ matrix.args }}
