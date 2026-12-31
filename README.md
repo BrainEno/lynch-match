@@ -5,16 +5,16 @@
 # Lynch Match · 红房间连连看
 
 **一座受大卫·林奇电影美学启发的离线益智与推理合集**  
-*A David Lynch-inspired Red Room puzzle & character game suite — playable offline on Web, Desktop & Mobile.*
+*A David Lynch-inspired Red Room puzzle & character game suite — playable offline on Web, Desktop, Mobile & Android TV.*
 
 [![Play Now](https://img.shields.io/badge/▶_Play_Now-lynch--match.netlify.app-b91c1c?style=for-the-badge)](https://lynch-match.netlify.app)
 [![Releases](https://img.shields.io/github/v/release/BrainEno/lynch-match?style=for-the-badge&color=1f2937&label=Desktop%20Release)](https://github.com/BrainEno/lynch-match/releases/latest)
-[![Platform](https://img.shields.io/badge/Platform-Web_PWA_|_macOS_|_Win_|_Linux_|_Mobile-111827?style=for-the-badge)](#离线使用)
+[![Platform](https://img.shields.io/badge/Platform-Web_PWA_|_macOS_|_Win_|_Linux_|_Mobile_|_Android_TV-111827?style=for-the-badge)](#离线使用)
 
 [![React 19](https://img.shields.io/badge/React-19-20232a?style=flat-square&logo=react)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 [![Tauri 2](https://img.shields.io/badge/Tauri-2-ffc131?style=flat-square&logo=tauri&logoColor=black)](https://tauri.app)
-[![Tests](https://img.shields.io/badge/Vitest-203_Tests_Passing-15803d?style=flat-square&logo=vitest&logoColor=white)](#测试)
+[![Tests](https://img.shields.io/badge/Vitest-224_Tests_Passing-15803d?style=flat-square&logo=vitest&logoColor=white)](#测试)
 
 <br />
 
@@ -22,7 +22,7 @@
   <img src="docs/media/hero-menu.png" alt="红房间连连看主界面 · The Red Room Link" width="900" />
 </a>
 
-**🌐 [立即在线试玩（支持 PWA 离线安装）](https://lynch-match.netlify.app)** · **📦 [下载桌面端安装包 (macOS / Windows / Linux)](https://github.com/BrainEno/lynch-match/releases/latest)**
+**🌐 [立即在线试玩（支持 PWA 离线安装）](https://lynch-match.netlify.app)** · **📦 [下载多平台安装包 (桌面端 / 手机端 / Android TV)](https://github.com/BrainEno/lynch-match/releases/latest)**
 
 </div>
 
@@ -62,7 +62,8 @@
   - **档案指认（测验）**：经典、闪电、深渊、**静默俱乐部**（全程盲猜）、马拉松 5 种模式，支持**孤注一掷 ×2**、**排查 1 项**与赛后**错题复盘**。
   - **今日梦境（四重每日挑战）**：全员同日同种子，四模式全清解锁金框「四重梦境」，可在**梦境日志**回溯任意历史日期并生成 1080×1350 战绩卡。
 - **移动端全屏竖屏转置**：手机竖屏下自动将宽棋盘（如 14×8）几何转置为竖屏铺满（8×14），卡片点击面积提升约 50%–65% 而不降低难度；搭配单行紧凑 HUD、防误触底部选中预览胶囊，并支持一键切回横屏。
-- **零依赖全平台离线**：Web PWA（单文件打包 + Service Worker）、Tauri 2 桌面端（Windows / macOS / Linux）与移动端（Android / iOS 侧载）；字体、肖像与 Web Audio 实时合成配乐全部内嵌，断网即玩。
+- **Android TV 电视专版（与手机端独立分包）**：面向 1080p 电视大屏与遥控器深度优化，支持方向键极速棋盘导航、左右键直调音量滑块、防裁切首页与设置弹窗、一键退出游戏、轻量暖回声音频管线（解决老电视 WebView 无声）、电视端专属更充裕的关卡倒计时与红房间桌面 Banner 图标。
+- **零依赖全平台离线**：Web PWA（单文件打包 + Service Worker）、Tauri 2 桌面端（Windows / macOS / Linux）、移动端（Android 手机端 / iOS 侧载）与 **Android TV 电视专版**；字体、肖像与 Web Audio 实时合成配乐全部内嵌，断网即玩。
 
 ---
 
@@ -76,10 +77,11 @@
 6. [开发环境与调试脚本](#开发环境与调试脚本)
 7. [离线使用](#离线使用)
 8. [桌面端（Tauri）](#桌面端tauri)
-9. [移动端（Android / iOS）](#移动端android--ios)
-10. [测试](#测试)
-11. [项目结构](#项目结构)
-12. [技术栈](#技术栈)
+9. [移动端（Android 手机端 / iOS）](#移动端android--ios)
+10. [电视端（Android TV 专版）](#电视端android-tv-专版)
+11. [测试](#测试)
+12. [项目结构](#项目结构)
+13. [技术栈](#技术栈)
 
 ---
 
@@ -95,7 +97,7 @@
 - **无路可走**：若棋盘上已没有可连的牌，游戏会自动洗牌。洗牌只重新分配角色类型，不会打乱你已经看到的牌位。
 - **暂停**：按 `Esc` 或点击 ❚❚ 暂停；切换到其他标签页会自动暂停。
 
-**操作小贴士**：桌面端悬停卡片可在底部查看角色名称，手机竖屏选中牌后会显示防误触预览胶囊。在设置中可以调整卡片大小、开关自适应、切换背景音乐，并单独控制**画面**：
+**操作小贴士**：桌面端悬停卡片可在底部查看角色名称，手机竖屏选中牌后会显示防误触预览胶囊。棋盘按设备首帧自适应后自动锁定尺寸（彻底消除消除/连击/弹层时的棋盘抖动），在设置中可切换主题、背景音乐与音量，并单独控制**画面**：
 
 - **电视滤镜**：扫描线 + 胶片颗粒，默认关闭；喜欢老电视质感可以打开，觉得条纹晃眼就保持关闭。
 - **屏幕安全区**：默认开启，自动避开 iPhone 刘海、灵动岛与底部小白条（`viewport-fit=cover` + `env(safe-area-inset-*)`）。
@@ -433,7 +435,18 @@ npx tauri ios build --open   # 打开 Xcode 工程
 3. iPhone 上开启**开发者模式**（设置 → 隐私与安全性 → 开发者模式），用数据线连接 Mac 并信任这台电脑。
 4. 在顶部选择你的 iPhone 作为运行目标，点击 **Run**。
 
-> 说明：CI 中的 iOS 任务只做**模拟器编译检查**（不签名），因为真机签名需要你本人的 Apple ID，不应放入仓库或 CI。真机上的表现（例如 iOS 的音频播放）无法在开发环境中自动验证，需要你亲自试玩。
+> 说明：CI 会同步打包未签名真机 `.ipa` 附在 Release 中，请通过 AltStore / SideStore 使用个人 Apple ID 自签安装（7 天续签）。
+
+---
+
+## 电视端（Android TV 专版）
+
+Android TV 专版与手机端**独立分包**（`LynchMatch_<版本>_android-tv.apk`，纯 WebView 轻量容器，约 7 MB，兼容 ARMv7 32 位与 ARM64 64 位电视盒子及智能电视），直接从 [GitHub Releases](https://github.com/BrainEno/lynch-match/releases/latest) 下载并通过 U 盘或 ADB 侧载即可游玩：
+
+- **遥控器原生操作**：方向键 `▲▼◀▶` 在棋盘与菜单间极速移动（按住连续滑动时锁定棋盘内不误跳底栏，单按边缘可进出顶部栏与道具栏）；`OK / 确认` 选牌或触发按钮；`返回` 暂停或返回上一页；设置页选中音量滑块后可直接用 `◀ ▶` 增减音乐与音效音量。
+- **1080p 电视大屏适配**：自动关闭高开销特效（胶片颗粒/扫描线/后台预热）、首帧锁定大尺寸卡片、首页与设置弹窗完整展示不裁切，并在首页顶部与菜单底部提供「退出游戏」按钮。
+- **电视端专属优化**：采用低 CPU 暖回声音频管线（解决老版 Android TV WebView 跑卷积混响超时无声问题），连连看每关额外提供 `+50%`（最少 `+30 秒`）的遥控器补偿时间，并附带红房间 16:9 桌面 Banner 图标。
+- **本地打包 TV APK（Windows）**：在已配置 Android SDK 与 JDK 的环境下运行 `powershell -ExecutionPolicy Bypass -File android-tv/build-tv-apk.ps1` 即可生成。
 
 ---
 
@@ -443,7 +456,7 @@ npx tauri ios build --open   # 打开 Xcode 工程
 npm test
 ```
 
-当前共 **22 个测试文件 / 184 项单元测试**，覆盖：
+当前共 **29 个测试文件 / 224 项单元测试**，覆盖：
 
 - **构造解与求解器**：全部 50 关与近 30 天每日棋盘的消除序列逐步回放验证，随机抽样盘面无误判死局。
 - **策略系统与同行者**：梦境契约倍率、因果连锁判定、清醒梦时刻、既视感预览、Boss 封印、10 宇宙同行者天赋与存档校验。
@@ -479,7 +492,9 @@ src/
 │   ├── sprites.ts     43 位典藏动态雪碧图配置
 │   ├── economy.ts     ◆ 梦境票跨模式产出与兑换规则
 │   └── companions.ts  10 种宇宙专属红房间同行者天赋
-└── __tests__/       22 个测试文件（184 项单元测试）
+├── tvMode.ts        Android TV 专版检测与遥控器方向键导航
+├── tv.css           Android TV 1080p 大屏与焦点样式
+└── __tests__/       29 个测试文件（224 项单元测试）
 public/
 ├── sw.js            离线缓存（Service Worker）
 ├── manifest.webmanifest
@@ -505,6 +520,7 @@ scripts/
 ├── windows/*.bat      Windows 双击脚本
 ├── doctor.sh / setup.sh / check_all.sh / clean.sh …   日常调试与构建（shell）
 └── _common.sh         上面这些脚本共用的函数库
+android-tv/            Android TV 电视专版轻量 WebView 工程、Banner 图标与打包脚本
 release/               APK 与安装包产物（已加入 .gitignore）
 ```
 

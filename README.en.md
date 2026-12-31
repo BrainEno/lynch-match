@@ -5,16 +5,16 @@
 # Lynch Match · 红房间连连看
 
 **An offline puzzle & deduction game suite inspired by the cinema of David Lynch.**  
-*Playable offline on Web PWA, Desktop (macOS / Windows / Linux), and Mobile (Android / iOS).*
+*Playable offline on Web PWA, Desktop (macOS / Windows / Linux), Mobile (Android / iOS), and Android TV.*
 
 [![Play Now](https://img.shields.io/badge/▶_Play_Now-lynch--match.netlify.app-b91c1c?style=for-the-badge)](https://lynch-match.netlify.app)
 [![Releases](https://img.shields.io/github/v/release/BrainEno/lynch-match?style=for-the-badge&color=1f2937&label=Desktop%20Release)](https://github.com/BrainEno/lynch-match/releases/latest)
-[![Platform](https://img.shields.io/badge/Platform-Web_PWA_|_macOS_|_Win_|_Linux_|_Mobile-111827?style=for-the-badge)](#offline-support)
+[![Platform](https://img.shields.io/badge/Platform-Web_PWA_|_macOS_|_Win_|_Linux_|_Mobile_|_Android_TV-111827?style=for-the-badge)](#offline-support)
 
 [![React 19](https://img.shields.io/badge/React-19-20232a?style=flat-square&logo=react)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 [![Tauri 2](https://img.shields.io/badge/Tauri-2-ffc131?style=flat-square&logo=tauri&logoColor=black)](https://tauri.app)
-[![Tests](https://img.shields.io/badge/Vitest-206_Tests_Passing-15803d?style=flat-square&logo=vitest&logoColor=white)](#testing)
+[![Tests](https://img.shields.io/badge/Vitest-224_Tests_Passing-15803d?style=flat-square&logo=vitest&logoColor=white)](#testing)
 
 <br />
 
@@ -22,7 +22,7 @@
   <img src="docs/media/hero-menu.png" alt="The Red Room Link main menu" width="900" />
 </a>
 
-**🌐 [Play Online (Installable Offline PWA)](https://lynch-match.netlify.app)** · **📦 [Download Desktop Release (macOS / Windows / Linux)](https://github.com/BrainEno/lynch-match/releases/latest)**
+**🌐 [Play Online (Installable Offline PWA)](https://lynch-match.netlify.app)** · **📦 [Download Releases (Desktop / Mobile / Android TV)](https://github.com/BrainEno/lynch-match/releases/latest)**
 
 </div>
 
@@ -64,7 +64,8 @@
   - **The Missing Tapes**: Side collection experience integrated with the main archive.
   - **Daily Fourfold Dream & Dream Journal**: Same daily seed for all players; clear all four daily modes to earn the gold Fourfold Dream badge, replay any past day from the journal, and export 1080×1350 share cards.
 - **Portrait Mobile Transposition**: Wide boards automatically transpose on portrait phones (e.g. 14×8 → 8×14), increasing tile tap area by ~50%–65% with zero difficulty reduction, compact single-row HUD, anti-misclick selection preview pill, and one-tap toggle back to landscape.
-- **100% Offline, Zero External Runtime Dependencies**: Embedded fonts, SVG portraits, and real-time Web Audio synthesized soundtrack/SFX work completely offline on Web PWA, Desktop (Tauri 2), and Mobile (Android / iOS).
+- **Dedicated Android TV Edition (Separate APK)**: Tailored 10-foot UI with ultra-fast D-pad navigation, Left/Right remote volume slider control, unclipped 1080p menus & settings, an in-app Exit Game button, low-CPU warm echo Web Audio pipeline, generous remote-friendly timers (+50%, min +30s), and a Red Room Leanback TV banner.
+- **100% Offline, Zero External Runtime Dependencies**: Embedded fonts, SVG portraits, and real-time Web Audio synthesized soundtrack/SFX work completely offline on Web PWA, Desktop (Tauri 2), Mobile (Android / iOS), and **Android TV**.
 
 ---
 
@@ -129,7 +130,8 @@ Prebuilt installers for **macOS** (`aarch64` / `x86_64` `.dmg`), **Windows** (NS
 
 The mobile apps share `src-tauri/` and the exact same frontend:
 
-- **Android**: Build a debug `.apk` with `npm run android:build -- --debug --apk` or download the artifact from GitHub Actions (`mobile.yml`). See [`docs/ANDROID.md`](./docs/ANDROID.md).
+- **Android Phone**: Download the slim arm64 release APK (`*_android-phone-arm64.apk`) from [GitHub Releases](https://github.com/BrainEno/lynch-match/releases/latest), or build locally (see [`docs/ANDROID.md`](./docs/ANDROID.md)).
+- **Android TV (Dedicated Edition)**: Download the separate lightweight TV APK (`*_android-tv.apk`, ~7 MB, compatible with ARMv7 & ARM64 TV boxes) from [GitHub Releases](https://github.com/BrainEno/lynch-match/releases/latest) and sideload via USB or ADB. Supports D-pad navigation, Left/Right volume sliders, Exit Game button, and Android TV Leanback banner.
 - **iOS**: Sideload to your own iPhone using Xcode and a free Personal Team Apple ID (`npx tauri ios init && npx tauri ios build --open`). Free-account signatures expire after 7 days.
 
 ---
@@ -140,7 +142,7 @@ The mobile apps share `src-tauri/` and the exact same frontend:
 npm test
 ```
 
-Currently **26 test files / 206 passing tests** (as of `v1.0.1`), covering:
+Currently **29 test files / 224 passing tests** (as of `v1.2.0`), covering:
 - Constructive board generation & step-by-step solvability replay across all 50 levels and 30 days of daily seeds
 - Tactical systems: Dream Contracts, Causal Chains, Lucid Dream, Déjà Vu preview, Boss seals, and 10 companion talents
 - Portrait transposition layout math and gravity remapping
@@ -173,7 +175,9 @@ src/
 ├── storage.ts       localStorage persistence & migrations
 ├── audio.ts         Real-time Web Audio synth soundtrack & SFX
 ├── data/            136 characters, 10 universes, 43 sprites, economy, companions
-└── __tests__/       26 test files (206 passing tests)
+├── tvMode.ts        Android TV detection & fast D-pad spatial navigator
+├── tv.css           Android TV 1080p layout & focus ring styles
+└── __tests__/       29 test files (224 passing tests)
 ```
 
 ---
