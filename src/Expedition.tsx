@@ -38,6 +38,7 @@ import {
   type Pt,
 } from './game';
 import { getLang } from './i18n';
+import { isTvMode } from './tvMode';
 import { SettingsPanel } from './SettingsPanel';
 import { ShareCard } from './ShareCard';
 import { addCredits, addRecent, recordExpeditionRelic, recordExpeditionResult, type Save } from './storage';
@@ -214,7 +215,17 @@ export function Expedition({
     audio.setMood(mood);
   }, [phase, dark, expUrgent, expFlow]);
 
+  const tvMode = useMemo(() => isTvMode(), []);
+
   useLayoutEffect(() => {
+    if (tvMode) {
+      const vw = window.innerWidth || 1280;
+      const vh = window.innerHeight || 720;
+      setStageArea({ w: Math.max(640, vw - 24), h: Math.max(320, vh - 190) });
+      return;
+    }
+    let lastVw = window.innerWidth;
+    let lastVh = window.innerHeight;
     const sync = () => {
       const el = stageRef.current;
       let nextW: number;
@@ -235,15 +246,28 @@ export function Expedition({
       );
     };
     sync();
-    const el = stageRef.current;
-    const ro = el && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null;
-    if (el) ro?.observe(el);
-    window.addEventListener('resize', sync);
-    return () => {
-      ro?.disconnect();
-      window.removeEventListener('resize', sync);
+    let raf = 0;
+    const onWinResize = () => {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      // 仅在窗口真实大幅缩放或旋转横竖屏时重新计算，彻底杜绝消除/连击/提示变动引起棋盘卡片缩放抖动
+      if (Math.abs(vw - lastVw) < 24 && Math.abs(vh - lastVh) < 64) return;
+      lastVw = vw;
+      lastVh = vh;
+      if (raf) cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        sync();
+      });
     };
-  }, [phase, nightIdx, talismans.length]);
+    window.addEventListener('resize', onWinResize);
+    window.addEventListener('orientationchange', onWinResize);
+    return () => {
+      window.removeEventListener('resize', onWinResize);
+      window.removeEventListener('orientationchange', onWinResize);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [tvMode, phase, nightIdx]);
 
   const showToast = useCallback((msg: string) => {
     setNotice(msg);
@@ -991,6 +1015,8 @@ export function Expedition({
                         (isCorrupt ? ' corrupt' : '')
                       }
                       style={{ ['--c' as string]: ch ? UNI[ch.u].color : '#c8283a' }}
+                      data-tile-x={Math.round(boardGeo.padX + vc * boardGeo.pw)}
+                      data-tile-y={Math.round(boardGeo.padY + vr * boardGeo.ph)}
                       onClick={() => handleTileClick(r, c)}
                       onMouseEnter={() => vis && setHoverId(cell.t)}
                       onMouseLeave={() => setHoverId((cur) => (cur === cell.t ? null : cur))}

@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const css = readFileSync(resolve(__dirname, '../index.css'), 'utf8');
+const tvCss = readFileSync(resolve(__dirname, '../tv.css'), 'utf8');
 const expeditionTsx = readFileSync(resolve(__dirname, '../Expedition.tsx'), 'utf8');
 const gameTsx = readFileSync(resolve(__dirname, '../Game.tsx'), 'utf8');
 
@@ -38,11 +39,18 @@ describe('board layout stability: zero resize jitter across gameplay modes', () 
     expect(expeditionTsx).toContain('el.offsetHeight');
     expect(expeditionTsx).not.toContain('el.clientWidth');
     expect(expeditionTsx).not.toContain('el.clientHeight');
+    expect(expeditionTsx).not.toContain('new ResizeObserver');
   });
 
-  it('Main Link-Match (Game): .hud never wraps and dynamic overlays stay out of flex flow', () => {
+  it('Main Link-Match (Game): .hud never wraps, fitted boards hide scrollbars, and VFX cannot trigger reflow', () => {
     const hudRule = extractRule('.hud');
     expect(hudRule).toContain('flex-wrap: nowrap');
+
+    const fittedAreaRule = extractRule('.board-area.is-fitted');
+    expect(fittedAreaRule).toContain('overflow: hidden');
+
+    const vfxLayerRule = extractRule('.vfx-layer');
+    expect(vfxLayerRule).toContain('overflow: hidden');
 
     const dockSelRule = extractRule('.dock-sel-pill');
     expect(dockSelRule).toContain('position: absolute');
@@ -61,6 +69,13 @@ describe('board layout stability: zero resize jitter across gameplay modes', () 
     expect(gameTsx).toContain('el.offsetWidth');
     expect(gameTsx).toContain('el.offsetHeight');
     expect(gameTsx).not.toContain('new ResizeObserver');
+  });
+
+  it('Android TV mode: disables CSS scale transforms and board shake animations across Link-Match & Expedition', () => {
+    expect(tvCss).toContain('scale: none !important');
+    expect(tvCss).toContain('transform: none !important');
+    expect(tvCss).toContain('html.tv-mode .board.is-bump');
+    expect(tvCss).toContain('html.tv-mode .exp-tile.sel');
   });
 
   it('Memory: .memory-peek-banner floats over .memory-stage so board never shifts on peek end', () => {

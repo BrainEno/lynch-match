@@ -163,21 +163,46 @@ html.tv-mode.theme-red-room .tv-vol-val {
   color: #ffd27d;
 }
 
-/* Board tile TV focus: NO scale transform so zero visual jitter when gliding rapidly! */
+/* Board tile TV focus & selection: NO scale/transform or board shake so zero visual jitter! */
+html.tv-mode .board.is-bump,
+html.tv-mode .board.penalty-flash {
+  animation: none !important;
+  transform: none !important;
+}
+
+html.tv-mode .tile,
+html.tv-mode .tile:hover,
+html.tv-mode .tile:active,
+html.tv-mode .tile.sel,
 html.tv-mode .tile:focus,
-html.tv-mode .tile.tv-focused {
+html.tv-mode .tile.tv-focused,
+html.tv-mode .exp-tile,
+html.tv-mode .exp-tile:hover,
+html.tv-mode .exp-tile:active,
+html.tv-mode .exp-tile.sel,
+html.tv-mode .exp-tile:focus,
+html.tv-mode .exp-tile.tv-focused {
+  scale: none !important;
+  transform: none !important;
+}
+
+html.tv-mode .tile:focus,
+html.tv-mode .tile.tv-focused,
+html.tv-mode .exp-tile:focus,
+html.tv-mode .exp-tile.tv-focused {
   outline: 4px solid #ffd27d !important;
   outline-offset: -1px !important;
   box-shadow: 0 0 0 3px #c41e1e !important;
-  transform: none !important;
   z-index: 50 !important;
 }
 
-html.tv-mode .tile.sel {
+html.tv-mode .tile.sel,
+html.tv-mode .exp-tile.sel {
   outline: 4px solid #c41e1e !important;
   outline-offset: -1px !important;
 }
-html.tv-mode .tile.sel.tv-focused {
+html.tv-mode .tile.sel.tv-focused,
+html.tv-mode .exp-tile.sel.tv-focused {
   outline: 4px solid #ffd27d !important;
   box-shadow: 0 0 0 4px #c41e1e !important;
 }

@@ -613,7 +613,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
     }
     return best;
   }, [tvMode, portraitGeo, area.w, area.h, cols, rows, isCompact, transposed]);
-  const size = fit;
+  const size = tvMode || settings.auto ? fit : Math.max(36, Math.min(116, settings.cardSize));
   const G = useMemo(
     () => (!tvMode && portraitGeo ? portraitGeo : calcSizedBoardGeo(cols, rows, size, isCompact, transposed)),
     [tvMode, portraitGeo, cols, rows, size, isCompact, transposed],
@@ -1102,7 +1102,15 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           mistakes: x.mistakes + 1,
           timeLeft: Math.max(0, x.timeLeft - pen),
         }));
-        setNotice(mistakeStreakRef.current > 1 ? `连续失误 ×${mistakeStreakRef.current} · −${pen} 秒` : `错误连接 · −${pen} 秒`);
+        setNotice(
+          en
+            ? mistakeStreakRef.current > 1
+              ? `Miss Streak ×${mistakeStreakRef.current} · −${pen}s`
+              : `Invalid Link · −${pen}s`
+            : mistakeStreakRef.current > 1
+              ? `连续失误 ×${mistakeStreakRef.current} · −${pen} 秒`
+              : `错误连接 · −${pen} 秒`,
+        );
         later(() => setNotice(null), 1200);
         return;
       }
@@ -1125,7 +1133,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         setSel(null);
         audio.sealBlocked();
         buzz([20, 30, 20]);
-        setNotice('红幕封印 · 需 3 连击 / 因果连锁 / 清醒梦解封');
+        setNotice(en ? 'Red Curtain Seal · Requires 3× Combo, Causal Chain, or Lucid Moment' : '红幕封印 · 需 3 连击 / 因果连锁 / 清醒梦解封');
         later(() => setNotice(null), 1800);
         return;
       }
@@ -1200,7 +1208,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
             setFreshIds(wave.spawnedIds);
             later(() => setFreshIds([]), 2600);
             audio.shuffle();
-            setNotice(`❖ 红幕增援 · +${wave.pairsAdded} 对新面孔涌入（+${waveTimeBonus}s）`);
+            setNotice(en ? `❖ Red Curtain Wave · +${wave.pairsAdded} New Pairs (+${waveTimeBonus}s)` : `❖ 红幕增援 · +${wave.pairsAdded} 对新面孔涌入（+${waveTimeBonus}s）`);
             later(() => setNotice(null), 2200);
           }
         }
@@ -1234,18 +1242,18 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
             nextLucidCharge = 0;
             nextLucidLeft = LUCID_DURATION_SEC;
             audio.lucid();
-            setNotice(`✦ 清醒梦时刻 · 时间静止 ${LUCID_DURATION_SEC} 秒 · 允许 3 拐弯！`);
+            setNotice(en ? `✦ Lucid Moment · Timer Frozen ${LUCID_DURATION_SEC}s · 3-Turn Links!` : `✦ 清醒梦时刻 · 时间静止 ${LUCID_DURATION_SEC} 秒 · 允许 3 拐弯！`);
             later(() => setNotice(null), 2400);
           } else {
-            setNotice(`⚡ 因果连锁 ×${nextCausalChain} · +${causalScore} 分 · +${causalTime}s`);
+            setNotice(en ? `⚡ Causal Chain ×${nextCausalChain} · +${causalScore} · +${causalTime}s` : `⚡ 因果连锁 ×${nextCausalChain} · +${causalScore} 分 · +${causalTime}s`);
             later(() => setNotice(null), 1500);
           }
         } else {
-          setNotice(`⚡ 清醒因果 ×${nextCausalChain} · +${causalScore} 分`);
+          setNotice(en ? `⚡ Lucid Chain ×${nextCausalChain} · +${causalScore}` : `⚡ 清醒因果 ×${nextCausalChain} · +${causalScore} 分`);
           later(() => setNotice(null), 1400);
         }
       } else if (sealsShattered) {
-        setNotice('红幕封印瓦解！');
+        setNotice(en ? 'Red Curtain Seals Shattered!' : '红幕封印瓦解！');
         later(() => setNotice(null), 1600);
       }
 
@@ -1328,8 +1336,8 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       ]);
       later(() => setVfx((list) => list.filter((it) => it.key !== vk)), 950);
 
-      // 高连击 / 共鸣 / 因果微震动
-      if (!settingsRef.current.reduceMotion && (combo >= 3 || isCausal || res?.triggered || rescuedCorrupt > 0)) {
+      // 高连击 / 共鸣 / 因果微震动（TV 端完全禁用，杜绝大屏抖动感）
+      if (!tvMode && !settingsRef.current.reduceMotion && (combo >= 3 || isCausal || res?.triggered || rescuedCorrupt > 0)) {
         setBoardBump(true);
         later(() => setBoardBump(false), 180);
       }
@@ -1353,16 +1361,16 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         setRescueFlash(true);
         later(() => setRescueFlash(false), 720);
         setNoticeTone('reward');
-        setNotice(`✦ 限时净化成功！+${rescueScore} 分 · +${rescueTime} 秒`);
+        setNotice(en ? `✦ Corrupted Tile Purged! +${rescueScore} · +${rescueTime}s` : `✦ 限时净化成功！+${rescueScore} 分 · +${rescueTime} 秒`);
         later(() => {
           setNotice(null);
           setNoticeTone('default');
         }, 2200);
-        petSay(`太棒了！限时净化 +${rescueTime} 秒！`, 'happy', 2400);
+        petSay(en ? `Nice! Purged for +${rescueTime}s!` : `太棒了！限时净化 +${rescueTime} 秒！`, 'happy', 2400);
       } else if (bonusHint > 0) {
-        petSay(`同行天赋触发 · 提示 +1！`, 'happy', 2200);
+        petSay(en ? 'Companion Perk · +1 Hint!' : `同行天赋触发 · 提示 +1！`, 'happy', 2200);
       } else if (combo >= 4 && combo % 2 === 0) {
-        petSay(`漂亮！连击 ×${Math.min(combo, comboCap)}！`, 'happy', 1800);
+        petSay(en ? `Sweet! Combo ×${Math.min(combo, comboCap)}!` : `漂亮！连击 ×${Math.min(combo, comboCap)}！`, 'happy', 1800);
       }
       const next: Run = {
         ...r,
@@ -1419,7 +1427,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
     if (phase !== 'play' || run.coffee <= 0) return;
     const sec = companionPerkRef.current?.coffeeSeconds ?? 20;
     audio.coffee();
-    setNotice(`一杯好咖啡，+${sec} 秒`);
+    setNotice(en ? `Damn Fine Coffee · +${sec}s` : `一杯好咖啡，+${sec} 秒`);
     later(() => setNotice(null), 1600);
     setRun((r) => ({ ...r, coffee: r.coffee - 1, timeLeft: r.timeLeft + sec }));
   };
@@ -1595,33 +1603,39 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       </div>
       {mobilePortrait && phase === 'play' && (run.combo > 1 || causalChain > 0) && (
         <div className="mobile-streak-ribbon" aria-hidden="true">
-          {causalChain > 0 && <span className="causal-pill">⚡ 因果 ×{causalChain}</span>}
-          {run.combo > 1 && <span className="combo">连击 ×{Math.min(run.combo, effectiveComboCap)}</span>}
+          {causalChain > 0 && <span className="causal-pill">{en ? `⚡ Chain ×${causalChain}` : `⚡ 因果 ×${causalChain}`}</span>}
+          {run.combo > 1 && <span className="combo">{en ? `Combo ×${Math.min(run.combo, effectiveComboCap)}` : `连击 ×${Math.min(run.combo, effectiveComboCap)}`}</span>}
         </div>
       )}
       {!isDaily && levelId === 1 && phase === 'play' && run.pairsDone < 3 && (
         <div className="l1-coach" role="status">
-          {run.pairsDone === 0 && '上手提示：点两张相同的面孔（最多拐 2 个弯）即可消除；出错会扣时。'}
-          {run.pairsDone === 1 && '干得好！连续消除维持连击并回补时间。点右上角 ⚙ 设置可调音量与「红房间」暗色主题。'}
-          {run.pairsDone === 2 && '再消一对即可感受【因果连锁】——打通新通路会充能触发清醒梦停表！'}
+          {run.pairsDone === 0 && (en ? 'Tip: Connect two matching faces (up to 2 turns) to clear them. Misses cost time.' : '上手提示：点两张相同的面孔（最多拐 2 个弯）即可消除；出错会扣时。')}
+          {run.pairsDone === 1 && (en ? 'Nice! Keep matching fast to build combos and earn bonus time. Open ⚙ Settings for audio & Red Room Dark Mode.' : '干得好！连续消除维持连击并回补时间。点右上角 ⚙ 设置可调音量与「红房间」暗色主题。')}
+          {run.pairsDone === 2 && (en ? 'Clear one more pair to trigger Causal Chains — opening new paths charges Lucid Moment!' : '再消一对即可感受【因果连锁】——打通新通路会充能触发清醒梦停表！')}
         </div>
       )}
       {showSettings && (
         <div className="pop">
           <div className="pop-head">
-            <span>游戏设置{phase === 'pause' ? '（已自动暂停）' : ''}</span>
+            <span>{en ? `Settings${phase === 'pause' ? ' (Paused)' : ''}` : `游戏设置${phase === 'pause' ? '（已自动暂停）' : ''}`}</span>
             <button type="button" className="btn sm" onClick={() => { audio.uiClick(); setShowSettings(false); }}>
-              完成
+              {en ? 'Done' : '完成'}
             </button>
           </div>
           <SettingsPanel profile={profile} onProfile={onProfile} currentSize={size} />
         </div>
       )}
-      {dark && <div className="darkbanner">— 停 电 —</div>}
-      {lucidLeft > 0 && <div className="lucidbanner">✦ 清 醒 梦 · 时间静止 · 允许 3 拐弯 ({Math.ceil(lucidLeft)}s)</div>}
+      {dark && <div className="darkbanner">{en ? '— BLACKOUT —' : '— 停 电 —'}</div>}
+      {lucidLeft > 0 && (
+        <div className="lucidbanner">
+          {en
+            ? `✦ LUCID MOMENT · Timer Frozen · 3-Turn Links (${Math.ceil(lucidLeft)}s)`
+            : `✦ 清 醒 梦 · 时间静止 · 允许 3 拐弯 (${Math.ceil(lucidLeft)}s)`}
+        </div>
+      )}
       {notice && <div className={`notice${noticeTone !== 'default' ? ` is-${noticeTone}` : ''}`}>{notice}</div>}
 
-      <div className="board-area" ref={areaRef}>
+      <div className={'board-area' + (G.W <= area.w + 2 && G.H <= area.h + 2 ? ' is-fitted' : '')} ref={areaRef}>
         <div
           className={[
             'board',
@@ -1636,6 +1650,9 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
             .filter(Boolean)
             .join(' ')}
           style={{ width: G.W, height: G.H }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget && sel !== null) setSel(null);
+          }}
         >
           {cells.map(({ tile, r, c }) => {
             const [vr, vc] = projectCell(r, c, G.transposed);

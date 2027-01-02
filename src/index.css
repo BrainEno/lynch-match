@@ -479,6 +479,9 @@ html.theme-red-room .fx-vig.fx-on {
   position: relative; z-index: 2; flex: 1; min-height: 0; overflow: auto; display: flex;
   padding: 10px; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
 }
+.board-area.is-fitted {
+  overflow: hidden;
+}
 .scroll-hint {
   position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 7;
   text-align: center; padding: 3px 10px;
@@ -5102,7 +5105,7 @@ html.theme-red-room .companion-skin-chip.on {
   inset: 0;
   pointer-events: none;
   z-index: 25;
-  overflow: visible;
+  overflow: hidden;
 }
 .vfx-float {
   position: absolute;

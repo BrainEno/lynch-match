@@ -110,7 +110,7 @@ function stepRangeInput(input: HTMLInputElement, deltaSign: -1 | 1): void {
  * Zero getComputedStyle / zero getBoundingClientRect reflows!
  */
 function findNextBoardTile(current: HTMLElement, dir: Dir): HTMLElement | null {
-  const board = current.closest('.board');
+  const board = current.closest('.board, .exp-board');
   if (!board) return null;
   const tiles = board.querySelectorAll<HTMLElement>('button.tile:not([disabled])');
   if (tiles.length === 0) return null;
@@ -248,7 +248,7 @@ export function initTvNavigation(): () => void {
 
     // Fast path when a matched tile just disappeared from the board
     if (!scopeChanged && lastWasTile && lastCoord) {
-      const boardTiles = scope.querySelectorAll<HTMLElement>('.board button.tile:not([disabled])');
+      const boardTiles = scope.querySelectorAll<HTMLElement>('.board button.tile:not([disabled]), .exp-board button.tile:not([disabled])');
       if (boardTiles.length > 0) {
         let nearest = boardTiles[0];
         let minDist = Infinity;
