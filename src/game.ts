@@ -254,6 +254,38 @@ export function diagnoseBlockedLink(g: Grid, a: Pt, b: Pt, maxTurns = 2): Blocke
   };
 }
 
+export interface OnboardingPair {
+  a: Pt;
+  b: Pt;
+  /** 填充坐标系 (1..R, 1..C) 下的连线拐点 */
+  path: Pt[];
+  turns: number;
+}
+
+/**
+ * 为首局可视化新手引导挑选最具教学意义的可消除对子：
+ * 优先挑选 1 拐弯（最直观演示“可拐弯连线”规则），其次 2 拐弯，最后 0 拐弯直线；
+ * 同优先级下选曼哈顿距离最近的一对，便于玩家在 3 秒内一眼看清。
+ */
+export function findOnboardingPair(g: Grid, maxTurns = 2): OnboardingPair | null {
+  const moves = allMoves(g, maxTurns);
+  let best: OnboardingPair | null = null;
+  let bestRank = Infinity;
+  for (const [a, b] of moves) {
+    const path = findPath(g, a, b, maxTurns);
+    if (!path || path.length < 2) continue;
+    const turns = Math.max(0, path.length - 2);
+    const tier = turns === 1 ? 0 : turns === 2 ? 1 : 2;
+    const dist = Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
+    const rank = tier * 1000 + dist;
+    if (rank < bestRank) {
+      bestRank = rank;
+      best = { a, b, path, turns };
+    }
+  }
+  return best;
+}
+
 export function allMoves(g: Grid, maxTurns = 2): [Pt, Pt][] {
   const groups = new Map<string, Pt[]>();
   g.forEach((row, r) =>

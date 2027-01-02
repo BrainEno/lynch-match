@@ -28,6 +28,7 @@ import {
   diagnoseBlockedLink,
   findHint,
   findMove,
+  findOnboardingPair,
   findPath,
   guestUniverses,
   reveal,
@@ -214,6 +215,7 @@ interface TileProps {
   warn: boolean;
   shake: boolean;
   blocked: boolean;
+  guideStep?: 1 | 2;
   dejaReveal: boolean;
   dejaShift: boolean;
   masked: boolean;
@@ -237,6 +239,7 @@ const TileView = memo(function TileView({
   warn,
   shake,
   blocked,
+  guideStep,
   dejaReveal,
   dejaShift,
   masked,
@@ -258,6 +261,7 @@ const TileView = memo(function TileView({
     warn && 'warn',
     shake && 'shake',
     blocked && 'blocked',
+    guideStep && 'guide-target',
     tile.veil && 'veil',
     tile.sealed && 'sealed',
     tile.sealed && sealReady && 'seal-ready',
@@ -308,6 +312,11 @@ const TileView = memo(function TileView({
       {corruptSec !== undefined && !tile.veil && (
         <span className="corrupt-badge" aria-label={`红幕腐化剩余 ${Math.ceil(corruptSec)} 秒`}>
           ⏳{Math.ceil(corruptSec)}
+        </span>
+      )}
+      {guideStep && !tile.veil && (
+        <span className="guide-badge" aria-hidden="true">
+          {guideStep}
         </span>
       )}
     </button>
@@ -633,6 +642,38 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   const shuffleBtnRef = useRef<HTMLButtonElement>(null);
   const coffeeBtnRef = useRef<HTMLButtonElement>(null);
 
+  // 首局 3 秒可视化新手引导：首次游玩尚未完成第 1 对连消时，直接在棋盘高亮推荐对子与金色虚线通路
+  const [guideDismissed, setGuideDismissed] = useState(false);
+  const firstLinkSeen = (profile.tutorialSeen ?? []).includes('first_link');
+  const onboardingActive = phase === 'play' && !resume && !firstLinkSeen && !guideDismissed && run.pairsDone === 0;
+  const onboardingActiveRef = useRef(onboardingActive);
+  onboardingActiveRef.current = onboardingActive;
+  const markFirstLinkSeen = useCallback(() => {
+    setGuideDismissed(true);
+    onProfile((p) => {
+      const seen = p.tutorialSeen ?? [];
+      if (seen.includes('first_link')) return p;
+      return { ...p, tutorialSeen: [...seen, 'first_link'] };
+    });
+  }, [onProfile]);
+  const guideMove = useMemo(
+    () => (onboardingActive ? findOnboardingPair(run.grid, (run.lucidLeft ?? 0) > 0 ? 3 : 2) : null),
+    [onboardingActive, run.grid, run.lucidLeft],
+  );
+  const guideAId = guideMove ? run.grid[guideMove.a[0]]?.[guideMove.a[1]]?.id ?? null : null;
+  const guideBId = guideMove ? run.grid[guideMove.b[0]]?.[guideMove.b[1]]?.id ?? null : null;
+  const guideBoltPts = useMemo(() => {
+    if (!guideMove) return null;
+    return guideMove.path
+      .map(([pr, pc]) => {
+        const [vpr, vpc] = projectPathPoint(pr, pc, G.transposed);
+        const x = vpc === 0 ? G.padX * 0.45 : vpc === G.vCols + 1 ? G.W - G.padX * 0.45 : G.padX + (vpc - 1) * G.pw + G.w / 2;
+        const y = vpr === 0 ? G.padY * 0.45 : vpr === G.vRows + 1 ? G.H - G.padY * 0.45 : G.padY + (vpr - 1) * G.ph + G.h / 2;
+        return `${x},${y}`;
+      })
+      .join(' ');
+  }, [guideMove, G]);
+
   /* ----- 计时与机制 ----- */
   useEffect(() => {
     if (phase !== 'play') return;
@@ -708,8 +749,8 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         };
       });
 
-      // 红房间凝视：长时间未消除触发预警闪烁 → 犹豫停电并扣时（清醒梦停表期间不计）
-      if ((runRef.current.lucidLeft ?? 0) <= 0) {
+      // 红房间凝视：长时间未消除触发预警闪烁 → 犹豫停电并扣时（清醒梦停表或首局引导期间不计）
+      if ((runRef.current.lucidLeft ?? 0) <= 0 && !onboardingActiveRef.current) {
         idleAcc.current += 0.25;
         if (idleAcc.current >= HESITATION_WARN_SEC && !idleWarned.current) {
           idleWarned.current = true;
@@ -1207,6 +1248,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       const combo = now - lastMatch.current < comboWin || lucidActive ? r.combo + 1 : 1;
       lastMatch.current = now;
       setComboBarKey((k) => k + 1);
+      if (onboardingActiveRef.current) markFirstLinkSeen();
       audio.match(combo);
       buzz(combo >= 4 || isCausal ? [10, 20, 18] : 12);
 
@@ -1650,11 +1692,42 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           )}
         </div>
       )}
-      {!isDaily && levelId === 1 && phase === 'play' && run.pairsDone < 3 && (
+      {((onboardingActive && guideMove) || (!isDaily && levelId === 1 && (profile.stars[1] ?? 0) === 0 && phase === 'play' && run.pairsDone > 0 && run.pairsDone < 3)) && (
         <div className="l1-coach" role="status">
-          {run.pairsDone === 0 && (en ? 'Tip: Connect two matching faces (up to 2 turns) to clear them. Misses cost time.' : '上手提示：点两张相同的面孔（最多拐 2 个弯）即可消除；出错会扣时。')}
-          {run.pairsDone === 1 && (en ? 'Nice! Keep matching fast to build combos and earn bonus time. Open ⚙ Settings for audio & Red Room Dark Mode.' : '干得好！连续消除维持连击并回补时间。点右上角 ⚙ 设置可调音量与「红房间」暗色主题。')}
-          {run.pairsDone === 2 && (en ? 'Clear one more pair to trigger Causal Chains — opening new paths charges Lucid Moment!' : '再消一对即可感受【因果连锁】——打通新通路会充能触发清醒梦停表！')}
+          {onboardingActive && guideMove ? (
+            <>
+              {sel === guideAId || sel === guideBId
+                ? en
+                  ? tvMode
+                    ? '② Select the linked twin along the gold line to clear!'
+                    : '② Tap the linked twin along the gold line to clear!'
+                  : tvMode
+                    ? '② 移至金色虚线另一端按确认，完成首次连消！'
+                    : '② 再点金色虚线另一端的相同面孔，完成首次消除！'
+                : en
+                  ? tvMode
+                    ? '① Select card 1 (gold border) · Match identical faces in ≤2 turns'
+                    : '① Tap card 1 (gold border) · Match identical faces in ≤2 turns'
+                  : tvMode
+                    ? '① 方向键移至金色 ① 号牌按确认 · 同脸最多拐 2 弯即可连消'
+                    : '① 点选金色 ① 号牌 · 同脸最多拐 2 弯即可连消'}
+              <button
+                type="button"
+                className="l1-coach-skip"
+                onClick={() => {
+                  audio.uiClick();
+                  markFirstLinkSeen();
+                }}
+              >
+                {en ? 'Skip' : '跳过'}
+              </button>
+            </>
+          ) : (
+            <>
+              {run.pairsDone === 1 && (en ? 'Nice! Keep matching fast to build combos and earn bonus time. Open ⚙ Settings for audio & Red Room Dark Mode.' : '干得好！连续消除维持连击并回补时间。点右上角 ⚙ 设置可调音量与「红房间」暗色主题。')}
+              {run.pairsDone === 2 && (en ? 'Clear one more pair to trigger Causal Chains — opening new paths charges Lucid Moment!' : '再消一对即可感受【因果连锁】——打通新通路会充能触发清醒梦停表！')}
+            </>
+          )}
         </div>
       )}
       {showSettings && (
@@ -1712,6 +1785,23 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                 warn={warnIds.includes(tile.id)}
                 shake={shakeIds.includes(tile.id)}
                 blocked={blockedIds.includes(tile.id)}
+                guideStep={
+                  guideAId !== null && guideBId !== null
+                    ? sel === guideAId
+                      ? tile.id === guideBId
+                        ? 2
+                        : undefined
+                      : sel === guideBId
+                        ? tile.id === guideAId
+                          ? 2
+                          : undefined
+                        : tile.id === guideAId
+                          ? 1
+                          : tile.id === guideBId
+                            ? 2
+                            : undefined
+                    : undefined
+                }
                 dejaReveal={dejaVu.revealSet.has(tile.id)}
                 dejaShift={dejaVu.shiftSet.has(tile.id)}
                 masked={maskedIds.includes(tile.id)}
@@ -1778,6 +1868,22 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                 points={blockedBolt.pts}
                 stroke="#ff6b6b"
                 strokeWidth="2.4"
+                strokeDasharray="7 6"
+              />
+            </svg>
+          )}
+          {guideBoltPts && (
+            <svg className="bolt-layer is-guide" width={G.W} height={G.H} aria-hidden="true">
+              <polyline
+                points={guideBoltPts}
+                stroke="rgba(255, 210, 125, 0.34)"
+                strokeWidth="8"
+                strokeDasharray="7 6"
+              />
+              <polyline
+                points={guideBoltPts}
+                stroke="#ffd27d"
+                strokeWidth="2.6"
                 strokeDasharray="7 6"
               />
             </svg>

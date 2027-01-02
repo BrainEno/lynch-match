@@ -63,6 +63,10 @@ describe('board layout stability: zero resize jitter across gameplay modes', () 
     const coachRule = extractRule('.l1-coach');
     expect(coachRule).toContain('position: absolute');
 
+    const guideTargetRule = extractRule('.tile.guide-target');
+    expect(guideTargetRule).not.toContain('scale');
+    expect(guideTargetRule).not.toContain('transform');
+
     const streakRule = extractRule('.mobile-streak-ribbon');
     expect(streakRule).toContain('position: absolute');
 

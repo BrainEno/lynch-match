@@ -185,6 +185,10 @@ html.tv-mode .exp-tile.tv-focused {
   scale: none !important;
   transform: none !important;
 }
+html.tv-mode .tile.guide-target {
+  animation: none !important;
+  box-shadow: inset 0 0 0 3px #ffd27d, 0 0 12px rgba(245, 180, 56, 0.65) !important;
+}
 
 html.tv-mode .tile:focus,
 html.tv-mode .tile.tv-focused,

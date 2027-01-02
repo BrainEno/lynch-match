@@ -12,6 +12,7 @@ import {
   diagnoseBlockedLink,
   findHint,
   findMove,
+  findOnboardingPair,
   findPath,
   guestCount,
   guestUniverses,
@@ -223,5 +224,37 @@ describe('阻挡路径诊断 (diagnoseBlockedLink)', () => {
     expect(hint.reason).toBe('turns');
     expect(hint.blockerIds).toEqual([]);
     expect(hint.path.length).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe('首局可视化新手引导选对 (findOnboardingPair)', () => {
+  const mk = (id: number, t: string, wall = false) => (wall ? { id, t, veil: false, wall: true } : { id, t, veil: false });
+
+  it('同时存在 0 折直线与 1 折拐弯可消对子时，优先选 1 折以直观演示拐弯规则', () => {
+    // (0,0)-(0,1) 为 0 折直线；(1,0)-(2,1) 经空位 (2,0) 为 1 折拐弯
+    const g: Grid = [
+      [mk(1, 'a'), mk(2, 'a'), mk(3, 'c')],
+      [mk(4, 'b'), mk(5, 'd'), mk(6, 'e')],
+      [null, mk(7, 'b'), mk(8, 'f')],
+    ];
+    const pick = findOnboardingPair(g, 2);
+    expect(pick).not.toBeNull();
+    expect(pick!.turns).toBe(1);
+    expect(g[pick!.a[0]][pick!.a[1]]!.t).toBe('b');
+    expect(g[pick!.b[0]][pick!.b[1]]!.t).toBe('b');
+  });
+
+  it('仅存在直线可消对子时回退返回该直线对子，无解棋盘返回 null', () => {
+    const g: Grid = [
+      [mk(1, 'a'), mk(2, 'a')],
+    ];
+    const pick = findOnboardingPair(g, 2);
+    expect(pick).not.toBeNull();
+    expect(pick!.turns).toBe(0);
+
+    const dead: Grid = [
+      [mk(1, 'a'), mk(2, 'b')],
+    ];
+    expect(findOnboardingPair(dead, 2)).toBeNull();
   });
 });
