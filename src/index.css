@@ -979,10 +979,87 @@ input[type=range] { accent-color: var(--vermilion); width: 120px; }
 
 .memory-peek-banner {
   position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 20;
-  padding: 5px 14px; font-size: .78rem; font-weight: 600; letter-spacing: .22em;
+  padding: 5px 14px 8px; font-size: .78rem; font-weight: 600; letter-spacing: .22em;
   color: var(--paper-card); background: var(--vermilion);
   box-shadow: 0 4px 12px rgba(20, 18, 16, 0.28);
   white-space: nowrap;
+  overflow: hidden;
+  border: none;
+  cursor: pointer;
+}
+.memory-peek-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.25);
+  pointer-events: none;
+}
+.memory-peek-bar > i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #ffd27d;
+  transform-origin: left center;
+  animation: comboDecay linear forwards;
+}
+.mem-charge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(217, 155, 38, 0.42);
+  background: rgba(217, 155, 38, 0.12);
+  font-size: .72rem;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.mem-charge-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.mem-charge-pips > i {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(140, 90, 8, 0.24);
+  transition: background .18s ease;
+}
+.mem-charge-pips > i.on {
+  background: #d99b26;
+  box-shadow: 0 0 4px rgba(217, 155, 38, 0.7);
+}
+.mem-shift-warn {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(220, 38, 38, 0.45);
+  background: rgba(220, 38, 38, 0.12);
+  color: var(--vermilion);
+  font-size: .72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+html.theme-red-room .mem-charge-pill {
+  color: #ffe8c8;
+  background: rgba(255, 210, 125, 0.12);
+  border-color: rgba(255, 210, 125, 0.35);
+}
+html.theme-red-room .mem-charge-pips > i {
+  background: rgba(255, 232, 200, 0.22);
+}
+html.theme-red-room .mem-charge-pips > i.on {
+  background: #ffd27d;
+}
+html.theme-red-room .mem-shift-warn {
+  color: #ff8c8c;
+  background: rgba(220, 38, 38, 0.22);
+  border-color: rgba(255, 110, 110, 0.45);
 }
 .memory-match-name {
   font-family: var(--serif); font-size: .92rem; font-weight: 700; letter-spacing: .14em; color: var(--ink);
@@ -1021,6 +1098,10 @@ input[type=range] { accent-color: var(--vermilion); width: 120px; }
   .mcard:not(.up):not(:disabled):hover .mcard-face { box-shadow: 4px 4px 0 var(--ink); }
 }
 .mcard.matched .mcard-face { border: 2px solid var(--sage); box-shadow: 2px 2px 0 rgba(30, 107, 72, 0.28); }
+.mcard.mismatch .mcard-front {
+  border: 2px solid #ef4444;
+  box-shadow: inset 0 0 0 2px rgba(239, 68, 68, 0.72), 0 0 10px rgba(220, 38, 38, 0.38);
+}
 .memory-footnote { color: var(--muted); margin-top: 4px; }
 .memory-result { max-width: 560px; margin: auto; }
 

@@ -9,7 +9,7 @@ import {
 import { CHARACTER_QUOTES } from '../data/quotes';
 import { evaluateStoryTapes, STORY_TAPES } from '../data/storyTapes';
 import { DOSSIER_CLUES } from '../dossier/clues';
-import { buildMemoryDeck, cardsMatch, rushSecondsFor, targetGroupsFor } from '../Memory';
+import { buildMemoryDeck, calcMemoryPeekMs, cardsMatch, nextMemoryCharge, rushSecondsFor, targetGroupsFor } from '../Memory';
 import { defaultSave, markTapeRead, normalizeSave, recordExpeditionRelic, recordExpeditionResult } from '../storage';
 
 describe('archive-integrity: 136 角色完整百科与台词考证校验', () => {
@@ -158,5 +158,16 @@ describe('archive-integrity: 136 角色完整百科与台词考证校验', () =>
 
     // 限时黑咖啡初始秒数随牌桌规模递增
     expect(rushSecondsFor(12)).toBeGreaterThan(rushSecondsFor(6));
+
+    // 预览时长：三连重影 > 普通模式 > 每日模式
+    expect(calcMemoryPeekMs(8, 'trio', false)).toBeGreaterThan(calcMemoryPeekMs(8, 'classic', false));
+    expect(calcMemoryPeekMs(8, 'classic', false)).toBeGreaterThan(calcMemoryPeekMs(8, 'unreliable', true));
+
+    // 连对充能槽：0 -> 0, 1 -> 1, 2 -> 2, 3 -> 3(满格充能), 4 -> 1
+    expect(nextMemoryCharge(0)).toEqual({ pips: 0, earned: false });
+    expect(nextMemoryCharge(1)).toEqual({ pips: 1, earned: false });
+    expect(nextMemoryCharge(2)).toEqual({ pips: 2, earned: false });
+    expect(nextMemoryCharge(3)).toEqual({ pips: 3, earned: true });
+    expect(nextMemoryCharge(4)).toEqual({ pips: 1, earned: false });
   });
 });

@@ -71,6 +71,18 @@ export const MEMORY_VARIANTS: VariantMeta[] = [
 
 export const rushSecondsFor = (pairs: number): number => Math.round(pairs * 4.5 + 14);
 
+export function calcMemoryPeekMs(pairs: number, variant: MemoryVariant, isDaily: boolean): number {
+  const basePeek = isDaily ? 720 + pairs * 55 : 900 + pairs * 90;
+  return variant === 'trio' ? Math.round(basePeek * 1.15) : basePeek;
+}
+
+export function nextMemoryCharge(streak: number): { pips: number; earned: boolean } {
+  const safe = Math.max(0, Math.floor(streak));
+  if (safe === 0) return { pips: 0, earned: false };
+  const earned = safe % 3 === 0;
+  return { pips: earned ? 3 : safe % 3, earned };
+}
+
 interface SizeOption {
   id: MemorySizeId;
   cols: number;
@@ -248,6 +260,9 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
   const [flashCharges, setFlashCharges] = useState(0);
   const [flashActive, setFlashActive] = useState(false);
   const [shiftedIds, setShiftedIds] = useState<number[]>([]);
+  const [mismatchIndices, setMismatchIndices] = useState<number[]>([]);
+  const [peekDurationMs, setPeekDurationMs] = useState(() => calcMemoryPeekMs(initialSize.pairs, isDaily ? 'unreliable' : 'classic', isDaily));
+  const pendingFlipBackRef = useRef<{ indices: number[]; shouldShift: boolean } | null>(null);
   const [memNotice, setMemNotice] = useState<string | null>(null);
   const [result, setResult] = useState<{
     stars: number;
@@ -468,6 +483,8 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
     setFlashCharges(0);
     setFlashActive(false);
     setShiftedIds([]);
+    setMismatchIndices([]);
+    pendingFlipBackRef.current = null;
     setMemNotice(null);
     setLock(true);
     lockRef.current = true;
@@ -477,8 +494,8 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
     phaseRef.current = 'peek';
     audio.unlock();
 
-    const basePeek = isDaily ? 720 + s.pairs * 55 : 900 + s.pairs * 90;
-    const peekMs = runVariant === 'trio' ? Math.round(basePeek * 1.15) : basePeek;
+    const peekMs = calcMemoryPeekMs(s.pairs, runVariant, isDaily);
+    setPeekDurationMs(peekMs);
     peekRef.current = window.setTimeout(() => {
       setCards((cur) => cur.map((c) => ({ ...c, state: 'down' as CardState })));
       setLock(false);
@@ -492,17 +509,33 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
 
   const onFlip = (index: number) => {
     if (phaseRef.current !== 'play' || lockRef.current) return;
-    const card = cards[index];
+    let baseCards = cards;
+    let baseFlipped = flipped;
+
+    // 快节奏连翻零卡手：若上一次翻错正在等待合牌且未触发换位，直接立即合上旧牌并翻开新牌
+    const pending = pendingFlipBackRef.current;
+    if (pending) {
+      if (pending.shouldShift) return;
+      if (pending.indices.includes(index)) return;
+      clearFlipBack();
+      const pendingSet = new Set(pending.indices);
+      baseCards = cards.map((c, i) => (pendingSet.has(i) ? { ...c, state: 'down' as CardState } : c));
+      baseFlipped = [];
+      pendingFlipBackRef.current = null;
+      setMismatchIndices([]);
+    }
+
+    const card = baseCards[index];
     if (!card || card.state !== 'down') return;
-    if (flipped.includes(index)) return;
+    if (baseFlipped.includes(index)) return;
 
     audio.select();
     buzz(6);
 
     const curVariant = variantRef.current;
     const needCount = curVariant === 'trio' ? 3 : 2;
-    const nextFlipped = [...flipped, index];
-    const nextCards = cards.map((c, i) => (i === index ? { ...c, state: 'up' as CardState } : c));
+    const nextFlipped = [...baseFlipped, index];
+    const nextCards = baseCards.map((c, i) => (i === index ? { ...c, state: 'up' as CardState } : c));
     setCards(nextCards);
     setFlipped(nextFlipped);
 
@@ -648,6 +681,8 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
         });
       }
     } else {
+      audio.fail();
+      buzz([12, 30, 12]);
       setStreak(0);
       if (curVariant === 'rush') {
         setTimeLeft((tLeft) => Math.max(1, tLeft - 2));
@@ -655,8 +690,12 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
       const nextMiss = missStreak + 1;
       const shouldShift = curVariant === 'unreliable' && nextMiss >= 2;
       setMissStreak(shouldShift ? 0 : nextMiss);
-      setLock(true);
-      lockRef.current = true;
+      setMismatchIndices(nextFlipped);
+      pendingFlipBackRef.current = { indices: nextFlipped, shouldShift };
+      if (shouldShift) {
+        setLock(true);
+        lockRef.current = true;
+      }
       const flippedSet = new Set(nextFlipped);
       flipBackRef.current = window.setTimeout(() => {
         setCards((cur) => {
@@ -682,6 +721,8 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
           }, 1500);
           return swapped;
         });
+        pendingFlipBackRef.current = null;
+        setMismatchIndices([]);
         setFlipped([]);
         setLock(false);
         lockRef.current = false;
@@ -696,6 +737,8 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
     clearTimer();
     clearFlipBack();
     clearMatchToast();
+    pendingFlipBackRef.current = null;
+    setMismatchIndices([]);
     setFlipped([]);
     setLock(false);
     lockRef.current = false;
@@ -709,6 +752,8 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
     clearTimer();
     clearFlipBack();
     clearMatchToast();
+    pendingFlipBackRef.current = null;
+    setMismatchIndices([]);
     setSize(s);
     setCards(buildMemoryDeck(s, activeVariant));
     setFlipped([]);
@@ -754,7 +799,12 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
         {(phase === 'play' || phase === 'peek') && (
           <div className="quiz-hud">
             {streak > 1 && <span className="causal-pill">{en ? `Streak ×${streak}` : `连对 ×${streak}`}</span>}
-            {phase === 'play' && flashCharges > 0 && (
+            {phase === 'play' && activeVariant === 'unreliable' && missStreak === 1 && (
+              <span className="mem-shift-warn" role="status">
+                {en ? '⚡ 1 miss → shift' : '⚡ 再错 1 次换位'}
+              </span>
+            )}
+            {phase === 'play' && flashCharges > 0 ? (
               <button
                 type="button"
                 className="btn sm wager-btn on"
@@ -764,6 +814,18 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
               >
                 {en ? `✦ Flash Peek ×${flashCharges}` : `✦ 瞬时微光 ×${flashCharges}`}
               </button>
+            ) : phase === 'play' && (
+              <span
+                className="mem-charge-pill"
+                title={en ? 'Match 3 in a row to charge a Flash Peek' : '连续配对 3 次可充能一次「瞬时微光」扫盘'}
+              >
+                <span>✦</span>
+                <span className="mem-charge-pips" aria-hidden="true">
+                  {[1, 2, 3].map((pip) => (
+                    <i key={pip} className={nextMemoryCharge(streak).pips >= pip ? 'on' : ''} />
+                  ))}
+                </span>
+              </span>
             )}
             <span className="stat">{en ? 'Moves' : '步数'} <b>{moves}</b></span>
             <span className="stat">{unitLabel} <b>{matchedPairs}</b>/{targetGroups}</span>
@@ -913,6 +975,9 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
             {phase === 'peek' && (
               <button className="memory-peek-banner" onClick={skipPeek}>
                 {en ? 'Memorize the faces… Tap to start' : '记住这些面孔… 点一下开始'}
+                <span className="memory-peek-bar" aria-hidden="true">
+                  <i style={{ animationDuration: `${peekDurationMs}ms` }} />
+                </span>
               </button>
             )}
             <div className="memory-board-wrap">
@@ -926,12 +991,13 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
                   const up = c.state === 'up' || c.state === 'matched' || flashActive;
                   const matched = c.state === 'matched';
                   const shifted = shiftedIds.includes(c.id);
+                  const mismatched = mismatchIndices.includes(i);
                   const ch = CHAR_MAP[c.char];
                   const bondColor = activeVariant === 'bonds' && ch ? UNI[ch.u].color : undefined;
                   return (
                     <button
                       key={c.id}
-                      className={'mcard' + (up ? ' up' : '') + (matched ? ' matched' : '') + (shifted ? ' shifted' : '') + (activeVariant === 'bonds' ? ' bond-mode' : '')}
+                      className={'mcard' + (up ? ' up' : '') + (matched ? ' matched' : '') + (shifted ? ' shifted' : '') + (mismatched ? ' mismatch' : '') + (activeVariant === 'bonds' ? ' bond-mode' : '')}
                       style={bondColor ? ({ ['--bond-c' as string]: bondColor }) : undefined}
                       onClick={() => onFlip(i)}
                       aria-label={up ? (en ? ch?.en : ch?.zh) : (en ? 'Flip card' : '翻开卡片')}
