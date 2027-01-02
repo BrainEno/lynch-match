@@ -25,6 +25,7 @@ import {
   EMPTY_BANK,
   applyGravity,
   countTiles,
+  diagnoseBlockedLink,
   findHint,
   findMove,
   findPath,
@@ -212,6 +213,7 @@ interface TileProps {
   hint: boolean;
   warn: boolean;
   shake: boolean;
+  blocked: boolean;
   dejaReveal: boolean;
   dejaShift: boolean;
   masked: boolean;
@@ -234,6 +236,7 @@ const TileView = memo(function TileView({
   hint,
   warn,
   shake,
+  blocked,
   dejaReveal,
   dejaShift,
   masked,
@@ -254,6 +257,7 @@ const TileView = memo(function TileView({
     hint && 'hint',
     warn && 'warn',
     shake && 'shake',
+    blocked && 'blocked',
     tile.veil && 'veil',
     tile.sealed && 'sealed',
     tile.sealed && sealReady && 'seal-ready',
@@ -410,6 +414,9 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
   const [hintIds, setHintIds] = useState<number[]>([]);
   const [warnIds, setWarnIds] = useState<number[]>([]);
   const [shakeIds, setShakeIds] = useState<number[]>([]);
+  const [blockedIds, setBlockedIds] = useState<number[]>([]);
+  const [blockedBolt, setBlockedBolt] = useState<{ key: number; pts: string } | null>(null);
+  const [comboBarKey, setComboBarKey] = useState(0);
   const [maskedIds, setMaskedIds] = useState<number[]>([]);
   const [ghosts, setGhosts] = useState<Ghost[]>([]);
   const [vfx, setVfx] = useState<BoardVfx[]>([]);
@@ -688,7 +695,8 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         }
       }
 
-      const stale = performance.now() - lastMatch.current > 6000;
+      const comboWinMs = companionPerkRef.current?.comboWindowMs ?? 6000;
+      const stale = performance.now() - lastMatch.current > comboWinMs;
       setRun((r) => {
         const lucidRem = (r.lucidLeft ?? 0) > 0 ? Math.max(0, (r.lucidLeft ?? 0) - 0.25) : 0;
         const froze = (r.lucidLeft ?? 0) > 0;
@@ -1089,6 +1097,20 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         const perk = companionPerkRef.current;
         mistakeStreakRef.current += 1;
         const pen = calcMistakePenalty(mistakeStreakRef.current, perk?.mistakePenalty);
+        const diag = diagnoseBlockedLink(r.grid, sp, pos, maxTurns);
+        const g = Gref.current;
+        const toScreen = ([pr, pc]: Pt): [number, number] => {
+          const [vpr, vpc] = projectPathPoint(pr, pc, g.transposed);
+          const x = vpc === 0 ? g.padX * 0.45 : vpc === g.vCols + 1 ? g.W - g.padX * 0.45 : g.padX + (vpc - 1) * g.pw + g.w / 2;
+          const y = vpr === 0 ? g.padY * 0.45 : vpr === g.vRows + 1 ? g.H - g.padY * 0.45 : g.padY + (vpr - 1) * g.ph + g.h / 2;
+          return [x, y];
+        };
+        const bk = keyN.current++;
+        const pts = diag.path.map((pt) => toScreen(pt).join(',')).join(' ');
+        setBlockedBolt({ key: bk, pts });
+        setBlockedIds(diag.blockerIds);
+        later(() => setBlockedBolt((curB) => (curB?.key === bk ? null : curB)), 480);
+        later(() => setBlockedIds([]), 480);
         setShakeIds([cur, id]);
         later(() => setShakeIds([]), 380);
         setSel(null);
@@ -1102,14 +1124,16 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
           mistakes: x.mistakes + 1,
           timeLeft: Math.max(0, x.timeLeft - pen),
         }));
+        const reasonEn = diag.reason === 'turns' ? `Needs >${maxTurns} turns` : 'Path blocked';
+        const reasonZh = diag.reason === 'turns' ? `超过 ${maxTurns} 个拐弯` : '路径受阻';
         setNotice(
           en
             ? mistakeStreakRef.current > 1
-              ? `Miss Streak ×${mistakeStreakRef.current} · −${pen}s`
-              : `Invalid Link · −${pen}s`
+              ? `${reasonEn} · Miss ×${mistakeStreakRef.current} · −${pen}s`
+              : `${reasonEn} · −${pen}s`
             : mistakeStreakRef.current > 1
-              ? `连续失误 ×${mistakeStreakRef.current} · −${pen} 秒`
-              : `错误连接 · −${pen} 秒`,
+              ? `${reasonZh} · 连续失误 ×${mistakeStreakRef.current} · −${pen} 秒`
+              : `${reasonZh} · −${pen} 秒`,
         );
         later(() => setNotice(null), 1200);
         return;
@@ -1182,6 +1206,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       const comboCap = perk?.comboCap ?? COMBO_CAP;
       const combo = now - lastMatch.current < comboWin || lucidActive ? r.combo + 1 : 1;
       lastMatch.current = now;
+      setComboBarKey((k) => k + 1);
       audio.match(combo);
       buzz(combo >= 4 || isCausal ? [10, 20, 18] : 12);
 
@@ -1540,7 +1565,14 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
         </div>
         {!mobilePortrait && run.combo > 1 && (
           <div className="combo" key={run.combo}>
-            {en ? `Combo ×${Math.min(run.combo, effectiveComboCap)}` : `连击 ×${Math.min(run.combo, effectiveComboCap)}`}
+            <span>{en ? `Combo ×${Math.min(run.combo, effectiveComboCap)}` : `连击 ×${Math.min(run.combo, effectiveComboCap)}`}</span>
+            <span className="combo-meter" aria-hidden="true">
+              <i
+                key={comboBarKey}
+                className={lucidLeft > 0 || phase !== 'play' ? 'is-paused' : ''}
+                style={{ animationDuration: `${companionPerk?.comboWindowMs ?? 6000}ms` }}
+              />
+            </span>
           </div>
         )}
         <div className="stat stat-score">
@@ -1604,7 +1636,18 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
       {mobilePortrait && phase === 'play' && (run.combo > 1 || causalChain > 0) && (
         <div className="mobile-streak-ribbon" aria-hidden="true">
           {causalChain > 0 && <span className="causal-pill">{en ? `⚡ Chain ×${causalChain}` : `⚡ 因果 ×${causalChain}`}</span>}
-          {run.combo > 1 && <span className="combo">{en ? `Combo ×${Math.min(run.combo, effectiveComboCap)}` : `连击 ×${Math.min(run.combo, effectiveComboCap)}`}</span>}
+          {run.combo > 1 && (
+            <span className="combo">
+              <span>{en ? `Combo ×${Math.min(run.combo, effectiveComboCap)}` : `连击 ×${Math.min(run.combo, effectiveComboCap)}`}</span>
+              <span className="combo-meter">
+                <i
+                  key={comboBarKey}
+                  className={lucidLeft > 0 ? 'is-paused' : ''}
+                  style={{ animationDuration: `${companionPerk?.comboWindowMs ?? 6000}ms` }}
+                />
+              </span>
+            </span>
+          )}
         </div>
       )}
       {!isDaily && levelId === 1 && phase === 'play' && run.pairsDone < 3 && (
@@ -1668,6 +1711,7 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                 hint={hintIds.includes(tile.id)}
                 warn={warnIds.includes(tile.id)}
                 shake={shakeIds.includes(tile.id)}
+                blocked={blockedIds.includes(tile.id)}
                 dejaReveal={dejaVu.revealSet.has(tile.id)}
                 dejaShift={dejaVu.shiftSet.has(tile.id)}
                 masked={maskedIds.includes(tile.id)}
@@ -1719,6 +1763,22 @@ export default function Game({ levelId, resume, profile, onProfile, onExit, onNe
                 stroke={bolt.lucid ? '#fff6d6' : '#fff'}
                 strokeWidth={bolt.lucid ? '3.2' : '2.6'}
                 style={{ filter: `drop-shadow(0 0 6px ${bolt.lucid ? '#ffd27d' : uni.glow})` }}
+              />
+            </svg>
+          )}
+          {blockedBolt && (
+            <svg className="bolt-layer is-blocked" width={G.W} height={G.H} key={blockedBolt.key} aria-hidden="true">
+              <polyline
+                points={blockedBolt.pts}
+                stroke="rgba(239,68,68,.35)"
+                strokeWidth="7"
+                strokeDasharray="7 6"
+              />
+              <polyline
+                points={blockedBolt.pts}
+                stroke="#ff6b6b"
+                strokeWidth="2.4"
+                strokeDasharray="7 6"
               />
             </svg>
           )}

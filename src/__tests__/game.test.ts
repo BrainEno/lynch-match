@@ -9,6 +9,7 @@ import {
   buildGrid,
   buildGridWithOrder,
   countTiles,
+  diagnoseBlockedLink,
   findHint,
   findMove,
   findPath,
@@ -165,5 +166,62 @@ describe('新增关卡', () => {
       const g = buildGrid(l);
       g.forEach((row) => row.forEach((c) => c && !c.wall && expect(CHAR_MAP[c.t]).toBeTruthy()));
     }
+  });
+});
+
+describe('阻挡路径诊断 (diagnoseBlockedLink)', () => {
+  const mk = (id: number, t: string, wall = false) => (wall ? { id, t, veil: false, wall: true } : { id, t, veil: false });
+
+  it('同列被单张牌挡住时返回 reason=blocked 并指出该阻挡牌 ID', () => {
+    // 3x3 棋盘，中列 (0,1) 与 (2,1) 同牌，(1,1) 与左右全被填满导致无法 2 折绕过
+    const g: Grid = [
+      [mk(1, 'x'), mk(2, 'a'), mk(3, 'x')],
+      [mk(4, 'y'), mk(5, 'blocker'), mk(6, 'y')],
+      [mk(7, 'z'), mk(8, 'a'), mk(9, 'z')],
+    ];
+    // (0,1) 和 (2,1) 在外框可 2 折吗？可以绕左/右外框需要 3 折（从 (0,1)->(0,0)上方? 不，顶行到顶外框再到右外框到底外框=(0,1)->(-1,1)->(-1,3)->(3,3)->(3,1)->(2,1) 是 4 折）
+    expect(findPath(g, [0, 1], [2, 1], 2)).toBeNull();
+    const hint = diagnoseBlockedLink(g, [0, 1], [2, 1], 2);
+    expect(hint.reason).toBe('blocked');
+    expect(hint.blockerIds).toEqual([5]);
+    expect(hint.path.length).toBe(2);
+  });
+
+  it('对角阻挡时优先选择阻挡牌更少的 L 型路线', () => {
+    // 4x4 棋盘完全填满，(1,1) 与 (2,2) 被四周包围，无法 2 折或 3 折连通
+    // 路线1 经 (1,2): 阻挡牌 id=12
+    // 路线2 经 (2,1): 阻挡牌 id=21
+    // 扩展到 (1,1) 与 (2,3):
+    // 经 (1,3): 经过 (1,2)=101, (1,3)=102 (2 blockers)
+    // 经 (2,1): 经过 (2,1)=201, (2,2)=null (1 blocker) -> 应选阻挡更少的路线2
+    const g: Grid = [
+      [mk(1, 'w', true), mk(2, 'w', true), mk(3, 'w', true), mk(4, 'w', true), mk(5, 'w', true)],
+      [mk(6, 'w', true), mk(10, 'a'), mk(101, 'b'), mk(102, 'c'), mk(7, 'w', true)],
+      [mk(8, 'w', true), mk(201, 'd'), null, mk(20, 'a'), mk(9, 'w', true)],
+      [mk(11, 'w', true), mk(12, 'w', true), mk(13, 'w', true), mk(14, 'w', true), mk(15, 'w', true)],
+    ];
+    expect(findPath(g, [1, 1], [2, 3], 2)).toBeNull();
+    const hint = diagnoseBlockedLink(g, [1, 1], [2, 3], 2);
+    expect(hint.reason).toBe('blocked');
+    expect(hint.blockerIds).toEqual([201]);
+    expect(hint.path.length).toBe(3);
+  });
+
+  it('仅差 1 次拐弯即可连通时返回 reason=turns 且不误报阻挡牌', () => {
+    // 构造一个 2 折不可达但 3 折可达的棋盘
+    const g: Grid = [
+      [mk(1, 'w', true), mk(2, 'w', true), mk(3, 'w', true), mk(4, 'w', true), mk(5, 'w', true)],
+      [mk(6, 'w', true), mk(10, 'a'), null, mk(11, 'w', true), mk(7, 'w', true)],
+      [mk(8, 'w', true), mk(12, 'w', true), null, null, mk(9, 'w', true)],
+      [mk(13, 'w', true), mk(14, 'w', true), mk(15, 'w', true), mk(20, 'a'), mk(16, 'w', true)],
+      [mk(17, 'w', true), mk(18, 'w', true), mk(19, 'w', true), mk(21, 'w', true), mk(22, 'w', true)],
+    ];
+    // (1,1) -> (1,2) -> (2,2) -> (2,3) -> (3,3): 拐弯在 (1,2), (2,2), (2,3) 共 3 折
+    expect(findPath(g, [1, 1], [3, 3], 2)).toBeNull();
+    expect(findPath(g, [1, 1], [3, 3], 3)).not.toBeNull();
+    const hint = diagnoseBlockedLink(g, [1, 1], [3, 3], 2);
+    expect(hint.reason).toBe('turns');
+    expect(hint.blockerIds).toEqual([]);
+    expect(hint.path.length).toBeGreaterThanOrEqual(4);
   });
 });

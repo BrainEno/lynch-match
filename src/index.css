@@ -472,7 +472,25 @@ html.theme-red-room .fx-vig.fx-on {
 .timebar > i { display: block; height: 100%; background: var(--ink); transition: width .25s linear; }
 .timebar.low > i { background: var(--vermilion); animation: lowpulse .5s infinite alternate; }
 @keyframes lowpulse { to { opacity: .4 } }
-.combo { color: var(--vermilion); font-weight: 800; letter-spacing: .12em; animation: pop .3s; }
+.combo {
+  display: inline-flex; flex-direction: column; align-items: center; gap: 2px;
+  color: var(--vermilion); font-weight: 800; letter-spacing: .12em; line-height: 1.1;
+  animation: pop .3s;
+}
+.combo-meter {
+  display: block; width: 100%; min-width: 56px; height: 3px;
+  background: rgba(196, 30, 30, 0.18); border-radius: 2px; overflow: hidden;
+}
+.combo-meter > i {
+  display: block; width: 100%; height: 100%;
+  background: var(--vermilion); transform-origin: left center;
+  animation: comboDecay linear forwards;
+}
+.combo-meter > i.is-paused {
+  animation-play-state: paused;
+  background: #d98a1c;
+}
+@keyframes comboDecay { from { transform: scaleX(1) } to { transform: scaleX(0) } }
 @keyframes pop { 0% { transform: scale(1.25); opacity: 0 } 100% { transform: none; opacity: 1 } }
 
 .board-area {
@@ -562,6 +580,17 @@ html.theme-red-room .fx-vig.fx-on {
 }
 .tile.shake { animation: shake .32s; border-color: var(--vermilion); }
 @keyframes shake { 0%, 100% { translate: 0 } 20% { translate: -4px } 40% { translate: 4px } 60% { translate: -3px } 80% { translate: 2px } }
+.tile.blocked {
+  z-index: 5;
+  border-color: #ef4444;
+  box-shadow: inset 0 0 0 3px rgba(239, 68, 68, 0.85), 0 0 12px rgba(220, 38, 38, 0.45);
+  animation: blockedPulse .46s ease-out;
+}
+@keyframes blockedPulse {
+  0% { filter: brightness(1.18) saturate(1.3); }
+  50% { filter: brightness(0.92) sepia(0.35) hue-rotate(-25deg); }
+  100% { filter: none; }
+}
 
 /* 遮幕牌背：包豪斯朱红几何竖条 + 极简圆眼符号 */
 .tile.veil { border-color: var(--ink); }
@@ -616,7 +645,10 @@ html.theme-red-room .fx-vig.fx-on {
 }
 .bolt-layer { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 8; overflow: visible; filter: drop-shadow(0 0 2px rgba(20, 18, 16, 0.45)); }
 .bolt-layer polyline { fill: none; stroke-linejoin: round; stroke-linecap: round; animation: boltfade .5s forwards; }
+.bolt-layer.is-blocked { filter: none; z-index: 7; }
+.bolt-layer.is-blocked polyline { animation: blockedLineFade .48s ease-out forwards; }
 @keyframes boltfade { 0% { opacity: 1 } 40% { opacity: .6 } 60% { opacity: 1 } 100% { opacity: 0 } }
+@keyframes blockedLineFade { 0% { opacity: .92 } 60% { opacity: .68 } 100% { opacity: 0 } }
 
 .dock {
   position: relative; z-index: 6;

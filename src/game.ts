@@ -177,6 +177,83 @@ export function findPath(g: Grid, a: Pt, b: Pt, maxTurns = 2): Pt[] | null {
 }
 
 /** 所有当前可以连通的配对（不含红幕中的牌） */
+export interface BlockedLinkHint {
+  reason: 'turns' | 'blocked';
+  /** 填充坐标系 (1..R, 1..C) 下的提示虚线拐点 */
+  path: Pt[];
+  /** 阻挡最短路径的棋盘格 tile.id 列表（最多 3 个） */
+  blockerIds: number[];
+}
+
+/**
+ * 当两张同角色牌无法在 maxTurns 拐弯内连通时，诊断失败原因：
+ * 1) 若放宽 1 个拐弯即可连通，标记为 'turns'（超过拐弯上限）并返回该超限路径；
+ * 2) 否则在直线 / 1 拐弯 L 形路线中选取阻挡最少的路径，返回虚线拐点与阻挡牌 ID。
+ */
+export function diagnoseBlockedLink(g: Grid, a: Pt, b: Pt, maxTurns = 2): BlockedLinkHint {
+  const overTurn = findPath(g, a, b, maxTurns + 1);
+  if (overTurn) {
+    return { reason: 'turns', path: overTurn, blockerIds: [] };
+  }
+  const [r1, c1] = a;
+  const [r2, c2] = b;
+
+  const collectSegment = (sr: number, sc: number, er: number, ec: number, includeEnd: boolean): number[] => {
+    const ids: number[] = [];
+    const dr = Math.sign(er - sr);
+    const dc = Math.sign(ec - sc);
+    let r = sr + dr;
+    let c = sc + dc;
+    while (r !== er || c !== ec) {
+      const cell = g[r]?.[c];
+      if (cell) ids.push(cell.id);
+      r += dr;
+      c += dc;
+    }
+    if (includeEnd) {
+      const endCell = g[er]?.[ec];
+      if (endCell) ids.push(endCell.id);
+    }
+    return ids;
+  };
+
+  if (r1 === r2 || c1 === c2) {
+    const blockers = collectSegment(r1, c1, r2, c2, false);
+    return {
+      reason: 'blocked',
+      path: [
+        [r1 + 1, c1 + 1],
+        [r2 + 1, c2 + 1],
+      ],
+      blockerIds: blockers.slice(0, 3),
+    };
+  }
+
+  // 两条 1 拐弯 L 路线：优先选阻挡牌更少的一条
+  const b1 = [...collectSegment(r1, c1, r1, c2, true), ...collectSegment(r1, c2, r2, c2, false)];
+  const b2 = [...collectSegment(r1, c1, r2, c1, true), ...collectSegment(r2, c1, r2, c2, false)];
+  if (b1.length <= b2.length) {
+    return {
+      reason: 'blocked',
+      path: [
+        [r1 + 1, c1 + 1],
+        [r1 + 1, c2 + 1],
+        [r2 + 1, c2 + 1],
+      ],
+      blockerIds: Array.from(new Set(b1)).slice(0, 3),
+    };
+  }
+  return {
+    reason: 'blocked',
+    path: [
+      [r1 + 1, c1 + 1],
+      [r2 + 1, c1 + 1],
+      [r2 + 1, c2 + 1],
+    ],
+    blockerIds: Array.from(new Set(b2)).slice(0, 3),
+  };
+}
+
 export function allMoves(g: Grid, maxTurns = 2): [Pt, Pt][] {
   const groups = new Map<string, Pt[]>();
   g.forEach((row, r) =>
