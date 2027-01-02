@@ -3,7 +3,7 @@ import { CHARACTERS, CHAR_MAP, UNI } from './data/characters';
 import { preloadCharacterIds, preloadWithTimeout } from './art/preload';
 import { Portrait } from './art/Sprite';
 import { audio } from './audio';
-import { applyMemoryResult, applyMemoryStart, dailyAttemptedOn, dailyMemoryDoneOn, markDailyAttempted, markDailyMemory } from './progress';
+import { applyMemoryResult, applyMemoryStart, dailyAttemptedOn, dailyMemoryDoneOn, markDailyAttempted, markDailyMemory, type MemoryScoring } from './progress';
 import { seededRand } from './rng';
 import type { Save } from './storage';
 import { addCredits, addRecent } from './storage';
@@ -204,9 +204,40 @@ export function cardsMatch(a: MCard, b: MCard, variant: MemoryVariant): boolean 
   return a.char === b.char;
 }
 
-function calcStars(moves: number, groups: number): number {
-  if (moves <= Math.ceil(groups * 1.6)) return 3;
-  if (moves <= Math.ceil(groups * 2.2)) return 2;
+export interface MemoryPar {
+  steps3: number;
+  steps2: number;
+  speed3: number;
+  speed2: number;
+}
+
+/** 步数版与竞速版的 3★ / 2★ 达标线 */
+export function memoryPar(groups: number, variant: MemoryVariant): MemoryPar {
+  const safeGroups = Math.max(1, groups);
+  const speedMult = variant === 'trio' ? 1.25 : 1;
+  return {
+    steps3: Math.ceil(safeGroups * 1.6),
+    steps2: Math.ceil(safeGroups * 2.2),
+    speed3: Math.round((safeGroups * 2.4 + 4) * speedMult),
+    speed2: Math.round((safeGroups * 3.8 + 8) * speedMult),
+  };
+}
+
+export function calcMemoryStars(opts: {
+  scoring: MemoryScoring;
+  moves: number;
+  seconds: number;
+  groups: number;
+  variant: MemoryVariant;
+}): number {
+  const par = memoryPar(opts.groups, opts.variant);
+  if (opts.scoring === 'speed') {
+    if (opts.seconds <= par.speed3) return 3;
+    if (opts.seconds <= par.speed2) return 2;
+    return 1;
+  }
+  if (opts.moves <= par.steps3) return 3;
+  if (opts.moves <= par.steps2) return 2;
   return 1;
 }
 
@@ -238,12 +269,16 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
   const deckRand = () => (isDaily && dailySeed != null ? seededRand(dailySeed) : Math.random);
 
   const [size, setSize] = useState<SizeOption>(initialSize);
+  /** 评判版本：steps（统计步数版） / speed（极速竞速版） */
+  const [scoring, setScoring] = useState<MemoryScoring>('steps');
+  const activeScoring: MemoryScoring = isDaily ? 'steps' : scoring;
   /** 规则变体：classic / unreliable / rush / bonds / trio */
   const [variant, setVariant] = useState<MemoryVariant>('classic');
   const activeVariant: MemoryVariant = isDaily ? 'unreliable' : variant;
   const activeVariantMeta = MEMORY_VARIANTS.find((v) => v.id === activeVariant) ?? MEMORY_VARIANTS[0];
   const targetGroups = targetGroupsFor(size, activeVariant);
   const groupSize = activeVariant === 'trio' ? 3 : 2;
+  const par = memoryPar(targetGroups, activeVariant);
 
   const [phase, setPhase] = useState<'intro' | 'peek' | 'play' | 'won' | 'lost'>('intro');
   const [cards, setCards] = useState<MCard[]>(() => buildMemoryDeck(initialSize, isDaily ? 'unreliable' : 'classic', deckRand()));
@@ -271,12 +306,15 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
     pairs: number;
     bestStreak: number;
     variant: MemoryVariant;
+    scoring: MemoryScoring;
+    isNewBest: boolean;
     won: boolean;
     matched: number;
   } | null>(null);
   const [lastMatch, setLastMatch] = useState<string | null>(null);
   /** intro 页的两个页签：选牌桌 / 看成绩册 */
   const [introTab, setIntroTab] = useState<'play' | 'book'>('play');
+  const [bookTab, setBookTab] = useState<MemoryScoring>('steps');
   const [sharing, setSharing] = useState(false);
   const [petBubble, setPetBubble] = useState<string | null>(null);
   const [petMood, setPetMood] = useState<'idle' | 'happy' | 'urgent'>('idle');
@@ -307,6 +345,8 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
   const dailyLocked = isTodayDaily && dailyAttemptedOn(profile.progress.daily, 'memory', dailyKey!);
   const variantRef = useRef<MemoryVariant>(activeVariant);
   variantRef.current = activeVariant;
+  const scoringRef = useRef<MemoryScoring>(activeScoring);
+  scoringRef.current = activeScoring;
 
   const sayPet = useCallback((msg: string, mood: 'idle' | 'happy' | 'urgent' = 'idle', ms = 2400) => {
     setPetBubble(msg);
@@ -423,6 +463,8 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
               pairs: targetGroupsFor(size, 'rush'),
               bestStreak: bestStreakRef.current,
               variant: 'rush',
+              scoring: scoringRef.current,
+              isNewBest: false,
               won: false,
               matched: matchedRef.current,
             });
@@ -635,7 +677,25 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
       const totalGroups = targetGroupsFor(size, curVariant);
       if (nextMatched >= totalGroups) {
         clearTimer();
-        const stars = calcStars(nextMoves, totalGroups);
+        const curScoring = scoringRef.current;
+        const stars = calcMemoryStars({
+          scoring: curScoring,
+          moves: nextMoves,
+          seconds,
+          groups: totalGroups,
+          variant: curVariant,
+        });
+        const prevBoardBest =
+          curScoring === 'speed'
+            ? profile.progress.memory?.speedBest?.[size.id]
+            : profile.progress.memory?.best?.[size.id];
+        const isNewBest = !prevBoardBest
+          || stars > prevBoardBest.stars
+          || (curScoring === 'speed'
+            ? (stars === prevBoardBest.stars && seconds < prevBoardBest.seconds)
+              || (stars === prevBoardBest.stars && seconds === prevBoardBest.seconds && nextMoves < prevBoardBest.moves)
+            : (stars === prevBoardBest.stars && nextMoves < prevBoardBest.moves)
+              || (stars === prevBoardBest.stars && nextMoves === prevBoardBest.moves && seconds < prevBoardBest.seconds));
         const vMeta = MEMORY_VARIANTS.find((v) => v.id === curVariant) ?? MEMORY_VARIANTS[0];
         setResult({
           stars,
@@ -644,6 +704,8 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
           pairs: totalGroups,
           bestStreak: nextBestStreak,
           variant: curVariant,
+          scoring: curScoring,
+          isNewBest,
           won: true,
           matched: nextMatched,
         });
@@ -653,27 +715,35 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
         onProfile((p) => {
           const today = dailyKey ?? dateKey();
           const alreadyDoneDaily = isDaily && dailyMemoryDoneOn(p.progress.daily, today);
-          const reward = calcModeReward({ isNewBest: false, isDaily, alreadyDoneDaily });
+          const reward = calcModeReward({ isNewBest, isDaily, alreadyDoneDaily });
           const next = applyMemoryResult(p.progress, {
             size: size.id,
             won: true,
             moves: nextMoves,
             seconds,
             stars,
+            scoring: curScoring,
           });
           const progress = isDaily && dailyKey ? { ...next, daily: markDailyMemory(next.daily, dailyKey) } : next;
-          const baseScore = Math.max(200, 1000 - nextMoves * 10 + (curVariant === 'rush' ? timeLeft * 12 : 0));
+          const baseScore =
+            curScoring === 'speed'
+              ? Math.max(250, 1200 - seconds * 12 + (curVariant === 'rush' ? timeLeft * 10 : 0))
+              : Math.max(200, 1000 - nextMoves * 10 + (curVariant === 'rush' ? timeLeft * 12 : 0));
+          const scoringTagZh = curScoring === 'speed' ? '竞速' : '步数';
+          const scoringTagEn = curScoring === 'speed' ? 'SPEED' : 'STEPS';
           return addRecent(
             addCredits({ ...p, progress }, reward),
             {
               kind: 'memory',
-              title: `${isDaily ? '每日翻牌' : vMeta.zh} · ${size.sub}`,
-              sub: `MEMORY · ${vMeta.en.toUpperCase()}`,
+              title: `${isDaily ? '每日翻牌' : `${vMeta.zh}·${scoringTagZh}`} · ${size.sub}`,
+              sub: `MEMORY · ${scoringTagEn} · ${vMeta.en.toUpperCase()}`,
               score: Math.round(baseScore * vMeta.mult),
               stars,
               lines: [
                 `${totalGroups} ${curVariant === 'trio' ? '组三连' : '对'}全部配对 · 最长连对 ×${nextBestStreak}`,
-                `${nextMoves} 步 · ${fmt(seconds)} · ${vMeta.zh}`,
+                curScoring === 'speed'
+                  ? `${fmt(seconds)}（竞速评星）· ${nextMoves} 步 · ${vMeta.zh}`
+                  : `${nextMoves} 步（步数评星）· ${fmt(seconds)} · ${vMeta.zh}`,
               ],
               date: today,
             },
@@ -772,11 +842,20 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
   const onVariantChange = (v: MemoryVariant) => {
     if (isDaily) return;
     setVariant(v);
+    if (v === 'rush') setScoring('speed');
     setCards(buildMemoryDeck(size, v));
     setTimeLeft(rushSecondsFor(size.pairs));
   };
 
-  const best = profile.progress.memory?.best?.[size.id];
+  const activeBestMap = activeScoring === 'speed' ? profile.progress.memory?.speedBest : profile.progress.memory?.best;
+  const best = activeBestMap?.[size.id];
+  const liveStars = calcMemoryStars({
+    scoring: activeScoring,
+    moves,
+    seconds,
+    groups: targetGroups,
+    variant: activeVariant,
+  });
   const unitLabel = activeVariant === 'trio' ? (en ? 'Trios' : '三连') : (en ? 'Pairs' : '配对');
   const sizeSubForVariant = (s: SizeOption) => {
     if (activeVariant === 'trio') {
@@ -827,14 +906,38 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
                 </span>
               </span>
             )}
-            <span className="stat">{en ? 'Moves' : '步数'} <b>{moves}</b></span>
+            {phase === 'play' && (
+              <span
+                className="mem-live-stars"
+                title={
+                  activeScoring === 'speed'
+                    ? en
+                      ? `Speedrun rating: 3★ ≤ ${fmt(par.speed3)}, 2★ ≤ ${fmt(par.speed2)}`
+                      : `极速竞速评星：3★ ≤ ${fmt(par.speed3)}，2★ ≤ ${fmt(par.speed2)}`
+                    : en
+                      ? `Precision rating: 3★ ≤ ${par.steps3} moves, 2★ ≤ ${par.steps2} moves`
+                      : `统计步数评星：3★ ≤ ${par.steps3} 步，2★ ≤ ${par.steps2} 步`
+                }
+              >
+                {[1, 2, 3].map((i) => (
+                  <span key={i} className={i <= liveStars ? '' : 'off'}>★</span>
+                ))}
+              </span>
+            )}
+            <span className={'stat' + (activeScoring === 'steps' ? ' is-primary-metric' : '')}>
+              {en ? 'Moves' : '步数'} <b>{moves}</b>
+              {activeScoring === 'steps' && <small style={{ opacity: 0.65 }}>/{par.steps3}</small>}
+            </span>
             <span className="stat">{unitLabel} <b>{matchedPairs}</b>/{targetGroups}</span>
             {activeVariant === 'rush' ? (
-              <span className={'stat' + (timeLeft <= 15 ? ' mem-timer-urgent' : '') + (timerPulse ? ' mem-timer-pulse' : '')}>
+              <span className={'stat' + (activeScoring === 'speed' ? ' is-primary-metric' : '') + (timeLeft <= 15 ? ' mem-timer-urgent' : '') + (timerPulse ? ' mem-timer-pulse' : '')}>
                 {en ? 'Left' : '倒计时'} <b>{fmt(timeLeft)}</b>
               </span>
             ) : (
-              <span className="stat"><b>{fmt(seconds)}</b></span>
+              <span className={'stat' + (activeScoring === 'speed' ? ' is-primary-metric' : '')}>
+                <b>{fmt(seconds)}</b>
+                {activeScoring === 'speed' && <small style={{ opacity: 0.65 }}>/{fmt(par.speed3)}</small>}
+              </span>
             )}
           </div>
         )}
@@ -850,8 +953,8 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
                 <button className={'seg-btn' + (introTab === 'play' ? ' on' : '')} onClick={() => setIntroTab('play')}>
                   {en ? 'Play & Modes' : '玩法与牌桌'}
                 </button>
-                <button className={'seg-btn' + (introTab === 'book' ? ' on' : '')} onClick={() => setIntroTab('book')}>
-                  {en ? 'Records' : '成绩册'} <span className="seg-n">{Object.keys(profile.progress.memory?.best ?? {}).length}/{SIZES.length}</span>
+                <button className={'seg-btn' + (introTab === 'book' ? ' on' : '')} onClick={() => { setBookTab(scoring); setIntroTab('book'); }}>
+                  {en ? 'Records' : '成绩册'} <span className="seg-n">{Object.keys(profile.progress.memory?.best ?? {}).length + Object.keys(profile.progress.memory?.speedBest ?? {}).length}/{SIZES.length * 2}</span>
                 </button>
               </div>
             )}
@@ -884,19 +987,44 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
               </>
             ) : introTab === 'book' ? (
               <>
-                <p>{en ? 'Your ledger across seven board sizes: fewest moves, fastest clear, and stars.' : '七张牌桌的账本。每一张都记下你的最少步数、最快时间与星级。'}</p>
+                <div className="seg memory-tabs" style={{ marginTop: 4 }}>
+                  <button type="button" className={'seg-btn' + (bookTab === 'steps' ? ' on' : '')} onClick={() => setBookTab('steps')}>
+                    {en ? '🎯 Precision (Steps)' : '🎯 步数榜'} <span className="seg-n">{Object.keys(profile.progress.memory?.best ?? {}).length}/{SIZES.length}</span>
+                  </button>
+                  <button type="button" className={'seg-btn' + (bookTab === 'speed' ? ' on' : '')} onClick={() => setBookTab('speed')}>
+                    {en ? '⏱ Speedrun (Time)' : '⏱ 竞速榜'} <span className="seg-n">{Object.keys(profile.progress.memory?.speedBest ?? {}).length}/{SIZES.length}</span>
+                  </button>
+                </div>
+                <p>
+                  {bookTab === 'speed'
+                    ? en
+                      ? 'Speedrun ledger: ranked by stars, fastest clear time, then fewest moves.'
+                      : '极速竞速账本：按星级 → 最短用时 → 最少步数独立计榜。'
+                    : en
+                      ? 'Precision ledger: ranked by stars, fewest moves, then fastest clear time.'
+                      : '统计步数账本：按星级 → 最少步数 → 最短用时独立计榜。'}
+                </p>
                 <div className="mem-book">
                   {SIZES.map((s) => {
-                    const b = profile.progress.memory?.best?.[s.id];
+                    const b =
+                      bookTab === 'speed'
+                        ? profile.progress.memory?.speedBest?.[s.id]
+                        : profile.progress.memory?.best?.[s.id];
                     return (
                       <div key={s.id} className={'mem-book-row' + (b ? ' ok' : '')}>
                         <span className="mem-book-size">{sizeSub(s)}</span>
                         <span className="mem-book-label">{sizeLabel(s)}</span>
                         <span className="mem-book-best">
                           {b ? (
-                            <>
-                              <b>{b.moves}</b> {en ? 'moves' : '步'} · {fmt(b.seconds)} · <i className="mem-stars">{'★'.repeat(b.stars)}{'☆'.repeat(3 - b.stars)}</i>
-                            </>
+                            bookTab === 'speed' ? (
+                              <>
+                                <b>{fmt(b.seconds)}</b> · {b.moves} {en ? 'moves' : '步'} · <i className="mem-stars">{'★'.repeat(b.stars)}{'☆'.repeat(3 - b.stars)}</i>
+                              </>
+                            ) : (
+                              <>
+                                <b>{b.moves}</b> {en ? 'moves' : '步'} · {fmt(b.seconds)} · <i className="mem-stars">{'★'.repeat(b.stars)}{'☆'.repeat(3 - b.stars)}</i>
+                              </>
+                            )
                           ) : (
                             <em>{en ? 'Unclear' : '未通关'}</em>
                           )}
@@ -912,6 +1040,28 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
               </>
             ) : (
               <>
+                <div className="memory-scoring-bar" role="radiogroup" aria-label={en ? 'Rating Standard' : '翻牌评判标准'}>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={scoring === 'steps'}
+                    className={'memory-scoring-btn' + (scoring === 'steps' ? ' on' : '')}
+                    onClick={() => setScoring('steps')}
+                  >
+                    <strong>{en ? '🎯 Precision (Steps)' : '🎯 统计步数版'}</strong>
+                    <small>{en ? 'Rated by fewest moves · independent ledger' : '按最少步数评星 · 独立步数榜'}</small>
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={scoring === 'speed'}
+                    className={'memory-scoring-btn' + (scoring === 'speed' ? ' on' : '')}
+                    onClick={() => setScoring('speed')}
+                  >
+                    <strong>{en ? '⏱ Speedrun (Time)' : '⏱ 极速竞速版'}</strong>
+                    <small>{en ? 'Rated by fastest clear · independent ledger' : '按最短用时评星 · 独立竞速榜'}</small>
+                  </button>
+                </div>
                 <div className="memory-variant-grid" role="group" aria-label={en ? 'Memory Modes' : '翻牌玩法模式'}>
                   {MEMORY_VARIANTS.map((v) => (
                     <button
@@ -934,6 +1084,23 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
                     </>
                   )}
                 </p>
+                <div className="memory-par-line">
+                  {activeScoring === 'speed' ? (
+                    <>
+                      <span>{en ? 'Speedrun Par:' : '竞速评星标准：'}</span>
+                      <b>★★★ ≤ {fmt(par.speed3)}</b>
+                      <span>·</span>
+                      <b>★★ ≤ {fmt(par.speed2)}</b>
+                    </>
+                  ) : (
+                    <>
+                      <span>{en ? 'Steps Par:' : '步数评星标准：'}</span>
+                      <b>★★★ ≤ {par.steps3} {en ? 'moves' : '步'}</b>
+                      <span>·</span>
+                      <b>★★ ≤ {par.steps2} {en ? 'moves' : '步'}</b>
+                    </>
+                  )}
+                </div>
                 <div className="memory-sizes">
                   {SIZES.map((s) => (
                     <button
@@ -943,9 +1110,9 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
                     >
                       <div className="memory-size-label">{sizeLabel(s)}</div>
                       <div className="memory-size-sub">{sizeSubForVariant(s)}</div>
-                      {profile.progress.memory?.best?.[s.id] && (
+                      {activeBestMap?.[s.id] && (
                         <div className="memory-size-best">
-                          {'★'.repeat(profile.progress.memory!.best[s.id].stars)}{'☆'.repeat(3 - profile.progress.memory!.best[s.id].stars)}
+                          {'★'.repeat(activeBestMap[s.id].stars)}{'☆'.repeat(3 - activeBestMap[s.id].stars)}
                         </div>
                       )}
                     </button>
@@ -953,16 +1120,22 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
                 </div>
                 {best && (
                   <p style={{ marginTop: 10, fontSize: '.85rem', opacity: .8 }}>
-                    {en
-                      ? `Best here: ${best.moves} moves · ${fmt(best.seconds)} · `
-                      : `当前难度最佳：${best.moves} 步 · ${fmt(best.seconds)} · `}
+                    {activeScoring === 'speed'
+                      ? en
+                        ? `Speedrun best: ${fmt(best.seconds)} · ${best.moves} moves · `
+                        : `竞速榜最佳：${fmt(best.seconds)} · ${best.moves} 步 · `
+                      : en
+                        ? `Steps best: ${best.moves} moves · ${fmt(best.seconds)} · `
+                        : `步数榜最佳：${best.moves} 步 · ${fmt(best.seconds)} · `}
                     {'★'.repeat(best.stars)}{'☆'.repeat(3 - best.stars)}
                   </p>
                 )}
                 <div className="row">
                   <button className="btn" onClick={onBack}>{en ? 'Back' : '返回'}</button>
                   <button className="btn primary" onClick={() => start(size, activeVariant)}>
-                    {en ? `Start ${activeVariantMeta.en}` : `开始${activeVariantMeta.zh}`}
+                    {en
+                      ? `Start ${activeScoring === 'speed' ? 'Speedrun' : 'Precision'} · ${activeVariantMeta.en}`
+                      : `开始${activeScoring === 'speed' ? '竞速版' : '步数版'} · ${activeVariantMeta.zh}`}
                   </button>
                 </div>
               </>
@@ -1045,15 +1218,37 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
 
         {phase === 'won' && result && (
           <div className="panel memory-result">
-            <div className="eyebrow">{isDaily ? 'DAILY MEMORY COMPLETE' : `MEMORY · ${activeVariantMeta.en.toUpperCase()}`}</div>
-            <h2>{isDaily ? (en ? 'Today’s Curtain Falls' : '今日幕布落下') : (en ? 'Curtain Closed' : '幕布落下')}</h2>
+            <div className="eyebrow">
+              {isDaily
+                ? 'DAILY MEMORY COMPLETE'
+                : `MEMORY · ${result.scoring === 'speed' ? 'SPEEDRUN' : 'PRECISION'} · ${activeVariantMeta.en.toUpperCase()}`}
+            </div>
+            <h2>
+              {isDaily ? (en ? 'Today’s Curtain Falls' : '今日幕布落下') : (en ? 'Curtain Closed' : '幕布落下')}
+              {!isDaily && result.isNewBest && (
+                <span className="mem-new-best">{en ? '✦ NEW BEST' : '✦ 新纪录'}</span>
+              )}
+            </h2>
             <div className="bigstar stars">
               {[1, 2, 3].map((i) => (
                 <span key={i} className={i <= result.stars ? '' : 'off'}>★</span>
               ))}
             </div>
             <p>
-              {en ? 'Cleared in ' : '用了 '}<b style={{ color: 'var(--vermilion)', fontSize: '1.2em' }}>{result.moves}</b>{en ? ' moves · ' : ' 步 · '}{fmt(result.seconds)}
+              {result.scoring === 'speed' ? (
+                <>
+                  {en ? 'Cleared in ' : '竞速用时 '}
+                  <b style={{ color: 'var(--vermilion)', fontSize: '1.2em' }}>{fmt(result.seconds)}</b>
+                  {en ? ` · ${result.moves} moves` : ` · ${result.moves} 步`}
+                </>
+              ) : (
+                <>
+                  {en ? 'Cleared in ' : '用了 '}
+                  <b style={{ color: 'var(--vermilion)', fontSize: '1.2em' }}>{result.moves}</b>
+                  {en ? ' moves · ' : ' 步 · '}
+                  {fmt(result.seconds)}
+                </>
+              )}
               <br />
               <span style={{ fontSize: '.85em', opacity: 0.8 }}>
                 {result.variant === 'trio'
@@ -1065,9 +1260,13 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
               <div className="carry-note">{en ? 'Daily Memory logged. A new curtain drops tomorrow.' : '今日翻牌已记录。明天会换一张新的红幕。'}</div>
             ) : best && (
               <div className="carry-note">
-                {en
-                  ? `Best: ${best.moves} moves · ${fmt(best.seconds)} · `
-                  : `最佳：${best.moves} 步 · ${fmt(best.seconds)} · `}
+                {result.scoring === 'speed'
+                  ? en
+                    ? `Speedrun Best: ${fmt(best.seconds)} · ${best.moves} moves · `
+                    : `竞速榜最佳：${fmt(best.seconds)} · ${best.moves} 步 · `
+                  : en
+                    ? `Steps Best: ${best.moves} moves · ${fmt(best.seconds)} · `
+                    : `步数榜最佳：${best.moves} 步 · ${fmt(best.seconds)} · `}
                 {'★'.repeat(best.stars)}{'☆'.repeat(3 - best.stars)}
               </div>
             )}
@@ -1139,14 +1338,16 @@ export function Memory({ profile, onProfile, onBack, dailyKey, dailySeed, dailyS
             kind: 'memory',
             title: isDaily
               ? en ? 'Daily Memory' : '每日翻牌'
-              : `${en ? activeVariantMeta.en : activeVariantMeta.zh} · ${sizeLabel(size)}`,
+              : `${en ? activeVariantMeta.en : activeVariantMeta.zh} · ${result.scoring === 'speed' ? (en ? 'Speedrun' : '竞速版') : (en ? 'Precision' : '步数版')} · ${sizeLabel(size)}`,
             subtitle: sizeSubForVariant(size),
             stars: result.stars,
             lines: [
               result.variant === 'trio'
                 ? en ? `All ${result.pairs} trios matched` : `${result.pairs} 组三连全部消除`
                 : en ? `All ${result.pairs} pairs matched` : `${result.pairs} 对全部配对`,
-              en ? `${result.moves} moves · ${fmt(result.seconds)}` : `${result.moves} 步 · ${fmt(result.seconds)}`,
+              result.scoring === 'speed'
+                ? en ? `Time ${fmt(result.seconds)} · ${result.moves} moves` : `用时 ${fmt(result.seconds)} · ${result.moves} 步`
+                : en ? `${result.moves} moves · ${fmt(result.seconds)}` : `${result.moves} 步 · ${fmt(result.seconds)}`,
             ],
             date: dailyKey ?? dateKey(),
             shareText: isDaily ? dailyResultShareText({ date: dailyKey ?? dateKey(), mode: 'memory', score: Math.max(0, 1000 - result.moves * 10) }) : undefined,

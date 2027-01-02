@@ -9,7 +9,8 @@ import {
 import { CHARACTER_QUOTES } from '../data/quotes';
 import { evaluateStoryTapes, STORY_TAPES } from '../data/storyTapes';
 import { DOSSIER_CLUES } from '../dossier/clues';
-import { buildMemoryDeck, calcMemoryPeekMs, cardsMatch, nextMemoryCharge, rushSecondsFor, targetGroupsFor } from '../Memory';
+import { buildMemoryDeck, calcMemoryPeekMs, calcMemoryStars, cardsMatch, memoryPar, nextMemoryCharge, rushSecondsFor, targetGroupsFor } from '../Memory';
+import { applyMemoryResult, emptyProgress, normalizeProgress } from '../progress';
 import { defaultSave, markTapeRead, normalizeSave, recordExpeditionRelic, recordExpeditionResult } from '../storage';
 
 describe('archive-integrity: 136 角色完整百科与台词考证校验', () => {
@@ -169,5 +170,36 @@ describe('archive-integrity: 136 角色完整百科与台词考证校验', () =>
     expect(nextMemoryCharge(2)).toEqual({ pips: 2, earned: false });
     expect(nextMemoryCharge(3)).toEqual({ pips: 3, earned: true });
     expect(nextMemoryCharge(4)).toEqual({ pips: 1, earned: false });
+  });
+
+  it('翻牌双评判体系：步数版按步数评星，竞速版按用时评星，双榜独立存储不串台', () => {
+    const par4x4 = memoryPar(8, 'classic');
+    expect(par4x4.steps3).toBe(13);
+    expect(par4x4.steps2).toBe(18);
+    expect(par4x4.speed3).toBe(23);
+    expect(par4x4.speed2).toBe(38);
+    // 三连重影给予额外竞速时间系数
+    expect(memoryPar(8, 'trio').speed3).toBeGreaterThan(par4x4.speed3);
+
+    // 同一局：步数很多（25 步）但速度飞快（15 秒）
+    expect(calcMemoryStars({ scoring: 'steps', moves: 25, seconds: 15, groups: 8, variant: 'classic' })).toBe(1);
+    expect(calcMemoryStars({ scoring: 'speed', moves: 25, seconds: 15, groups: 8, variant: 'classic' })).toBe(3);
+
+    // 同一局：步数极准（10 步）但慢悠悠思考（60 秒）
+    expect(calcMemoryStars({ scoring: 'steps', moves: 10, seconds: 60, groups: 8, variant: 'classic' })).toBe(3);
+    expect(calcMemoryStars({ scoring: 'speed', moves: 10, seconds: 60, groups: 8, variant: 'classic' })).toBe(1);
+
+    // 独立双榜记录：步数榜优胜比较 moves，竞速榜优胜比较 seconds，互不覆盖
+    let p = emptyProgress();
+    p = applyMemoryResult(p, { size: '4x4', won: true, moves: 12, seconds: 50, stars: 3, scoring: 'steps' });
+    p = applyMemoryResult(p, { size: '4x4', won: true, moves: 22, seconds: 18, stars: 3, scoring: 'speed' });
+    p = applyMemoryResult(p, { size: '4x4', won: true, moves: 24, seconds: 14, stars: 3, scoring: 'speed' });
+    expect(p.memory.best['4x4']).toEqual({ moves: 12, seconds: 50, stars: 3 });
+    expect(p.memory.speedBest?.['4x4']).toEqual({ moves: 24, seconds: 14, stars: 3 });
+
+    // normalizeProgress 完整保留 speedBest
+    const restored = normalizeProgress(JSON.parse(JSON.stringify(p)));
+    expect(restored.memory.best['4x4']).toEqual({ moves: 12, seconds: 50, stars: 3 });
+    expect(restored.memory.speedBest?.['4x4']).toEqual({ moves: 24, seconds: 14, stars: 3 });
   });
 });

@@ -47,6 +47,8 @@ export interface QuizState {
   bestStreakByMode?: Record<string, number>;
 }
 
+export type MemoryScoring = 'steps' | 'speed';
+
 export interface MemoryBest {
   moves: number;
   seconds: number;
@@ -54,7 +56,10 @@ export interface MemoryBest {
 }
 
 export interface MemoryState {
+  /** 统计步数版各尺寸最佳纪录（优先星级 → 最少步数 → 最短用时） */
   best: Record<string, MemoryBest>;
+  /** 极速竞速版各尺寸最佳纪录（优先星级 → 最短用时 → 最少步数） */
+  speedBest?: Record<string, MemoryBest>;
   games: number;
   wins: number;
 }
@@ -203,7 +208,7 @@ export const emptyDaily = (): DailyState => ({
 
 export const emptyQuiz = (): QuizState => ({ bestScore: 0, bestStreak: 0, rounds: 0, correct: 0, bestByMode: {}, bestStreakByMode: {} });
 
-export const emptyMemory = (): MemoryState => ({ best: {}, games: 0, wins: 0 });
+export const emptyMemory = (): MemoryState => ({ best: {}, speedBest: {}, games: 0, wins: 0 });
 
 export const emptyDossier = (): DossierState => ({ bestScore: 0, bestStreak: 0, wins: 0, rounds: 0, correct: 0 });
 
@@ -391,6 +396,8 @@ export interface MemoryResultInput {
   moves: number;
   seconds: number;
   stars: number;
+  /** 评判标准：'steps' 按步数评星入步数榜（默认），'speed' 按用时评星入竞速榜 */
+  scoring?: MemoryScoring;
 }
 
 /**
@@ -399,27 +406,55 @@ export interface MemoryResultInput {
  */
 export function applyMemoryStart(p: Progress): Progress {
   const prev = p.memory ?? emptyMemory();
-  return { ...p, memory: { ...prev, best: { ...prev.best }, games: prev.games + 1 } };
+  return {
+    ...p,
+    memory: {
+      ...prev,
+      best: { ...prev.best },
+      speedBest: { ...(prev.speedBest ?? {}) },
+      games: prev.games + 1,
+    },
+  };
 }
 
 export function applyMemoryResult(p: Progress, r: MemoryResultInput): Progress {
   const prev = p.memory ?? emptyMemory();
   const best = { ...prev.best };
+  const speedBest = { ...(prev.speedBest ?? {}) };
+  const scoring: MemoryScoring = r.scoring === 'speed' ? 'speed' : 'steps';
   if (r.won) {
-    const cur = best[r.size];
     const next: MemoryBest = {
       moves: Math.max(0, Math.floor(num(r.moves))),
       seconds: Math.max(0, Math.floor(num(r.seconds))),
       stars: Math.max(0, Math.min(3, Math.floor(num(r.stars)))),
     };
-    if (!cur || next.stars > cur.stars || (next.stars === cur.stars && next.moves < cur.moves) || (next.stars === cur.stars && next.moves === cur.moves && next.seconds < cur.seconds)) {
-      best[r.size] = next;
+    if (scoring === 'speed') {
+      const cur = speedBest[r.size];
+      if (
+        !cur ||
+        next.stars > cur.stars ||
+        (next.stars === cur.stars && next.seconds < cur.seconds) ||
+        (next.stars === cur.stars && next.seconds === cur.seconds && next.moves < cur.moves)
+      ) {
+        speedBest[r.size] = next;
+      }
+    } else {
+      const cur = best[r.size];
+      if (
+        !cur ||
+        next.stars > cur.stars ||
+        (next.stars === cur.stars && next.moves < cur.moves) ||
+        (next.stars === cur.stars && next.moves === cur.moves && next.seconds < cur.seconds)
+      ) {
+        best[r.size] = next;
+      }
     }
   }
   return {
     ...p,
     memory: {
       best,
+      speedBest,
       games: prev.games,
       wins: prev.wins + (r.won ? 1 : 0),
     },
@@ -588,23 +623,28 @@ function normalizeQuiz(x: unknown): QuizState {
   };
 }
 
-function normalizeMemory(x: unknown): MemoryState {
-  if (!x || typeof x !== 'object') return emptyMemory();
-  const o = x as Record<string, unknown>;
-  const best: Record<string, MemoryBest> = {};
-  if (o.best && typeof o.best === 'object') {
-    for (const [k, v] of Object.entries(o.best as Record<string, unknown>)) {
+function normalizeMemoryMap(raw: unknown): Record<string, MemoryBest> {
+  const out: Record<string, MemoryBest> = {};
+  if (raw && typeof raw === 'object') {
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
       if (!v || typeof v !== 'object') continue;
       const r = v as Record<string, unknown>;
-      best[k] = {
+      out[k] = {
         moves: Math.floor(num(r.moves)),
         seconds: Math.floor(num(r.seconds)),
         stars: Math.max(0, Math.min(3, Math.floor(num(r.stars)))),
       };
     }
   }
+  return out;
+}
+
+function normalizeMemory(x: unknown): MemoryState {
+  if (!x || typeof x !== 'object') return emptyMemory();
+  const o = x as Record<string, unknown>;
   return {
-    best,
+    best: normalizeMemoryMap(o.best),
+    speedBest: normalizeMemoryMap(o.speedBest),
     games: Math.floor(num(o.games)),
     wins: Math.floor(num(o.wins)),
   };
