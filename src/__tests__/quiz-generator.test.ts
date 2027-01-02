@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHARACTERS } from '../data/characters';
-import { makeQuestions, QUIZ_MODES, type Kind, type ModeId, type Question } from '../Quiz';
+import { calcQuizGain, makeQuestions, QUIZ_MODES, type Kind, type ModeId, type Question } from '../Quiz';
 import { seededRand } from '../rng';
 
 const MODES: ModeId[] = ['classic', 'abyss', 'flash', 'silent', 'marathon'];
@@ -79,5 +79,36 @@ describe('Quiz 每日指认题目生成器', () => {
     expect(makeQuestions(0, seededRand(1), 'classic')).toEqual([]);
     expect(makeQuestions(1, seededRand(1), 'classic')).toHaveLength(1);
     expect(makeQuestions(CHARACTERS.length + 1, seededRand(1), 'classic')).toHaveLength(CHARACTERS.length + 1);
+  });
+
+  it('单题得分拆解：静默俱乐部盲辨 +30、闪电快答 +25 与 5 连对 +3s、孤注一掷翻倍', () => {
+    const miss = calcQuizGain({
+      ok: false, roundTime: 12, timeLeft: 8, elapsedSec: 2, prevStreak: 3, modeId: 'classic', isWager: true,
+    });
+    expect(miss.total).toBe(0);
+    expect(miss.flashTimeBonus).toBe(0);
+
+    const silentWager = calcQuizGain({
+      ok: true, roundTime: 15, timeLeft: 10, elapsedSec: 5, prevStreak: 2, modeId: 'silent', isWager: true,
+    });
+    // base 100 + time 50 + streak 40 + silent 30 = 220, ×2 = 440
+    expect(silentWager.modeBonus).toBe(30);
+    expect(silentWager.multiplier).toBe(2);
+    expect(silentWager.total).toBe(440);
+
+    const flashCombo = calcQuizGain({
+      ok: true, roundTime: 0, timeLeft: 0, elapsedSec: 2.1, prevStreak: 4, modeId: 'flash', isWager: false,
+    });
+    // base 100 + quick-draw 25 + streak 80 = 205, nextStreak = 5 => +3s
+    expect(flashCombo.timeBonus).toBe(25);
+    expect(flashCombo.streakBonus).toBe(80);
+    expect(flashCombo.total).toBe(205);
+    expect(flashCombo.flashTimeBonus).toBe(3);
+
+    const flashSlow = calcQuizGain({
+      ok: true, roundTime: 0, timeLeft: 0, elapsedSec: 4.5, prevStreak: 1, modeId: 'flash', isWager: false,
+    });
+    expect(flashSlow.timeBonus).toBe(0);
+    expect(flashSlow.flashTimeBonus).toBe(0);
   });
 });

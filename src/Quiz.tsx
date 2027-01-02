@@ -66,6 +66,43 @@ interface Answer {
 /** 每日指认的通过线：5 题里至少答对 3 题 */
 const DAILY_QUIZ_PASS = 3;
 
+export interface QuizGainBreakdown {
+  base: number;
+  timeBonus: number;
+  streakBonus: number;
+  modeBonus: number;
+  multiplier: 1 | 2;
+  total: number;
+  flashTimeBonus: number;
+}
+
+/** 计算单题得分拆解与闪电模式连击加时，供 UI 展示与单元测试复用 */
+export function calcQuizGain(params: {
+  ok: boolean;
+  roundTime: number;
+  timeLeft: number;
+  elapsedSec: number;
+  prevStreak: number;
+  modeId: ModeId;
+  isWager: boolean;
+  isDaily?: boolean;
+}): QuizGainBreakdown {
+  if (!params.ok) {
+    return { base: 0, timeBonus: 0, streakBonus: 0, modeBonus: 0, multiplier: 1, total: 0, flashTimeBonus: 0 };
+  }
+  const base = 100;
+  const timeBonus = params.roundTime > 0
+    ? Math.max(0, Math.ceil(params.timeLeft)) * 5
+    : (!params.isDaily && params.modeId === 'flash' && params.elapsedSec <= 3 ? 25 : 0);
+  const streakBonus = Math.min(Math.max(0, params.prevStreak), 5) * 20;
+  const modeBonus = !params.isDaily && params.modeId === 'silent' ? 30 : 0;
+  const multiplier: 1 | 2 = params.isWager ? 2 : 1;
+  const total = (base + timeBonus + streakBonus + modeBonus) * multiplier;
+  const nextStreak = params.prevStreak + 1;
+  const flashTimeBonus = !params.isDaily && params.modeId === 'flash' && nextStreak > 0 && nextStreak % 5 === 0 ? 3 : 0;
+  return { base, timeBonus, streakBonus, modeBonus, multiplier, total, flashTimeBonus };
+}
+
 const buzz = (ms: number | number[]) => {
   try { navigator.vibrate?.(ms); } catch { /* unsupported */ }
 };
@@ -217,11 +254,14 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
   const [answers, setAnswers] = useState<Answer[]>([]);
   const [sharing, setSharing] = useState(false);
   const [visibilityPaused, setVisibilityPaused] = useState(false);
-  // 战术深化：孤注一掷 ×2 + 排查 1 项
+  // 战术深化：孤注一掷 ×2 + 排查 1 项 + 单题得分拆解
   const [wager, setWager] = useState(false);
+  const [wagerStreak, setWagerStreak] = useState(0);
   const [elimLeft, setElimLeft] = useState(2);
   const [eliminated, setEliminated] = useState<string[]>([]);
   const [wagerNote, setWagerNote] = useState<string | null>(null);
+  const [lastGain, setLastGain] = useState<QuizGainBreakdown | null>(null);
+  const [prevModeBest, setPrevModeBest] = useState(0);
 
   const q = questions[index];
   const timerRef = useRef<number | null>(null);
@@ -230,12 +270,16 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
   const nextDueRef = useRef(0);
   const pausedAdvanceRemainingRef = useRef(0);
   const visibilityPausedRef = useRef(false);
+  const qStartAtRef = useRef(Date.now());
+  const lastTickSecRef = useRef(-1);
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const pickedRef = useRef(picked);
   pickedRef.current = picked;
   const wagerRef = useRef(wager);
   wagerRef.current = wager;
+  const eliminatedRef = useRef(eliminated);
+  eliminatedRef.current = eliminated;
   const isReviewRef = useRef(isReview);
   isReviewRef.current = isReview;
   const timeRef = useRef(timeLeft);
@@ -248,7 +292,7 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
   questionsRef.current = questions;
   const modeRef = useRef(activeMode);
   modeRef.current = activeMode;
-  const S = useRef({ score: 0, streak: 0, bestStreak: 0, lives: 3, correctCount: 0, wagerStreak: 0, answers: [] as Answer[] });
+  const S = useRef({ score: 0, streak: 0, bestStreak: 0, lives: 3, correctCount: 0, wagerStreak: 0, totalElapsedMs: 0, answers: [] as Answer[] });
 
   const clearTimers = useCallback(() => {
     if (timerRef.current) { window.clearInterval(timerRef.current); timerRef.current = null; }
@@ -268,7 +312,8 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
     if (isReviewRef.current) return;
     onProfile((p) => {
       const today = dailyKey ?? dateKey();
-      const isNewBest = finalScore > quizBest(p.progress.quiz);
+      const modeKey = isDaily ? 'daily' : modeRef.current.id;
+      const isNewBest = finalScore > quizBest(p.progress.quiz, modeKey);
       const alreadyDoneDaily = isDaily && dailyQuizDoneOn(p.progress.daily, today);
       const reward = calcModeReward({ isNewBest, isDaily, alreadyDoneDaily });
       const progress = (() => {
@@ -314,7 +359,11 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
     setWager(false);
     wagerRef.current = false;
     setEliminated([]);
+    eliminatedRef.current = [];
     setWagerNote(null);
+    setLastGain(null);
+    qStartAtRef.current = Date.now();
+    lastTickSecRef.current = -1;
     if (m.roundTime > 0) {
       setTimeLeft(m.roundTime);
       timeRef.current = m.roundTime;
@@ -402,27 +451,42 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
 
     const m = modeRef.current;
     const isWager = wagerRef.current;
-    const timeBonus = m.roundTime > 0 ? Math.ceil(timeRef.current) * 5 : 0;
-    const baseGain = ok ? 100 + timeBonus + Math.min(S.current.streak, 5) * 20 : 0;
-    const gained = isWager ? baseGain * 2 : baseGain;
-    S.current.score += gained;
+    const elapsedMs = Math.max(0, Date.now() - qStartAtRef.current);
+    S.current.totalElapsedMs += elapsedMs;
+    const gain = calcQuizGain({
+      ok,
+      roundTime: m.roundTime,
+      timeLeft: timeRef.current,
+      elapsedSec: elapsedMs / 1000,
+      prevStreak: S.current.streak,
+      modeId: m.id,
+      isWager,
+      isDaily,
+    });
+    S.current.score += gain.total;
     S.current.streak = ok ? S.current.streak + 1 : 0;
     S.current.bestStreak = Math.max(S.current.bestStreak, S.current.streak);
     let note: string | null = null;
     if (ok) {
+      if (gain.flashTimeBonus > 0) {
+        const boosted = Math.min(m.globalTime + 15, +(globalTimeRef.current + gain.flashTimeBonus).toFixed(2));
+        globalTimeRef.current = boosted;
+        setGlobalLeft(boosted);
+        audio.coffee?.();
+      }
       if (isWager) {
         S.current.wagerStreak += 1;
         if (S.current.wagerStreak >= 2) {
           S.current.wagerStreak = 0;
           if (S.current.lives < m.lives) {
             S.current.lives += 1;
-            audio.coffee();
+            audio.coffee?.();
             note = en ? '✦ Wager ×2 streak! Restored +1 life!' : '✦ 孤注一掷连中 ×2 · 恢复 1 条命！';
           } else {
             note = en ? '✦ Wager ×2 streak! Double score!' : '✦ 孤注一掷连中 ×2 · 得分翻倍！';
           }
         } else {
-          note = en ? '✦ Wager hit! Score ×2!' : '✦ 孤注一掷成功 · 得分 ×2！';
+          note = en ? '✦ Wager hit! (1/2 toward +1 life)' : '✦ 孤注一掷成功（1/2 · 再押中恢复 1 条命）';
         }
       }
     } else {
@@ -438,15 +502,17 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
     setStreak(S.current.streak);
     setBestStreak(S.current.bestStreak);
     setLives(S.current.lives);
+    setWagerStreak(S.current.wagerStreak);
     setCorrectCount(S.current.correctCount);
     setAnswers(S.current.answers);
     setWagerNote(note);
+    setLastGain(ok ? gain : null);
 
     const delay = ok ? 1100 : 1500;
     queueAdvance(delay);
-  }, [queueAdvance, clearTimers, finish, onProfile]);
+  }, [queueAdvance, clearTimers, finish, onProfile, isDaily, en]);
 
-  // per-question countdown (classic/abyss/daily)
+  // per-question countdown (classic/abyss/daily/silent/marathon)
   useEffect(() => {
     if (phase !== 'play' || picked !== null || visibilityPaused) return;
     const m = modeRef.current;
@@ -460,6 +526,11 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
         }
         const nt = +(t - 0.25).toFixed(2);
         timeRef.current = nt;
+        const sec = Math.ceil(nt);
+        if (sec <= 3 && sec > 0 && sec !== lastTickSecRef.current) {
+          lastTickSecRef.current = sec;
+          audio.countdownTick?.(sec);
+        }
         return nt;
       });
     }, 250);
@@ -486,6 +557,11 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
         }
         const nt = +(t - 0.25).toFixed(2);
         globalTimeRef.current = nt;
+        const sec = Math.ceil(nt);
+        if ((sec === 10 || sec === 5 || (sec <= 3 && sec > 0)) && sec !== lastTickSecRef.current) {
+          lastTickSecRef.current = sec;
+          audio.countdownTick?.(sec);
+        }
         return nt;
       });
     }, 250);
@@ -506,20 +582,26 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
     const qs = makeQuestions(count, rand, isDaily ? 'classic' : m.id);
     // 提前预加载前 12 道题的立绘，避免切题时闪烁空白
     void preloadCharacterIds(qs.slice(0, 12).map((item) => item.character.id), profile.equippedSkins);
-    S.current = { score: 0, streak: 0, bestStreak: 0, lives: m.lives, correctCount: 0, wagerStreak: 0, answers: [] };
+    S.current = { score: 0, streak: 0, bestStreak: 0, lives: m.lives, correctCount: 0, wagerStreak: 0, totalElapsedMs: 0, answers: [] };
     questionsRef.current = qs;
     indexRef.current = 0;
     pickedRef.current = null;
     wagerRef.current = false;
+    eliminatedRef.current = [];
     timeRef.current = m.roundTime;
     globalTimeRef.current = m.globalTime;
+    qStartAtRef.current = Date.now();
+    lastTickSecRef.current = -1;
+    setPrevModeBest(quizBest(profile.progress.quiz, isDaily ? 'daily' : m.id));
     setQuestions(qs);
     setIndex(0);
     setPicked(null);
     setWager(false);
+    setWagerStreak(0);
     setElimLeft(isDaily ? 1 : 2);
     setEliminated([]);
     setWagerNote(null);
+    setLastGain(null);
     setScore(0);
     setStreak(0);
     setBestStreak(0);
@@ -565,20 +647,25 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
     setIsReview(true);
     setReviewTotal(qs.length);
     modeRef.current = revMode;
-    S.current = { score: 0, streak: 0, bestStreak: 0, lives: revMode.lives, correctCount: 0, wagerStreak: 0, answers: [] };
+    S.current = { score: 0, streak: 0, bestStreak: 0, lives: revMode.lives, correctCount: 0, wagerStreak: 0, totalElapsedMs: 0, answers: [] };
     questionsRef.current = qs;
     indexRef.current = 0;
     pickedRef.current = null;
     wagerRef.current = false;
+    eliminatedRef.current = [];
     timeRef.current = revMode.roundTime;
     globalTimeRef.current = 0;
+    qStartAtRef.current = Date.now();
+    lastTickSecRef.current = -1;
     setQuestions(qs);
     setIndex(0);
     setPicked(null);
     setWager(false);
+    setWagerStreak(0);
     setElimLeft(1);
     setEliminated([]);
     setWagerNote(null);
+    setLastGain(null);
     setScore(0);
     setStreak(0);
     setBestStreak(0);
@@ -589,23 +676,87 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
     setGlobalLeft(0);
     phaseRef.current = 'play';
     setPhase('play');
-    audio.uiClick();
+    audio.uiClick?.();
   };
 
-  const useEliminate = () => {
-    if (phase !== 'play' || picked !== null || !q || elimLeft <= 0) return;
-    const wrongs = q.options.filter((o) => o !== q.answer && !eliminated.includes(o));
-    if (wrongs.length === 0) return;
-    const drop = wrongs[Math.floor(Math.random() * wrongs.length)];
-    setEliminated((prev) => [...prev, drop]);
-    setElimLeft((c) => Math.max(0, c - 1));
-    audio.hint();
-  };
+  const useEliminate = useCallback(() => {
+    if (phaseRef.current !== 'play' || pickedRef.current !== null) return;
+    const curQ = questionsRef.current[indexRef.current];
+    if (!curQ) return;
+    setElimLeft((c) => {
+      if (c <= 0) return 0;
+      const wrongs = curQ.options.filter((o) => o !== curQ.answer && !eliminatedRef.current.includes(o));
+      if (wrongs.length === 0) return c;
+      const drop = wrongs[Math.floor(Math.random() * wrongs.length)];
+      const nextElim = [...eliminatedRef.current, drop];
+      eliminatedRef.current = nextElim;
+      setEliminated(nextElim);
+      audio.hint?.();
+      return Math.max(0, c - 1);
+    });
+  }, []);
+
+  // 全键盘快捷键：1-4 选答案、W 孤注一掷、E 排查 1 项、Enter/Space 立即下一题、Esc 返回
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+
+      if (e.key === 'Escape') {
+        if (sharing) {
+          e.preventDefault();
+          setSharing(false);
+        } else if (phaseRef.current !== 'play') {
+          e.preventDefault();
+          onBack();
+        }
+        return;
+      }
+
+      if (phaseRef.current !== 'play' || visibilityPausedRef.current || sharing) return;
+
+      if (pickedRef.current !== null) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          // 避免 autoFocus 按钮同时响应 click 与 keydown 造成重复操作
+          e.preventDefault();
+          advanceAnswered();
+        }
+        return;
+      }
+
+      if (e.key >= '1' && e.key <= '4') {
+        const curQ = questionsRef.current[indexRef.current];
+        const opt = curQ?.options[Number(e.key) - 1];
+        if (opt && !eliminatedRef.current.includes(opt)) {
+          e.preventDefault();
+          commitAnswer(opt);
+        }
+        return;
+      }
+
+      const lower = e.key.toLowerCase();
+      if (lower === 'w') {
+        e.preventDefault();
+        const next = !wagerRef.current;
+        wagerRef.current = next;
+        setWager(next);
+        audio.uiClick?.();
+      } else if (lower === 'e') {
+        e.preventDefault();
+        useEliminate();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [sharing, onBack, advanceAnswered, commitAnswer, useEliminate]);
 
   const m = activeMode;
   const perQ = m.roundTime > 0;
   const isFlash = !isDaily && m.id === 'flash';
+  const isSilent = !isDaily && m.id === 'silent';
   const timePct = perQ ? Math.max(0, Math.min(1, timeLeft / m.roundTime)) : (m.globalTime > 0 ? Math.max(0, Math.min(1, globalLeft / m.globalTime)) : 1);
+  const isLowTime = perQ ? timeLeft <= 3 : (isFlash && globalLeft <= 10);
   const accent = q ? UNI[q.character.u].color : '#c8283a';
   const glow = q ? UNI[q.character.u].glow : '#ff5a5a';
 
@@ -645,14 +796,17 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
                 <span key={i} className={i < lives ? 'life on' : 'life off'}>●</span>
               ))}
             </span>
-            <span className="stat"><b>{isFlash ? correctCount : index + 1}</b>/{isFlash ? `∞ · ${Math.ceil(globalLeft)}s` : m.total}</span>
+            {perQ && (
+              <span className={'stat quiz-timer' + (isLowTime ? ' low' : '')}>{Math.ceil(timeLeft)}s</span>
+            )}
+            <span className={'stat' + (isFlash && isLowTime ? ' quiz-timer low' : '')}><b>{isFlash ? correctCount : index + 1}</b>/{isFlash ? `∞ · ${Math.ceil(globalLeft)}s` : m.total}</span>
           </div>
         )}
       </div>
 
       {phase === 'play' && (
         <div className="timewrap">
-          <div className={'timebar' + (timePct < 0.2 ? ' low' : '')}>
+          <div className={'timebar' + (isLowTime || timePct < 0.2 ? ' low' : '')}>
             <i style={{ width: timePct * 100 + '%' }} />
           </div>
         </div>
@@ -675,24 +829,34 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
 
             {!isDaily && (
               <div className="memory-sizes quiz-modes">
-                {QUIZ_MODES.map((opt) => (
-                  <button
-                    key={opt.id}
-                    className={'memory-size' + (opt.id === mode ? ' on' : '')}
-                    onClick={() => setMode(opt.id)}
-                  >
-                    <div className="memory-size-label">{modeLabelOf(opt)}</div>
-                    <div className="memory-size-sub">{modeSubOf(opt)}</div>
-                  </button>
-                ))}
+                {QUIZ_MODES.map((opt) => {
+                  const best = quizBest(profile.progress.quiz, opt.id);
+                  return (
+                    <button
+                      key={opt.id}
+                      className={'memory-size' + (opt.id === mode ? ' on' : '')}
+                      onClick={() => setMode(opt.id)}
+                    >
+                      <div className="memory-size-label">{modeLabelOf(opt)}</div>
+                      <div className="memory-size-sub">{modeSubOf(opt)}</div>
+                      {best > 0 && (
+                        <div className="quiz-mode-best">
+                          {en ? `Best ${best}` : `最高 ${best}`}
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             )}
 
             <div className="found-row" style={{ marginTop: 12 }}>
               <span className="tag">{isDaily ? (en ? '5 Qs' : '5 道题') : (m.total === 999 ? (en ? '60s Blitz' : '60 秒') : (en ? `${m.total} Qs` : `${m.total} 道题`))}</span>
-              <span className="tag">{m.roundTime > 0 ? (en ? `${m.roundTime}s / Q` : `每题 ${m.roundTime} 秒`) : (en ? '60s total' : '全局 60 秒')}</span>
+              <span className="tag">{m.roundTime > 0 ? (en ? `${m.roundTime}s / Q` : `每题 ${m.roundTime} 秒`) : (en ? '60s total · +3s / ×5 streak' : '全局 60 秒 · 5 连对 +3s')}</span>
               <span className="tag">{en ? `${m.lives} strikes` : `${m.lives} 次失误出局`}</span>
-              <span className="tag">{en ? 'Streak bonus' : '连对加分'}</span>
+              {isSilent
+                ? <span className="tag">{en ? 'Blind +30 pts' : '盲辨 +30 分'}</span>
+                : <span className="tag">{en ? 'Streak bonus' : '连对加分'}</span>}
             </div>
             {!isDaily && <p className="quiz-mode-desc">{modeDescOf(m)}</p>}
 
@@ -740,6 +904,7 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
                     <Portrait id={q.character.id} className="art quiz-mystery-art" />
                     <div className="quiz-mystery-veil">
                       <span>?</span>
+                      {isSilent && <em className="quiz-mystery-tag">NO HAY BANDA</em>}
                     </div>
                   </div>
                 )}
@@ -762,7 +927,7 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
                 )}
 
                 <div className={'quiz-options' + (q.kind === 'pick-line' ? ' is-lines' : '')}>
-                  {q.options.map((opt) => {
+                  {q.options.map((opt, optIdx) => {
                     const isCorrect = opt === q.answer;
                     const isPicked = picked === opt;
                     const isEliminated = eliminated.includes(opt);
@@ -776,6 +941,7 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
                       <button
                         key={opt}
                         className={cls}
+                        data-key={String(optIdx + 1)}
                         disabled={picked !== null || isEliminated}
                         onClick={() => commitAnswer(opt)}
                       >
@@ -789,25 +955,31 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
                   <div className="quiz-tools">
                     <button
                       type="button"
-                      className={'wager-btn' + (wager ? ' on' : '')}
+                      className={'wager-btn' + (wager ? ' on' : '') + (wagerStreak === 1 ? ' primed' : '')}
+                      data-key="W"
                       onClick={() => {
                         const next = !wager;
                         setWager(next);
                         wagerRef.current = next;
-                        audio.uiClick();
+                        audio.uiClick?.();
                       }}
-                      title={en ? 'Risk this round: ×2 score (2 in a row restores +1 life); miss costs 2 lives' : '押注本题：答对得分 ×2（连中 2 次恢复 1 条命）；答错扣 2 条命'}
+                      title={en ? 'Risk this round (W): ×2 score (2 in a row restores +1 life); miss costs 2 lives' : '押注本题 (W)：答对得分 ×2（连中 2 次恢复 1 条命）；答错扣 2 条命'}
                     >
                       {wager
-                        ? (en ? '✦ Wagered ×2 (−2 lives on miss)' : '✦ 已押注 ×2（错 −2 命）')
-                        : (en ? '✦ All-In ×2' : '✦ 孤注一掷 ×2')}
+                        ? (en
+                          ? `✦ Wagered ×2 (−2 lives on miss)${wagerStreak === 1 ? ' · 1/2' : ''}`
+                          : `✦ 已押注 ×2（错 −2 命）${wagerStreak === 1 ? ' · 1/2' : ''}`)
+                        : wagerStreak === 1
+                          ? (en ? '✦ All-In ×2 · 1/2 (+1 life next)' : '✦ 孤注一掷 ×2 · 1/2（再中回血）')
+                          : (en ? '✦ All-In ×2' : '✦ 孤注一掷 ×2')}
                     </button>
                     <button
                       type="button"
-                      className="btn sm"
+                      className="btn sm quiz-elim-btn"
+                      data-key="E"
                       disabled={elimLeft <= 0 || q.options.filter((o) => o !== q.answer && !eliminated.includes(o)).length === 0}
                       onClick={useEliminate}
-                      title={en ? 'Remove 1 wrong option' : '划掉 1 个错误选项'}
+                      title={en ? 'Remove 1 wrong option (E)' : '划掉 1 个错误选项 (E)'}
                     >
                       {en ? `Eliminate 1 (${elimLeft})` : `排查 1 项 (${elimLeft})`}
                     </button>
@@ -822,6 +994,16 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
                         : picked === q.answer
                           ? (en ? 'Correct.' : '指认正确。')
                           : (en ? 'Incorrect.' : '指认错误。')}
+                      {lastGain && lastGain.total > 0 && (
+                        <span className="quiz-gain-pill">
+                          +{lastGain.total}
+                          {lastGain.timeBonus > 0 ? ` · +${lastGain.timeBonus}⚡` : ''}
+                          {lastGain.streakBonus > 0 ? ` · +${lastGain.streakBonus}🔥` : ''}
+                          {lastGain.modeBonus > 0 ? (en ? ` · +${lastGain.modeBonus} Blind` : ` · +${lastGain.modeBonus} 静默`) : ''}
+                          {lastGain.multiplier > 1 ? ' · ×2' : ''}
+                          {lastGain.flashTimeBonus > 0 ? ` · +${lastGain.flashTimeBonus}s` : ''}
+                        </span>
+                      )}
                       {wagerNote && <span className="quiz-wager-note"> {wagerNote}</span>}
                       {q.kind === 'pick-line'
                         ? <><span className="quiz-feedback-sub"> — {en ? `${q.character.en}:` : `${q.character.zh} 的档案侧写是：`}</span><div className="quiz-feedback-line">“{charLine(q.character, lang)}”</div></>
@@ -852,13 +1034,20 @@ export function Quiz({ profile, onProfile, onBack, dailyKey, dailySeed }: QuizPr
             </h2>
             <p>
               {en ? 'Score ' : '得分 '}<b style={{ color: 'var(--vermilion)', fontSize: '1.3em' }}>{score}</b>
+              {!isReview && score > 0 && score > prevModeBest && (
+                <span className="quiz-new-best">{en ? 'NEW BEST' : '新纪录'}</span>
+              )}
               <br />
               <span style={{ fontSize: '.85em', opacity: 0.8 }}>
                 {en
-                  ? `${correctCount} / ${answers.length} correct · Best streak ${bestStreak}`
-                  : `答对 ${correctCount} / ${answers.length} · 最长连对 ${bestStreak}`}
-                {!isDaily && m.id === 'flash' ? (en ? ' · Flash' : ' · 闪电模式') : ''}
-                {!isDaily && m.id === 'abyss' ? (en ? ' · Abyss' : ' · 深渊模式') : ''}
+                  ? `${correctCount} / ${answers.length} (${answers.length > 0 ? Math.round((correctCount / answers.length) * 100) : 0}%) · Best streak ×${bestStreak}`
+                  : `答对 ${correctCount} / ${answers.length}（${answers.length > 0 ? Math.round((correctCount / answers.length) * 100) : 0}%）· 最长连对 ×${bestStreak}`}
+                {answers.length > 0 && S.current.totalElapsedMs > 0
+                  ? (en
+                    ? ` · Avg ${(S.current.totalElapsedMs / answers.length / 1000).toFixed(1)}s`
+                    : ` · 均速 ${(S.current.totalElapsedMs / answers.length / 1000).toFixed(1)}s`)
+                  : ''}
+                {!isDaily && !isReview ? ` · ${modeLabelOf(m)}` : ''}
               </span>
             </p>
             {isDaily && correctCount < DAILY_QUIZ_PASS && (

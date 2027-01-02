@@ -119,4 +119,32 @@ describe('每日指认实际交互回归', () => {
     fireEvent.click(screen.getByRole('button', { name: '查看结果' }));
     expect(await screen.findByText(/档案清晰|仍有疑点|迷失在红房间/)).toBeTruthy();
   });
+
+  it('键盘快捷键：W 切孤注一掷、E 排查错项、1-4 答题并展示得分拆解、Enter 立即下一题', async () => {
+    const expected = makeQuestions(5, seededRand(9132604), 'classic');
+    const { container } = render(<DailyQuizHarness />);
+    await startDaily(container);
+
+    // W toggles wager on
+    fireEvent.keyDown(window, { key: 'w' });
+    expect(container.querySelector('.wager-btn.on')).not.toBeNull();
+
+    // E eliminates 1 wrong option
+    fireEvent.keyDown(window, { key: 'e' });
+    await waitFor(() => expect(container.querySelectorAll('.quiz-opt.eliminated')).toHaveLength(1));
+
+    // Press the number key for the correct answer
+    const options = [...container.querySelectorAll<HTMLButtonElement>('.quiz-opt')];
+    const correctIdx = options.findIndex((btn) => btn.textContent?.includes(expected[0].answer));
+    expect(correctIdx).toBeGreaterThanOrEqual(0);
+    fireEvent.keyDown(window, { key: String(correctIdx + 1) });
+
+    // Gain pill shows ×2 breakdown
+    await waitFor(() => expect(container.querySelector('.quiz-gain-pill')?.textContent).toContain('×2'));
+
+    // Enter advances immediately to Q2
+    fireEvent.keyDown(window, { key: 'Enter' });
+    await waitFor(() => expect(screen.getByText('2')).toBeTruthy());
+    expect(container.querySelector('.quiz-next-row')).toBeNull();
+  });
 });
